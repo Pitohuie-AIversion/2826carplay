@@ -343,11 +343,15 @@
           aria-label="双车对比海报预览"
         />
         <view wx:else class="compare-poster-fallback">
-          <text>海报生成完成</text>
+          <text>对比海报生成失败，请重试</text>
         </view>
       </view>
       <view class="compare-poster-actions">
+        <button wx:if="{{!comparePosterGenerating && !comparePosterImagePath}}" class="compare-poster-btn ui-btn ui-btn-primary" bindtap="handleOpenComparePosterModal">
+          重新生成海报
+        </button>
         <button
+          wx:else
           class="compare-poster-btn ui-btn ui-btn-primary"
           disabled="{{comparePosterGenerating || !comparePosterImagePath}}"
           bindtap="handleSaveComparePoster"

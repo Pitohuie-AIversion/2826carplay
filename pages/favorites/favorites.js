@@ -808,7 +808,7 @@ Page({
     if (typeof isActive === "function" && !isActive()) return
     this.setData({
       comparePosterGenerating: false,
-      comparePosterImagePath: "/assets/icons/jijing-garage-emblem.png"
+      comparePosterImagePath: ""
     })
   },
 

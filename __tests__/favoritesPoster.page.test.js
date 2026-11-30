@@ -63,6 +63,21 @@ describe("favorites comparison poster lifecycle", () => {
     return wx.canvasToTempFilePath.mock.calls[0][0]
   }
 
+  test("a failed export leaves nothing to save and retry uses the newly exported poster", async () => {
+    const first = startPosterExport()
+    first.fail()
+    expect(page.data.comparePosterGenerating).toBe(false)
+    expect(page.data.comparePosterImagePath).toBe("")
+    await page.handleSaveComparePoster()
+    expect(wx.saveImageToPhotosAlbum).not.toHaveBeenCalled()
+
+    page.handleOpenComparePosterModal()
+    jest.advanceTimersByTime(80)
+    wx.canvasToTempFilePath.mock.calls[1][0].success({ tempFilePath: "wxfile://retry.png" })
+    await page.handleSaveComparePoster()
+    expect(wx.saveImageToPhotosAlbum).toHaveBeenCalledWith(expect.objectContaining({ filePath: "wxfile://retry.png" }))
+  })
+
   test.each(["success", "fail"])("old export %s cannot finish a new poster after leaving and returning", (outcome) => {
     const previousExport = startPosterExport()
     page.onHide()

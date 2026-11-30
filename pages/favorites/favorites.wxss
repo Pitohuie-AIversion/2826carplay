@@ -102,7 +102,7 @@
 .load-more-button { height: 76rpx; margin-top: 26rpx; border-radius: 18rpx; font-size: 21rpx; line-height: 76rpx; }
 .empty-button { width: 250rpx; }
 .load-more-button { width: 100%; }
-.list-end { display: flex; align-items: center; justify-content: center; padding: 12rpx 0 0; color: #586373; font-size: 17rpx; line-height: 1.5; text-align: center; letter-spacing: 1rpx; }
+.list-end { display: flex; align-items: center; justify-content: center; padding: 12rpx 0 0; color: #98a6b8; font-size: 24rpx; line-height: 1.5; text-align: center; letter-spacing: 1rpx; }
 .favorite-complete-native-icon { position: relative; width: 20rpx; height: 20rpx; margin-right: 8rpx; border: 2rpx solid currentColor; border-radius: 50%; box-sizing: border-box; }
 .favorite-complete-native-icon::after { position: absolute; top: 3rpx; left: 6rpx; width: 4rpx; height: 8rpx; border-right: 2rpx solid currentColor; border-bottom: 2rpx solid currentColor; content: ""; transform: rotate(45deg); }
 .favorite-undo-bar { position: fixed; z-index: 30; right: 24rpx; bottom: calc(env(safe-area-inset-bottom) + 142rpx); left: 24rpx; display: flex; align-items: center; justify-content: space-between; min-height: 84rpx; padding: 14rpx 18rpx 14rpx 24rpx; border: 1rpx solid rgba(255, 255, 255, 0.14); border-radius: 16rpx; color: #e8edf5; font-size: 24rpx; background: rgba(31, 37, 47, 0.98); box-shadow: 0 18rpx 42rpx rgba(0, 0, 0, 0.4); box-sizing: border-box; }

@@ -940,8 +940,8 @@
   align-items: center;
   justify-content: center;
   padding: 18rpx 0;
-  color: #687485;
-  font-size: 21rpx;
+  color: #8f9baa;
+  font-size: 22rpx;
   text-align: center;
 }
 .privacy-complete-native-icon {

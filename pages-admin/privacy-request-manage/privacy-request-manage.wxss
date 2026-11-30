@@ -56,7 +56,7 @@
 .request-actions{display:flex;gap:14rpx;margin-top:22rpx;}
 .request-actions .handle-btn,.request-actions .inventory-btn{flex:1;min-width:0;margin:0;}
 .load-more-btn{margin-top:8rpx;}
-.list-end{padding:20rpx 0;color:#687485;font-size:21rpx;text-align:center;}
+.list-end{padding:20rpx 0;color:#8f9baa;font-size:22rpx;text-align:center;}
 .empty-title{margin-top:8rpx;color:#eef2f7;font-size:26rpx;font-weight:600;}
 .empty-desc{margin-top:10rpx;color:#8793a3;font-size:22rpx;}
 .filter-group-label{display:flex;align-items:center;margin-top:19rpx;color:#6f7d91;font-size:18rpx;font-weight:600;line-height:1.4;letter-spacing:1rpx;}

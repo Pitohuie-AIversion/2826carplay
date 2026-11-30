@@ -153,7 +153,7 @@
 .filter-empty-title { margin-top: 15rpx; color: #e8edf4; font-size: 25rpx; font-weight: 650; line-height: 1.45; }
 .filter-empty-desc { max-width: 520rpx; margin: 9rpx auto 0; color: #758192; font-size: 19rpx; line-height: 1.65; }
 .filter-empty-action { width: 240rpx; height: 68rpx; margin-top: 22rpx; border-radius: 16rpx; font-size: 19rpx; line-height: 1; }
-.list-end { padding: 8rpx 0 0; color: #586474; font-size: 17rpx; line-height: 1.5; text-align: center; }
+.list-end { padding: 8rpx 0 0; color: #98a6b8; font-size: 24rpx; line-height: 1.5; text-align: center; }
 .loading-card { display: flex; align-items: center; padding: 34rpx; }
 .loading-mark { width: 42rpx; height: 42rpx; margin-right: 20rpx; border: 3rpx solid rgba(84, 143, 255, 0.18); border-top-color: #548fff; border-radius: 50%; }
 .loading-title { color: #e9edf2; font-size: 25rpx; font-weight: 600; }

@@ -822,6 +822,7 @@ Page({
         this.data.comparePosterVisible,
       taskField: "_comparePosterSaveTask",
       timerField: "_comparePosterSaveTimer",
+      loadingActionField: "_comparePosterSaveLoadingAction",
       onCloseModal: () => this.handleCloseComparePosterModal()
     })
   },

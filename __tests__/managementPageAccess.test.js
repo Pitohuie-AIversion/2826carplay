@@ -47,13 +47,14 @@ describe("后台页面前置鉴权", () => {
   const protectedPages = getProtectedPages()
 
   test("所有使用权限守卫的页面都纳入检查", () => {
-    expect(protectedPages).toHaveLength(17)
+    expect(protectedPages).toHaveLength(18)
+    expect(protectedPages.map(page => page.relativePath)).toContain("pages-admin/guide-manage/guide-manage.js")
   })
 
   test.each(protectedPages)("$relativePath 仅在鉴权成功后渲染", ({ jsPath, wxmlPath }) => {
     const jsSource = fs.readFileSync(jsPath, "utf8")
     const wxmlSource = fs.readFileSync(wxmlPath, "utf8").trimStart()
-    const rootTag = wxmlSource.split(/\r?\n/, 1)[0]
+    const rootTag = wxmlSource.replace(/^<page-meta\b[^>]*>\s*<navigation-bar\b[^>]*\/>\s*<\/page-meta>\s*/, "").split(/\r?\n/, 1)[0]
 
     expect(jsSource).toMatch(/pageAuthorized\s*:\s*false/)
     expect(jsSource).toContain("cancelPagePermissionCheck(this)")

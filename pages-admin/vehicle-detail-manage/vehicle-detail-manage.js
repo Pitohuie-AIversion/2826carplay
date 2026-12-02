@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle, normalizeStringArray } = require("../../shared/uiFeedback")
 const { formatPriceDayText } = require("../../shared/rentalPricing")
@@ -214,7 +215,7 @@ function requestUploadedFileCleanup(vehicleId, fileList) {
 }
 const { reportDiagnostic } = require("../../shared/diagnostics")
 
-Page({
+Page(themedPage({
   data: {
     id: "",
     loading: true,
@@ -1343,4 +1344,4 @@ Page({
       this._vehicleImageChangeTimer = null
     }
   }
-})
+}))

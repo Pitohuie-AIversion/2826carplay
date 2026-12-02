@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const { markUnsaved, clearUnsaved, disposeUnsavedChanges, syncUnsavedChanges } = require("../../shared/unsavedChanges")
 const {
@@ -79,7 +80,7 @@ function buildRequestView(list, filter) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     typeOptions: TYPE_OPTIONS.map((item) => ({ ...item, active: item.value === "access" })),
     currentType: "access",
@@ -671,4 +672,4 @@ Page({
       done()
     }
   }
-})
+}))

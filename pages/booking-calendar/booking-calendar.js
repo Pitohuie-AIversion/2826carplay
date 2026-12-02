@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { buildMonthView, normalizeMonthKey, shiftMonth } = require("../../shared/bookingCalendar")
 const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
@@ -71,7 +72,7 @@ function vehicleSelectionState(vehicles, blockForm, priceForm) {
   return result
 }
 
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     loading: true,
@@ -684,4 +685,4 @@ Page({
       options.fail(error)
     }
   }
-})
+}))

@@ -1,6 +1,7 @@
 jest.mock("wx-server-sdk")
 
 const command = {
+  gt: (value) => ({ operator: "gt", value }),
   eq: (value) => ({ operator: "eq", value }),
   elemMatch: (condition) => ({ operator: "elemMatch", condition })
 }
@@ -8,6 +9,7 @@ const command = {
 function matchesContentQuery(row, filter) {
   if (!row || typeof row !== "object" || Array.isArray(row)) return true
   return Object.entries(filter).every(([key, value]) => {
+    if (value && value.operator === "gt") return row[key] > value.value
     if (value && value.operator === "elemMatch") {
       return Array.isArray(row[key]) && row[key].some((item) => item === value.condition.value)
     }
@@ -59,7 +61,7 @@ function queryCollection(options = {}) {
   const get = jest.fn(async () => {
     if ("queryResponse" in options) return options.queryResponse
     // Role fixtures supply permission results directly; content queries model database selection.
-    const contentQuery = Object.keys(filter).some((key) => ["status", "scenario", "contentType", "vehicleIds", "slug"].includes(key))
+    const contentQuery = Object.keys(filter).some((key) => ["_id", "status", "scenario", "contentType", "vehicleIds", "slug"].includes(key))
     const rows = (options.data || []).filter((row) => !contentQuery || matchesContentQuery(row, filter))
     if (ordering) rows.sort((left, right) => compareIds(left && left[ordering.field], right && right[ordering.field]) * (ordering.direction === "desc" ? -1 : 1))
     return { data: rows.slice(offset, offset + count) }
@@ -96,6 +98,35 @@ function queryCollection(options = {}) {
 }
 
 describe("Phase 16 content guide cloud functions", () => {
+  test("管理员按 ID 翻页看全部状态；公开列表仍只展示已发布内容", async () => {
+    const records = Array.from({ length: 40 }, (_, i) => {
+      const _id = `content_${String(i).padStart(2, "0")}`
+      return { _id, slug: _id, title: _id, status: ["draft", "published", "archived"][i % 3], body: "正文", publishedAt: new Date(0 + 1) }
+    })
+    const guides = queryCollection({ data: records.slice().reverse() })
+    const admin = loadFunction("../cloudfunctions/contentGuideManage/index", { collections: { roles: queryCollection({ data: [{ role: "admin" }] }), content_guides: guides } })
+    const first = await admin.main({ action: "list" })
+    expect(first.nextCursor).toBe(records[19]._id)
+    const second = await admin.main({ action: "list", cursor: first.nextCursor })
+    expect(second.nextCursor).toBe("")
+    expect([...first.list, ...second.list]).toEqual(records.map(({ _id, slug, title, status }) => ({ _id, slug, title, status })))
+    expect(await admin.main({ action: "list", cursor: records[39]._id })).toEqual({ ok: true, list: [], nextCursor: "" })
+    expect(await admin.main({ action: "list", cursor: { gt: "" } })).toMatchObject({ ok: false, code: "VALIDATION_ERROR" })
+
+    const published = loadFunction("../cloudfunctions/contentGuideList/index", { collections: { content_guides: queryCollection({ data: records }) } })
+    const publicList = await published.main({ limit: 20 })
+    expect(publicList.list.map(({ id }) => id)).toEqual(records.filter((row) => row.status === "published").map((row) => row.slug))
+  })
+
+  test("管理员按文档 ID 获取完整可编辑字段和版本，不返回内部字段", async () => {
+    const record = { _id: "doc_1", title: "标题", slug: "different-slug", summary: "摘要", body: "正文", contentType: "guide", scenario: "handover_tips", vehicleIds: ["car"], tags: ["标签"], shareTitle: "分享标题", status: "archived" }
+    const admin = loadFunction("../cloudfunctions/contentGuideManage/index", { collections: {
+      roles: queryCollection({ data: [{ role: "admin" }] }), content_guides: queryCollection({ docs: { doc_1: { ...record, internal: true } } })
+    } })
+    expect(await admin.main({ action: "get", id: record._id })).toEqual({ ok: true, guide: { ...record, revision: 0 } })
+    expect(await admin.main({ action: "get", id: record.slug })).toMatchObject({ ok: false, code: "NOT_FOUND" })
+  })
+
   test("关联车辆封面缺失时沿用管理员保存的相册首图", async () => {
     const guides = queryCollection({ data: [{ slug: "guide-images", status: "published", publishedAt: new Date(Date.now() - 1000), vehicleIds: ["car"] }] })
     const vehicles = queryCollection({ docs: { car: { brandModel: "车辆", imageList: ["", "cloud://saved-image"], status: "idle" } } })
@@ -154,7 +185,7 @@ describe("Phase 16 content guide cloud functions", () => {
       tags: ["周末"]
     } })
     expect(res).toMatchObject({ ok: true, id: "content_1", status: "draft" })
-    expect(guides.add.mock.calls[0][0].data).toMatchObject({ slug: "weekend-route", status: "draft" })
+    expect(guides.add.mock.calls[0][0].data).toMatchObject({ slug: "weekend-route", status: "draft", revision: 1 })
     expect(audit.add).toHaveBeenCalled()
   })
 

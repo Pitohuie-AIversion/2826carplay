@@ -165,7 +165,9 @@ describe("用户主流程原生图标", () => {
 
   test("全站输入控件均提供字段说明与输入边界", () => {
     const wxmlFiles = [...listWxmlFiles("pages"), ...listWxmlFiles("pages-admin")]
+    const guideTemplate = "pages-admin/guide-manage/guide-manage.wxml"
     const textareaCounterExpressions = {
+      [guideTemplate]: ["form[item.key].length"],
       "pages/booking/booking.wxml": ["form.note.length"],
       "pages/booking-calendar/booking-calendar.wxml": ["blockForm.reason.length", "priceForm.reason.length"],
       "pages/booking-detail/booking-detail.wxml": ["editForm.note.length", "adjustmentNote.length", "satisfactionNote.length"],
@@ -214,16 +216,36 @@ describe("用户主流程原生图标", () => {
     let singleLineInputCount = 0
     let textareaCount = 0
 
+    const registerPage = jest.fn()
+    const previousPage = global.Page
+    try {
+      global.Page = registerPage
+      jest.isolateModules(() => require("../pages-admin/guide-manage/guide-manage"))
+    } finally {
+      if (previousPage === undefined) delete global.Page
+      else global.Page = previousPage
+    }
+    const fields = registerPage.mock.calls[0][0].data.fields
+    expect(fields.length).toBeGreaterThan(0)
+    for (const field of fields) {
+      expect(Number.isInteger(field.max)).toBe(true)
+      expect(field.max).toBeGreaterThan(0)
+    }
+
     wxmlFiles.forEach((relativePath) => {
       const controls = read(relativePath).match(/<(?:input|textarea)\b[^>]*\/?\s*>/g) || []
       controls.forEach((markup) => {
         inputControlCount += 1
         expect(markup).toMatch(/aria-label="[^"]+"/)
         expect(markup).toMatch(/placeholder="[^"]+"/)
+        if (relativePath === path.normalize(guideTemplate) && markup.includes('data-field="{{item.key}}"')) {
+          expect(markup).toContain('maxlength="{{item.max}}"')
+        } else {
+          expect(markup).toMatch(/maxlength="\d+"/)
+        }
 
         if (markup.startsWith("<input")) {
           singleLineInputCount += 1
-          expect(markup).toMatch(/maxlength="\d+"/)
           expect(markup).toMatch(/confirm-type="(?:send|search|next|go|done)"/)
 
           const typeMatch = /(?:^|\s)type="([^"]+)"/.exec(markup)
@@ -237,14 +259,13 @@ describe("用户主流程原生图标", () => {
           }
         } else {
           textareaCount += 1
-          expect(markup).toMatch(/maxlength="\d+"/)
         }
       })
     })
 
-    expect(inputControlCount).toBe(108)
-    expect(singleLineInputCount).toBe(60)
-    expect(textareaCount).toBe(48)
+    expect(inputControlCount).toBe(110)
+    expect(singleLineInputCount).toBe(61)
+    expect(textareaCount).toBe(49)
     expect(Object.values(textareaCounterExpressions).flat()).toHaveLength(textareaCount)
     Object.entries(textareaCounterExpressions).forEach(([relativePath, expressions]) => {
       const source = read(relativePath)
@@ -273,7 +294,7 @@ describe("用户主流程原生图标", () => {
     const privacyCheckbox = bookingMarkup.match(/<checkbox\b[^>]*\/>/)[0]
     const bookingStyle = read("pages/booking/booking.wxss")
 
-    expect(pickerCount).toBe(33)
+    expect(pickerCount).toBe(36)
     expect(privacyGroup).toContain("privacy-agreement-complete")
     expect(privacyGroup).toContain('aria-required="{{true}}"')
     expect(privacyCheckbox).toContain('aria-label="同意隐私政策"')
@@ -296,7 +317,7 @@ describe("用户主流程原生图标", () => {
     ]
     const animatedBars = [
       ["pages/booking/booking.wxss", "form-progress-bar"],
-      ["shared/vehicle-form.wxss", "vehicle-form-progress-fill"],
+      ["pages-admin/vehicle-form.wxss", "vehicle-form-progress-fill"],
       ["pages-admin/system-health/system-health.wxss", "completion-bar"],
       ["pages/bookings/bookings.wxss", "booking-progress-fill"],
       ["pages-admin/operations-overview/operations-overview.wxss", "hero-sync-progress"],
@@ -340,7 +361,7 @@ describe("用户主流程原生图标", () => {
       }
     })
 
-    expect(styleFiles).toHaveLength(33)
+    expect(styleFiles).toHaveLength(34)
     expect(styleFiles).toContain(path.join("components", "csv-preview", "csv-preview.wxss"))
     expect(fontSizeDeclarationCount).toBeGreaterThanOrEqual(700)
     expect(undersizedDeclarations).toEqual([])
@@ -435,7 +456,7 @@ describe("用户主流程原生图标", () => {
       expect(selectorMatch).not.toBeNull()
       const blockEnd = source.indexOf("}", selectorMatch.index)
       const ruleBlock = source.slice(selectorMatch.index, blockEnd + 1)
-      const colorMatch = /(?:^|\s)color:\s*(#[0-9a-f]{6})/i.exec(ruleBlock)
+      const colorMatch = /(?:^|\s)color:\s*(?:var\(--day-[\w-]+,\s*)?(#[0-9a-f]{6})/i.exec(ruleBlock)
 
       expect(colorMatch).not.toBeNull()
       expect(contrastRatio(colorMatch[1], "#151a22")).toBeGreaterThanOrEqual(4.5)
@@ -550,7 +571,7 @@ describe("用户主流程原生图标", () => {
       })
     })
 
-    expect(confirmationCount).toBe(40)
+    expect(confirmationCount).toBe(41)
   })
 
   test("原生操作菜单统一使用品牌色与顶部说明", () => {
@@ -639,7 +660,7 @@ describe("用户主流程原生图标", () => {
       })
     })
 
-    expect(infoModalCount).toBe(21)
+    expect(infoModalCount).toBe(20)
   })
 
   test("纯信息弹窗计数不包含回调中嵌套提示的确认弹窗", () => {
@@ -718,7 +739,7 @@ describe("用户主流程原生图标", () => {
     const bookingDetailSource = read("pages/booking-detail/booking-detail.js")
 
     // 六个 CSV 入口迁入共享守卫；收藏撤销计时也必须核对当前页面。
-    expect(currentOnlyActionCount).toBe(109)
+    expect(currentOnlyActionCount).toBe(110)
     const csvActions = read("shared/pageCsvFileActions.js")
     expect(csvActions).toContain("beginPageNativeAction(page, { requireCurrent: true })")
     expect(csvActions).toContain("isPageNativeActionActive(page, nativeAction)")

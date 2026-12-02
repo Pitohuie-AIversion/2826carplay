@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const {
@@ -151,7 +152,7 @@ function buildSceneFunnelItems(sceneFunnels) {
     }
   })
 }
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     loading: true,
@@ -524,4 +525,4 @@ Page({
       wx.hideLoading()
     }
   }
-})
+}))

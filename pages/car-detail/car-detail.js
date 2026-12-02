@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { trackEvent } = require("../../shared/analytics")
 const { normalizeRentalDiscountTiers, calculateRentalDiscount } = require("../../shared/rentalPricing")
 const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
@@ -236,7 +237,7 @@ function formatCarViewModel(car) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     brandName: "爱迦租车",
     servicePhone: "",
@@ -1710,4 +1711,4 @@ Page({
   handleWechatConsult() {
     this.handleOpenCustomerService()
   }
-})
+}))

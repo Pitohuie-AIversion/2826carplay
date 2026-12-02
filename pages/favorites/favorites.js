@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const {
   activatePageNativeActions,
@@ -163,7 +164,7 @@ function buildCompareState(car1, car2, diffOnly) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     initialLoading: true,
     loading: false,
@@ -1354,4 +1355,4 @@ Page({
       query: "channel=timeline_share"
     }
   }
-})
+}))

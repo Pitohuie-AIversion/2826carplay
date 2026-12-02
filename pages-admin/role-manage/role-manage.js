@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, clearPagePermissionCache, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle, normalizeStringArray } = require("../../shared/uiFeedback")
 const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
@@ -42,7 +43,7 @@ function buildPermissionText(permissions, isAdmin) {
     })
     .join(" / ")
 }
-Page({
+Page(themedPage({
   data: {
     initialLoading: true,
     loading: false,
@@ -429,4 +430,4 @@ Page({
       } catch (error) {}
     }
   }
-})
+}))

@@ -49,11 +49,26 @@ async function findGuides(db, slug) {
   return result.data
 }
 
-async function updateGuide(db, id, data) {
-  const result = await db.collection("content_guides").doc(id).update(data)
-  if (!result || result.code || result.updated !== 1) {
-    throw new Error(`Content update was not confirmed: id=${id}`)
-  }
+async function mutateGuide(db, id, slug, edit) {
+  return db.runTransaction(async (transaction) => {
+    const ref = transaction.collection("content_guides").doc(id)
+    const read = await ref.field({ _id: true, slug: true, status: true, revision: true }).get()
+    const current = read && read.data
+    if (!current || read.code || current._id !== id || current.slug !== slug) {
+      throw new Error(`Content changed or missing: id=${id} slug=${slug}`)
+    }
+    if (!edit && current.status === "published") return false
+    const revision = current.revision === undefined ? 0 : current.revision
+    if (!Number.isSafeInteger(revision) || revision < 0 || revision === Number.MAX_SAFE_INTEGER) {
+      throw new Error(`Invalid content revision: id=${id}`)
+    }
+    const data = edit || { status: "published", publishedAt: db.serverDate() }
+    const result = await ref.update({ ...data, revision: revision + 1, updatedAt: db.serverDate() })
+    if (!result || result.code || result.updated !== 1) {
+      throw new Error(`Content update was not confirmed: id=${id}`)
+    }
+    return true
+  })
 }
 
 async function audit(db, action, contentId) {
@@ -148,6 +163,7 @@ async function main(argv = process.argv) {
         tags: Array.isArray(guide.tags) ? guide.tags : [],
         shareTitle: guide.shareTitle || guide.title,
         status: "draft",
+        revision: 1,
         createdAt: db.serverDate(),
         updatedAt: db.serverDate()
       }
@@ -167,25 +183,18 @@ async function main(argv = process.argv) {
         scenario: guide.scenario,
         vehicleIds: Array.isArray(guide.vehicleIds) ? guide.vehicleIds : [],
         tags: Array.isArray(guide.tags) ? guide.tags : [],
-        shareTitle: guide.shareTitle || guide.title,
-        updatedAt: db.serverDate()
+        shareTitle: guide.shareTitle || guide.title
       }
-      await updateGuide(db, contentId, updateData)
+      await mutateGuide(db, contentId, guide.slug, updateData)
       console.log(`  - UPDATE ok (--force-overwrite): id=${contentId}`)
       await audit(db, "update", contentId)
     } else {
       console.log(`  - SKIP create/update: existing and no --force-overwrite`)
     }
 
-    const needsPublish = !existing || existing.status !== "published" || opts.overwrite
-    if (!needsPublish) {
+    if (!await mutateGuide(db, contentId, guide.slug)) {
       console.log("  - SKIP publish: already status=published")
     } else {
-      await updateGuide(db, contentId, {
-        status: "published",
-        updatedAt: db.serverDate(),
-        publishedAt: db.serverDate()
-      })
       console.log(`  - PUBLISH ok: id=${contentId} status=published`)
       await audit(db, "publish", contentId)
     }

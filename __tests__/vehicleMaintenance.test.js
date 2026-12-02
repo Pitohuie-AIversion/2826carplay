@@ -2,7 +2,7 @@ const {
   calculateDaysDiff,
   calculateMaintenanceHealth,
   buildFleetMaintenanceSummary
-} = require("../shared/vehicleMaintenance")
+} = require("../pages-admin/vehicleMaintenance")
 
 describe("vehicleMaintenance helper", () => {
   const baseDate = new Date(2026, 8, 20) // 2026-09-20

@@ -1,6 +1,6 @@
 const shared = require("../shared")
 const dateUtils = require("../shared/dateUtils")
-const cloudClient = require("../shared/cloudClient")
+const cloudClient = require("../pages-admin/cloudClient")
 const pageController = require("../shared/pageController")
 
 describe("Architecture & Modular Facade", () => {
@@ -565,7 +565,7 @@ describe("UI Feedback & Data Normalization (uiFeedback)", () => {
 })
 
 describe("Vehicle Form Progress & Input Cleaning (vehicleFormProgress)", () => {
-  const vehicleFormProgress = require("../shared/vehicleFormProgress")
+  const vehicleFormProgress = require("../pages-admin/vehicleFormProgress")
 
   test("cleanVehicleTextInput 按照业务字段限制清洗并截断输入", () => {
     expect(vehicleFormProgress.cleanVehicleTextInput("brandModel", "a".repeat(100))).toHaveLength(50)

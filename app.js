@@ -1,6 +1,13 @@
+const { initAppearance, refreshSystemTheme, setSystemTheme } = require("./shared/appearance")
+
 App({
+  onThemeChange({ theme }) {
+    setSystemTheme(theme, this.globalData.nativeActionAppVisible)
+  },
+
   onShow() {
     this.globalData.nativeActionAppVisible = true
+    refreshSystemTheme()
   },
 
   onHide() {
@@ -20,6 +27,7 @@ App({
   },
 
   onLaunch() {
+    initAppearance()
     const { setupUpdateManager, runVersionMigration } = require("./shared/versionMigration")
     this._versionMigrationResult = runVersionMigration()
     this._updateManager = setupUpdateManager()

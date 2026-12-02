@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { requestOperationConfig } = require("../../shared/operationConfigRequest")
 const { requestCloudRead } = require("../../shared/cloudReadRequest")
 const { trackEvent } = require("../../shared/analytics")
@@ -91,7 +92,7 @@ function buildDocumentSections(content) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     type: "faq",
     pageTitle: "常见问题",
@@ -517,4 +518,4 @@ Page({
       path: `/pages/content-page/content-page?${buildQuery(attribution)}`
     }
   }
-})
+}))

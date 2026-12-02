@@ -26,7 +26,7 @@ const ACCEPTANCE_ITEMS = [
   { id: "C3", category: "参数/隐私/幂等", status: "AUTOMATED", title: "同 slug 第二次 create 必 DUPLICATE_SLUG（幂等绝不重复落库）", automatedBy: "contentGuideManageForAcceptance.test.js C3" },
 
   { id: "X1", category: "部署自检", status: "HANDOVER", title: "真机跑 npm run check:deploy（=check:release + bootstrap:seeds）零退出码", note: "真机登录后部署环境跑一次，确保 5 篇内容 + 权限 + 1030+ 测试全绿", automatedBy: "package.json check:deploy + releaseHygiene.test.js 4 条命令断言" },
-  { id: "X2", category: "部署自检", status: "HANDOVER", title: "bootstrapAdmin(token=真口令) 返回 initialized=true + roles 集合管理员角色记录存在", note: "真机管理员账号进入「我的」页 → 点「内容维护入口」→ 触发 bootstrapAdmin，再看云开发 roles 集合是否已有 admin openid 记录", automatedBy: "bootstrapAdmin.int.test.js 9 条（token 合法/非法/幂等/audit 仅写 4 字段）" }
+  { id: "X2", category: "部署自检", status: "HANDOVER", title: "bootstrapAdmin(token=真口令) 返回 initialized=true + roles 集合管理员角色记录存在", note: "首次配置且角色集合为空时，在非正式版的「我的」页点「初始化管理员」，核对 roles 中的 admin 记录；「内容维护」不是初始化入口。", automatedBy: "bootstrapAdmin.int.test.js 9 条（token 合法/非法/幂等/audit 仅写 4 字段）" }
 ]
 
 function runAutomated(item) {

@@ -148,7 +148,8 @@ describe("content guide mutation boundaries", () => {
     const id = "a".repeat(64)
     const { main, guides, update, audit, transactionDoc } = setup({ documents: { [id]: { _id: id, status: "draft" } } })
     expect(await main({ action, id: ` ${id} `, guide: validGuide() })).toMatchObject({ ok: true, id })
-    expect(action === "update" ? guides.doc : transactionDoc).toHaveBeenCalledWith(id)
+    expect(transactionDoc).toHaveBeenCalledWith(id)
+    expect(guides.doc).not.toHaveBeenCalled()
     expect(update).toHaveBeenCalledTimes(1)
     expect(audit.add).toHaveBeenCalledTimes(1)
     expect(audit.add.mock.calls[0][0].data).toMatchObject({ action: `contentGuide.${action}`, contentId: id })
@@ -156,7 +157,7 @@ describe("content guide mutation boundaries", () => {
 
   test("authorization precedes malformed input diagnostics and all content access", async () => {
     const { main, guides, audit, transactionDoc } = setup({ admin: false })
-    for (const action of ["create", "update", "publish", "archive"]) {
+    for (const action of ["list", "get", "create", "update", "publish", "archive"]) {
       expect(await main({ action, id: "a".repeat(65), guide: null })).toMatchObject({ ok: false, code: "FORBIDDEN" })
     }
     expect(guides.where).not.toHaveBeenCalled()

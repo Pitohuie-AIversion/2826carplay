@@ -2,7 +2,7 @@ const fs = require("fs")
 const path = require("path")
 
 const HARD_LIMIT_BYTES = 2 * 1024 * 1024
-const WARNING_LIMIT_BYTES = Math.floor(1.75 * 1024 * 1024)
+const WARNING_LIMIT_BYTES = Math.floor(1.5 * 1024 * 1024)
 const TOOLING_FILES = new Set([
   ".gitignore",
   "project.config.json",
@@ -77,6 +77,38 @@ function shouldIgnore(relativePath, isDirectory, ignoreState) {
   )
 }
 
+// Follow this project's literal CommonJS imports and registered WeChat components.
+function findUnusedMainScripts(root, app, mainFiles) {
+  const scripts = new Set(mainFiles.map(file => file.path).filter(file => file.endsWith('.js')))
+  const used = new Set()
+  const entries = new Set()
+  const resolve = (from, spec) => path.posix.normalize(spec.startsWith('/')
+    ? spec.slice(1) : path.posix.join(path.posix.dirname(from), spec))
+  function visit(file) {
+    if (used.has(file)) return
+    if (!scripts.has(file)) throw new Error(`主包依赖未打包：${file}`)
+    used.add(file)
+    const source = fs.readFileSync(path.join(root, file), 'utf8')
+    for (const [, spec] of source.matchAll(/\brequire\(\s*['"]([./][^'"]*)['"]\s*\)/g)) {
+      const base = resolve(file, spec)
+      visit([base, `${base}.js`, `${base}/index.js`].find(candidate => scripts.has(candidate)) || base)
+    }
+  }
+  function entry(base, config) {
+    if (entries.has(base)) return
+    entries.add(base)
+    visit(`${base}.js`)
+    const json = `${base}.json`
+    if (!config && fs.existsSync(path.join(root, json))) config = JSON.parse(fs.readFileSync(path.join(root, json), 'utf8'))
+    for (const spec of Object.values((config && config.usingComponents) || {})) {
+      if (!spec.startsWith('plugin://')) entry(resolve(json, spec))
+    }
+  }
+  entry('app', app)
+  for (const page of app.pages || []) entry(page)
+  return [...scripts].filter(file => !used.has(file)).sort()
+}
+
 function calculatePackageFootprint(projectRoot) {
   const resolvedRoot = path.resolve(projectRoot)
   const projectConfig = readProjectConfig(resolvedRoot)
@@ -108,16 +140,8 @@ function calculatePackageFootprint(projectRoot) {
   files.sort((left, right) => right.bytes - left.bytes)
   const totalBytes = files.reduce((sum, item) => sum + item.bytes, 0)
 
-  const subPackageRoots = []
-  try {
-    const appJson = JSON.parse(fs.readFileSync(path.join(resolvedRoot, "app.json"), "utf8"))
-    if (Array.isArray(appJson.subPackages)) {
-      appJson.subPackages.forEach((sub) => {
-        const root = normalizeRelativePath(sub && sub.root)
-        if (root) subPackageRoots.push(root)
-      })
-    }
-  } catch (e) {}
+  const appJson = JSON.parse(fs.readFileSync(path.join(resolvedRoot, "app.json"), "utf8"))
+  const subPackageRoots = (appJson.subPackages || appJson.subpackages || []).map(sub => normalizeRelativePath(sub.root))
 
   const subPackages = subPackageRoots.map((subRoot) => {
     const subFiles = files.filter((f) => f.path.startsWith(`${subRoot}/`))
@@ -141,6 +165,7 @@ function calculatePackageFootprint(projectRoot) {
     hardLimitBytes: HARD_LIMIT_BYTES,
     warningLimitBytes: WARNING_LIMIT_BYTES,
     mainPackageBytes,
+    unusedMainScripts: findUnusedMainScripts(resolvedRoot, appJson, mainPackageFiles),
     mainPackageRemainingBytes: HARD_LIMIT_BYTES - mainPackageBytes,
     subPackages,
     status:
@@ -163,10 +188,10 @@ function runCli() {
   const result = calculatePackageFootprint(projectRoot)
   const summary = [
     `估算总包：${formatMiB(result.totalBytes)}`,
-    result.mainPackageBytes ? `真实主包：${formatMiB(result.mainPackageBytes)}（2 MiB 主包余量：${formatMiB(Math.max(0, result.mainPackageRemainingBytes))}）` : null,
+    `估算主包：${formatMiB(result.mainPackageBytes)}（${result.mainPackageBytes} 字节；须小于 ${WARNING_LIMIT_BYTES} 字节）`,
     `文件数量：${result.fileCount}`,
     `总包余量：${formatMiB(Math.max(0, result.remainingBytes))}`,
-    `状态：${result.status}`
+    `状态：${result.unusedMainScripts.length ? "fail" : result.status}`
   ].filter(Boolean)
   process.stdout.write(`${summary.join("\n")}\n`)
   if (result.subPackages && result.subPackages.length) {
@@ -179,8 +204,12 @@ function runCli() {
   result.largestFiles.forEach((item) => {
     process.stdout.write(`- ${formatMiB(item.bytes)}  ${item.path}\n`)
   })
+  if (result.unusedMainScripts.length) {
+    process.stderr.write(`主包存在未使用的 JS：\n${result.unusedMainScripts.join("\n")}\n`)
+    process.exitCode = 1
+  }
   if (result.status === "warning") {
-    process.stderr.write("主包已达到 1.75 MiB 安全线，检查未通过，请压缩资源或规划分包。\n")
+    process.stderr.write("主包已达到 1.5 MiB 安全线，检查未通过，请压缩资源或规划分包。\n")
     process.exitCode = 1
   }
   if (result.status === "fail") {

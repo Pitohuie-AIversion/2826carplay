@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const {
@@ -85,7 +86,7 @@ function normalizeRequestItem(item) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     typeOptions: TYPE_OPTIONS,
@@ -661,4 +662,4 @@ Page({
       this._privacyManageWriteTimer = null
     }
   }
-})
+}))

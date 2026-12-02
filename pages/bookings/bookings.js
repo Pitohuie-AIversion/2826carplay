@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { createPerformanceHelpers } = require('../../shared/performance');
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
@@ -29,7 +30,7 @@ const FILTER_LABELS = {
   cancelled: "已取消"
 }
 
-Page({
+Page(themedPage({
   data: {
     initialLoading: true,
     loading: false,
@@ -607,4 +608,4 @@ Page({
       path: "/pages/bookings/bookings?channel=wechat_share"
     }
   }
-})
+}))

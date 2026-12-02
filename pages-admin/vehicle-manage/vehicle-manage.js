@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const vehicleUtils = require("../../shared/vehicle")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle, calculateRatioSegments } = require("../../shared/uiFeedback")
@@ -8,7 +9,7 @@ const {
   cancelPageNativeActions,
   isPageNativeActionActive
 } = require("../../shared/pageNativeAction")
-const { calculateMaintenanceHealth, buildFleetMaintenanceSummary } = require("../../shared/vehicleMaintenance")
+const { calculateMaintenanceHealth, buildFleetMaintenanceSummary } = require("../vehicleMaintenance")
 const { formatDisplayTime } = require("../../shared/formatTime")
 const {
   STATUS_OPTIONS,
@@ -107,7 +108,7 @@ function buildRecentAddedViewModel(list) {
     createdAtText: formatDisplayTime(item.createdAt)
   }))
 }
-Page({
+Page(themedPage({
   data: {
     loading: false,
     updatingId: "",
@@ -895,4 +896,4 @@ Page({
       wx.hideLoading()
     }
   }
-})
+}))

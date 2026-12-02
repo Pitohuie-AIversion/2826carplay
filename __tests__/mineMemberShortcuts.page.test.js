@@ -58,6 +58,7 @@ describe("pages/mine 常用服务快捷入口", () => {
       showSectionHeader: true
     })
     expect(page.data.menuItems.every((item) => item.icon && !item.glyph)).toBe(true)
+    expect(page.data.menuItems.map((item) => item.key)).not.toContain("contentGuideMaintain")
   })
 
   test("快捷入口提供可点击语义和动态辅助名称", () => {
@@ -117,6 +118,7 @@ describe("pages/mine 常用服务快捷入口", () => {
     ["bookings", "我的预约", "/pages/bookings/bookings"],
     ["bookingWorkbench", "待协调工作台", "/pages/booking-workbench/booking-workbench"],
     ["configManage", "运营配置", "/pages-admin/config-manage/config-manage"],
+    ["contentGuideMaintain", "内容维护", "/pages-admin/guide-manage/guide-manage"],
     ["errorLogManage", "错误日志", "/pages-admin/error-log-manage/error-log-manage"],
     ["faq", "常见问题", "/pages/content-page/content-page?type=faq"],
     ["favorites", "我的收藏", "/pages/favorites/favorites"],
@@ -201,5 +203,8 @@ describe("pages/mine 常用服务快捷入口", () => {
     expect(page.data.permissionsReady).toBe(true)
     expect(page.data.roleLabel).toBe("车库管理员")
     expect(page.data.menuItems.some((item) => item.key === "roleManage")).toBe(true)
+    const guideEntry = page.data.menuItems.find((item) => item.key === "contentGuideMaintain")
+    expect(guideEntry).toBeDefined()
+    expect(guideEntry.soon).not.toBe(true)
   })
 })

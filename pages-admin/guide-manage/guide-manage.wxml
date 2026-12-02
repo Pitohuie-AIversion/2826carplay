@@ -1,0 +1,43 @@
+<page-meta page-style="{{appearanceStyle}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-text-style="{{appearance === 'light' ? 'dark' : 'light'}}">
+  <navigation-bar front-color="{{appearance === 'light' ? '#000000' : '#ffffff'}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" />
+</page-meta>
+<view wx:if="{{pageAuthorized}}" class="guide-page management-page">
+  <view class="page-title">{{mode === 'list' ? '内容维护' : mode === 'preview' ? '本地预览' : (id ? '编辑攻略' : '新建草稿')}}</view>
+  <view class="page-desc">{{mode === 'preview' ? '仅在本机显示，不改变发布状态。' : mode === 'list' ? '管理草稿、已发布及已下架的攻略。' : statuses[status]}}</view>
+  <view wx:if="{{error}}" class="guide-error">{{error}}</view>
+  <view wx:if="{{mode === 'list'}}">
+    <view class="guide-actions">
+      <button class="ui-btn ui-btn-primary" disabled="{{busy}}" bindtap="handleNew">新建攻略</button>
+      <button class="ui-btn ui-btn-ghost" disabled="{{busy}}" bindtap="fetchList">刷新列表</button>
+    </view>
+    <button wx:for="{{list}}" wx:key="_id" class="guide-item ui-card" data-id="{{item._id}}" disabled="{{busy}}" bindtap="handleOpen">
+      <text>{{item.title}}</text><text class="guide-hint">{{statuses[item.status]}} · {{item.slug}}</text>
+    </button>
+    <view wx:if="{{busy}}" class="guide-hint">正在读取…</view>
+    <view wx:elif="{{!list.length && !error}}" class="guide-hint">还没有攻略，可先新建一份草稿。</view>
+    <button wx:if="{{nextCursor}}" class="ui-btn ui-btn-ghost" disabled="{{busy}}" bindtap="handleMore">加载更多</button>
+  </view>
+  <view wx:elif="{{mode === 'preview'}}" class="guide-panel ui-card">
+    <view class="page-title">{{form.title || '未填写标题'}}</view>
+    <view class="guide-hint">{{types[form.contentType]}} · {{scenarios[form.scenario]}}</view>
+    <view class="guide-summary">{{form.summary}}</view><text class="guide-body">{{form.body || '尚无正文'}}</text>
+    <button class="ui-btn ui-btn-ghost" bindtap="handleBack">返回编辑</button>
+  </view>
+  <view wx:else class="guide-panel ui-card">
+    <view wx:if="{{status === 'published'}}" class="guide-hint">此攻略已发布，确认保存后访客会立即看到修改。</view>
+    <view wx:for="{{fields}}" wx:key="key" class="guide-field">
+      <text>{{item.label}}</text><text class="guide-hint">{{form[item.key].length}} / {{item.max}}</text>
+      <textarea wx:if="{{item.key === 'summary' || item.key === 'body' || item.key === 'tags' || item.key === 'vehicleIds'}}" class="guide-textarea" disabled="{{busy}}" data-field="{{item.key}}" value="{{form[item.key]}}" maxlength="{{item.max}}" bindinput="handleField" aria-label="{{item.label}}" placeholder="请输入{{item.label}}" />
+      <input wx:else class="ui-input" disabled="{{busy}}" data-field="{{item.key}}" value="{{form[item.key]}}" maxlength="{{item.max}}" confirm-type="done" bindinput="handleField" aria-label="{{item.label}}" placeholder="请输入{{item.label}}" />
+    </view>
+    <picker mode="selector" data-field="contentType" disabled="{{busy}}" range="{{typeLabels}}" value="{{typeIndex}}" bindchange="handleSelect" aria-label="选择攻略类型"><view class="guide-picker" hover-class="guide-pressed">类型：{{types[form.contentType]}} <text class="picker-chevron">›</text></view></picker>
+    <picker mode="selector" data-field="scenario" disabled="{{busy}}" range="{{scenarioLabels}}" value="{{scenarioIndex}}" bindchange="handleSelect" aria-label="选择攻略场景"><view class="guide-picker" hover-class="guide-pressed">场景：{{scenarios[form.scenario]}} <text class="picker-chevron">›</text></view></picker>
+    <view class="guide-actions">
+      <button class="ui-btn ui-btn-ghost" disabled="{{busy}}" bindtap="handlePreview">预览</button>
+      <button class="ui-btn ui-btn-primary" disabled="{{busy || !dirty}}" bindtap="handleSave">{{status === 'published' ? '保存线上修改' : '保存内容'}}</button>
+      <button wx:if="{{id}}" class="ui-btn ui-btn-ghost" disabled="{{busy || dirty}}" data-action="{{status === 'published' ? 'archive' : 'publish'}}" bindtap="handleStatus">{{status === 'published' ? '下架' : '发布'}}</button>
+      <button class="ui-btn ui-btn-ghost" disabled="{{busy}}" bindtap="handleBack">返回列表</button>
+    </view>
+    <view wx:if="{{dirty}}" class="guide-hint">有未保存的修改；请先保存，再更改发布状态。</view>
+  </view>
+</view>

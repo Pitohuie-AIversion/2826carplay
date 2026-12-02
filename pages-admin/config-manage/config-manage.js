@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
@@ -138,7 +139,7 @@ function buildSubmitConfig(form) {
     }
   }
 }
-Page({
+Page(themedPage({
   data: {
     loading: true,
     saving: false,
@@ -572,4 +573,4 @@ Page({
       }
     }
   }
-})
+}))

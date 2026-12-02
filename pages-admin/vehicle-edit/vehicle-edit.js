@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const vehicleUtils = require("../../shared/vehicle")
 const { toDiscountRows, toDiscountTiers, discountFormMethods } = require("../rentalDiscountForm")
 const {
@@ -5,7 +6,7 @@ const {
   cleanVehicleTextInput,
   cleanPerformanceValue,
   getClearOptionalFieldPatch
-} = require("../../shared/vehicleFormProgress")
+} = require("../vehicleFormProgress")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
@@ -31,7 +32,7 @@ const { formatDate } = require("../../shared/dateUtils")
 const DRIVETRAIN_OPTIONS = vehicleUtils.DRIVETRAIN_OPTIONS
 const { reportDiagnostic } = require("../../shared/diagnostics")
 
-Page({
+Page(themedPage({
   ...discountFormMethods,
   data: {
     discountRows: [],
@@ -891,4 +892,4 @@ Page({
       this._vehicleEditNavigationTimer = null
     }
   }
-})
+}))

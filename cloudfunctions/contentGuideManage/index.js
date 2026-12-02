@@ -5,7 +5,10 @@ const db = cloud.database({ throwOnNotFound: false })
 const AUTH_ROLE_FIELDS = { role: true, roles: true, permissions: true, isAdmin: true, admin: true }
 const CONTENT_TYPES = ["route", "guide", "vehicle_advice", "handover_guide", "vehicle_tip"]
 const SCENARIOS = ["weekend_trip", "business_reception", "group_travel", "ev_experience", "handover_tips"]
-const ACTIONS = ["create", "update", "publish", "archive"]
+const ACTIONS = ["list", "get", "create", "update", "publish", "archive"]
+const STATUSES = ["draft", "published", "archived"]
+const PAGE_SIZE = 20
+const LIST_FIELDS = { _id: true, title: true, slug: true, status: true }
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 function error(code, message, details) {
@@ -80,32 +83,51 @@ async function audit(openid, action, contentId) {
   } catch (ignored) {}
 }
 
-async function updateExistingGuide(id, data, source = db) {
-  const result = await source.collection("content_guides").doc(id).update({ data })
+async function updateExistingGuide(ref, data) {
+  const result = await ref.update({ data })
   const updated = result && result.stats && result.stats.updated
   if (updated === 0) return false
   if (updated !== 1) throw new Error("Unexpected content update result")
   return true
 }
 
-async function changeGuideStatus(id, nextStatus) {
-  return db.runTransaction(async (transaction) => {
-    const result = await transaction.collection("content_guides").doc(id)
-      .field({ _id: true, status: true }).get()
-    if (!result || !Object.prototype.hasOwnProperty.call(result, "data")) {
-      throw new Error("Unexpected content read result")
-    }
-    const current = result.data
-    if (current === null) return { found: false, changed: false }
-    if (!current || typeof current !== "object" || Array.isArray(current) || current._id !== id) {
-      throw new Error("Unexpected content read result")
-    }
-    if (current.status === nextStatus) return { found: true, changed: false }
+function revisionOf(current) {
+  const revision = current.revision === undefined ? 0 : current.revision
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error("Invalid stored content revision")
+  return revision
+}
 
-    const data = { status: nextStatus, updatedAt: db.serverDate() }
+async function listGuides(cursor = "") {
+  if (typeof cursor !== "string" || (cursor && !ID_PATTERN.test(cursor))) return error("VALIDATION_ERROR", "分页游标无效")
+  let query = db.collection("content_guides")
+  if (cursor) query = query.where({ _id: db.command.gt(cursor) })
+  const { data } = await query.orderBy("_id", "asc").field(LIST_FIELDS).limit(PAGE_SIZE + 1).get()
+  if (!Array.isArray(data)) throw new Error("Unexpected content list result")
+  const list = data.slice(0, PAGE_SIZE).map(({ _id, title, slug, status }) => ({ _id, title, slug, status }))
+  return { ok: true, list, nextCursor: data.length > PAGE_SIZE ? list[list.length - 1]._id : "" }
+}
+
+async function readGuide(ref, id) {
+  const { data } = await ref.get()
+  if (data === null) return null
+  if (!data || data._id !== id) throw new Error("Unexpected content read result")
+  return data
+}
+
+async function mutateGuide(id, guide, nextStatus, input, guarded) {
+  return db.runTransaction(async (transaction) => {
+    const ref = transaction.collection("content_guides").doc(id)
+    const current = await readGuide(ref.field({ _id: true, status: true, revision: true }), id)
+    if (!current) return error("NOT_FOUND", "内容不存在或已删除")
+    if (nextStatus && current.status === nextStatus) return { ok: true, changed: false }
+    const revision = revisionOf(current)
+    if (guarded && (revision !== input.expectedRevision || current.status !== input.expectedStatus)) {
+      return error("VERSION_CONFLICT", "内容已被更新，请重新加载后再操作")
+    }
+    if (!Number.isSafeInteger(revision + 1)) throw new Error("Content revision overflow")
+    const data = { ...(guide || { status: nextStatus }), revision: revision + 1, updatedAt: db.serverDate() }
     if (nextStatus === "published") data.publishedAt = db.serverDate()
-    const found = await updateExistingGuide(id, data, transaction)
-    return { found, changed: found }
+    return await updateExistingGuide(ref, data) ? { ok: true, changed: true } : error("NOT_FOUND", "内容不存在或已删除")
   })
 }
 
@@ -120,34 +142,37 @@ exports.main = async (event) => {
     if (!(await canManage(openid))) return error("FORBIDDEN", "仅管理员可以维护内容")
     if (!ACTIONS.includes(action)) return error("VALIDATION_ERROR", "内容操作不支持")
 
+    if (action === "list") return await listGuides(input.cursor)
+    if (action !== "create" && !ID_PATTERN.test(id)) return error("VALIDATION_ERROR", "内容 ID 格式不正确")
+    if (action === "get") {
+      const current = await readGuide(db.collection("content_guides").doc(id), id)
+      if (!current) return error("NOT_FOUND", "内容不存在或已删除")
+      return { ok: true, guide: { _id: id, ...normalizeGuide(current), status: current.status, revision: revisionOf(current) } }
+    }
+    const guarded = action !== "create" && ("expectedRevision" in input || "expectedStatus" in input)
+    if (guarded && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0 || !STATUSES.includes(input.expectedStatus))) {
+      return error("VALIDATION_ERROR", "请提供有效的内容版本和状态")
+    }
+    let guide
     if (action === "create" || action === "update") {
-      const guide = normalizeGuide(input.guide)
+      guide = normalizeGuide(input.guide)
       const invalidFields = validateGuide(guide)
       if (invalidFields.length) return error("VALIDATION_ERROR", "内容字段校验失败", { fields: invalidFields })
-      if (action === "update" && !ID_PATTERN.test(id)) return error("VALIDATION_ERROR", "内容 ID 格式不正确")
       if (await slugExists(guide.slug, action === "update" ? id : "")) return error("DUPLICATE_SLUG", "内容 slug 已存在")
-      let contentId = id
       if (action === "create") {
-        const res = await db.collection("content_guides").add({ data: { ...guide, status: "draft", createdAt: db.serverDate(), updatedAt: db.serverDate() } })
-        contentId = res && (res._id === undefined ? res.id : res._id)
+        const res = await db.collection("content_guides").add({ data: { ...guide, status: "draft", revision: 1, createdAt: db.serverDate(), updatedAt: db.serverDate() } })
+        const contentId = res && (res._id === undefined ? res.id : res._id)
         if (typeof contentId !== "string" || !ID_PATTERN.test(contentId)) {
           throw new Error("Unexpected content create result")
         }
-      } else {
-        if (!(await updateExistingGuide(id, { ...guide, updatedAt: db.serverDate() }))) {
-          return error("NOT_FOUND", "内容不存在或已删除")
-        }
+        await audit(openid, action, contentId)
+        return { ok: true, id: contentId, status: "draft" }
       }
-      await audit(openid, action, contentId)
-      return { ok: true, id: contentId, status: action === "create" ? "draft" : undefined }
     }
 
-    if (!ID_PATTERN.test(id)) return error("VALIDATION_ERROR", "内容 ID 格式不正确")
-    const nextStatus = action === "publish" ? "published" : "archived"
-    const outcome = await changeGuideStatus(id, nextStatus)
-    if (!outcome.found) {
-      return error("NOT_FOUND", "内容不存在或已删除")
-    }
+    const nextStatus = action === "update" ? undefined : action === "publish" ? "published" : "archived"
+    const outcome = await mutateGuide(id, guide, nextStatus, input, guarded)
+    if (!outcome.ok) return outcome
     if (outcome.changed) await audit(openid, action, id)
     return { ok: true, id, status: nextStatus }
   } catch (err) {

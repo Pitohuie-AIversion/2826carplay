@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const {
   activatePageNativeActions,
@@ -7,7 +8,7 @@ const {
 } = require("../../shared/pageNativeAction")
 const { STATUS_TEXT_MAP: BOOKING_STATUS_LABELS } = require("../../shared/bookingStatus")
 const { formatShortTime } = require("../../shared/formatTime")
-const { computeAlerts } = require("../../shared/operationAlerts")
+const { computeAlerts } = require("../operationAlerts")
 const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
 const VEHICLE_STATUS_LABELS = {
   idle: "可预约",
@@ -108,7 +109,7 @@ function buildRecentVehicles(result) {
     timeText: formatShortTime(item.createdAt)
   }))
 }
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     loading: true,
@@ -455,4 +456,4 @@ Page({
       done()
     }
   }
-})
+}))

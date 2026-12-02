@@ -4,7 +4,7 @@ const {
   QUOTE_EXPIRY_WARNING_HOURS,
   MAINTENANCE_WARNING_DAYS,
   COORDINATION_OVERDUE_HOURS
-} = require("../shared/operationAlerts")
+} = require("../pages-admin/operationAlerts")
 
 describe("operationAlerts shared module", () => {
   const NOW = new Date("2026-09-20T12:00:00").getTime()

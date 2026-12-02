@@ -14,12 +14,12 @@
  *    - pages/favorites/favorites (仅看可用切换、车型点击、移除收藏、撤回移除、去车库)
  *    - pages/content-page/content-page (攻略 Tab 切换、手风琴折叠展开、关联车型点击、攻略立即预订、客服电话)
  *    - pages/privacy-request/privacy-request (申请类型选择、说明输入、表单提交、撤销申请、状态筛选)
- *    - pages/mine/mine (会员特权点击、权限刷新、复制 OpenID、快捷入口与全部 13 个管理员功能卡片点击)
+ *    - pages/mine/mine (会员特权点击、权限刷新、复制 OpenID、快捷入口与管理员菜单跳转)
  *    - pages/booking-calendar/booking-calendar (月份切换/回本月、日期网格点击、停用锁定/解除、改价规则保存/重置)
  *    - pages/booking-workbench/booking-workbench (状态概览卡片、优先级与冲突项、快捷调度、快速拨号、备注编辑保存)
  *    - pages/booking-manage/booking-manage (关键字搜索/清除、状态/优先级/调度/城市筛选、重置、快速改状态、导出 CSV)
  *    - pages/booking-manage-detail/booking-manage-detail (状态流转变更、调度协调、外呼客户、报价发送/作废、交接环节推进与照片操作)
- * 3. 全部管理员分包页面（13 个）：
+ * 3. 全部管理员分包页面（14 个）：
  *    - pages-admin/vehicle-manage/vehicle-manage (状态标签、搜索回车、编辑、下架/上架/报废/恢复、新增车型跳转)
  *    - pages-admin/vehicle-create/vehicle-create (字段输入、能源/排挡/车型选择、表单提交)
  *    - pages-admin/vehicle-edit/vehicle-edit (信息修改、归档日期/复核选择、图库管理跳转、提交修改)
@@ -33,9 +33,14 @@
  *    - pages-admin/error-log-manage/error-log-manage (函数名标签筛选、关键字搜索、导出日志、重置)
  *    - pages-admin/privacy-request-manage/privacy-request-manage (状态/类型标签切换、审批通过/拒绝、清单跳转)
  *    - pages-admin/privacy-data-inventory/privacy-data-inventory (复制 OpenID、导出个人数据台账、刷新数据)
+ *    - pages-admin/guide-manage/guide-manage (新建草稿、填写标题、本地预览与返回)
  */
 
 const path = require("path")
+const assert = require("node:assert/strict")
+const appConfig = require("../app.json")
+const registeredRoutes = appConfig.pages.concat(appConfig.subPackages.flatMap(pkg => pkg.pages.map(page => `${pkg.root}/${page}`)))
+const guideManageRoute = "pages-admin/guide-manage/guide-manage"
 
 // 终端高亮配置
 const c = {
@@ -397,6 +402,8 @@ global.wx = {
           ok: true,
           list: [{ id: "guide-001", slug: "weekend-short-trip-prep-2026", title: "周末自驾游出行指南" }]
         }
+      } else if (name === "contentGuideManage" && data.action === "list") {
+        result = { ok: true, list: [], nextCursor: "" }
       } else if (name === "privacyRequestMyList" || name === "privacyRequestList") {
         result = {
           ok: true,
@@ -624,7 +631,7 @@ function makeEvent(dataset = {}, detail = {}) {
 
 async function runSimulation() {
 console.log(`${c.bold}${c.magenta}========================================================================${c.reset}`)
-console.log(`${c.bold}${c.magenta}   爱迦租车小程序 - 全量组件与 26 页面交互点击自动化仿真套件   ${c.reset}`)
+console.log(`${c.bold}${c.magenta}   爱迦租车小程序 - 全量组件与 ${registeredRoutes.length} 页面交互点击自动化仿真套件   ${c.reset}`)
 console.log(`${c.bold}${c.magenta}========================================================================${c.reset}`)
 
 // ========================================================================
@@ -1430,6 +1437,13 @@ menuKeys.forEach((key) => {
   })
 })
 
+simulateClick("管理员点击内容维护菜单进入攻略管理页", () => {
+  const item = minePage.data.menuItems.find(entry => entry.key === "contentGuideMaintain")
+  assert.ok(item, "管理员菜单缺少内容维护入口")
+  minePage.handleMenuTap(makeEvent({ key: item.key, title: item.title }))
+  assert.equal(pageStack[pageStack.length - 1].route, guideManageRoute)
+})
+
 logSuite("12. 主包页面: pages/booking-calendar/booking-calendar (预约档期日历)")
 const calendarPage = loadPage("pages/booking-calendar/booking-calendar")
 calendarPage.setData({
@@ -1849,7 +1863,7 @@ simulateClick("点击重试拉取单据详情 (handleRetryLoad)", () => {
 })
 
 // ========================================================================
-// 3. 管理员分包页面交互点击仿真 (13 个页面)
+// 3. 管理员分包页面交互点击仿真 (14 个页面)
 // ========================================================================
 logSuite("16. 分包页面: pages-admin/vehicle-manage/vehicle-manage (车队管理列表)")
 const vmPage = loadPage("pages-admin/vehicle-manage/vehicle-manage")
@@ -2517,9 +2531,36 @@ simulateClick("点击台账中关联预约单跳转详情 (handleBookingTap)", (
   pdiPage.handleBookingTap(makeEvent({ id: "bk-2026-001" }))
 })
 
+logSuite(`29. 分包页面: ${guideManageRoute} (内容维护)`)
+const guidePage = loadPage(guideManageRoute)
+await new Promise(resolve => setImmediate(resolve))
+const draftTitle = "周末自驾路线草稿"
+simulateClick("从攻略列表新建草稿", () => {
+  assert.equal(guidePage.data.pageAuthorized, true)
+  assert.equal(guidePage.data.mode, "list")
+  assert.ok(cloudCalls.some(call => call.name === "contentGuideManage" && call.data.action === "list"))
+  guidePage.handleNew()
+  assert.equal(guidePage.data.mode, "edit")
+})
+simulateClick("填写攻略标题并在本地预览", () => {
+  guidePage.handleField(makeEvent({ field: "title" }, { value: draftTitle }))
+  assert.equal(guidePage.data.form.title, draftTitle)
+  guidePage.handlePreview()
+  assert.equal(guidePage.data.mode, "preview")
+})
+simulateClick("预览返回编辑保留草稿，放弃修改后回到列表", () => {
+  guidePage.handleBack()
+  assert.equal(guidePage.data.mode, "edit")
+  assert.equal(guidePage.data.form.title, draftTitle)
+  guidePage.handleBack()
+  assert.equal(guidePage.data.mode, "list")
+  assert.ok(cloudCalls.filter(call => call.name === "contentGuideManage").every(call => call.data.action === "list"), "本地预览不应写入云端")
+})
+
 // ========================================================================
 // 4. 汇总报告与通过率断言
 // ========================================================================
+assert.deepEqual(loadedPages.map(page => page.route).sort(), [...registeredRoutes].sort(), "点击仿真必须覆盖全部注册页面")
 loadedPages.forEach((page) => {
   if (typeof page.onUnload === "function") page.onUnload()
 })
@@ -2535,7 +2576,7 @@ if (failedCount > 0) {
   console.error(`\n${c.red}${c.bold}存在未通过项，请排查以上错误日志。${c.reset}`)
   process.exit(1)
 } else {
-  console.log(`\n${c.green}${c.bold}✓ 爱迦租车小程序所有自定义组件及 26 个页面全量交互点击均正常工作！${c.reset}\n`)
+  console.log(`\n${c.green}${c.bold}✓ 爱迦租车小程序所有自定义组件及 ${registeredRoutes.length} 个页面全量交互点击均正常工作！${c.reset}\n`)
 }
 }
 

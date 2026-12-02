@@ -1,3 +1,6 @@
+<page-meta page-style="{{appearanceStyle}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-color-top="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-color-bottom="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-text-style="{{appearance === 'light' ? 'dark' : 'light'}}">
+  <navigation-bar front-color="{{appearance === 'light' ? '#000000' : '#ffffff'}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" />
+</page-meta>
 <view class="mine-page">
   <view class="mine-glow"></view>
   <view class="mine-intro">
@@ -187,6 +190,12 @@
       </button>
     </view>
   </view>
+  <picker mode="selector" range="{{appearanceLabels}}" value="{{appearanceIndex}}" bindchange="handleAppearanceChange" aria-label="选择外观，当前{{appearanceLabels[appearanceIndex]}}">
+    <view class="appearance-row ui-card" hover-class="mine-button-pressed">
+      <text>外观</text>
+      <view class="appearance-value">{{appearanceLabels[appearanceIndex]}}{{appearanceIndex === 0 ? (appearance === 'light' ? ' · 白日' : ' · 黑夜') : ''}} <text class="picker-chevron" aria-hidden="true">›</text></view>
+    </view>
+  </picker>
   <view
     class="mine-version-footer"
     bindtap="handleShowReleaseNotes"

@@ -74,6 +74,57 @@ async function loadVehicleListWith({ openid, mockDb }) {
 }
 
 describe("cloudfunctions/vehicleList integration", () => {
+  describe("网页只读入口", () => {
+    const previousUid = process.env.WEB_VEHICLE_READER_UID
+    afterEach(() => {
+      if (previousUid === undefined) delete process.env.WEB_VEHICLE_READER_UID
+      else process.env.WEB_VEHICLE_READER_UID = previousUid
+      jest.dontMock("@cloudbase/node-sdk")
+    })
+
+    async function readAs(uid, isAnonymous, configured = true, page = {}) {
+      if (configured) process.env.WEB_VEHICLE_READER_UID = "reader-uid"
+      else delete process.env.WEB_VEHICLE_READER_UID
+      jest.doMock("@cloudbase/node-sdk", () => ({ init: () => ({ auth: () => ({ getUserInfo: () => ({ uid, isAnonymous }) }) }) }))
+      const get = jest.fn().mockResolvedValue({ data: page.records || [{ _id: "v1", brandModel: "A", priceDay: 0, status: "idle", createdByOpenid: "private" }] })
+      const field = jest.fn(() => ({ orderBy: () => ({ limit: () => ({ get }) }) }))
+      const where = jest.fn(() => ({ field }))
+      const collection = jest.fn(() => ({ field, where }))
+      const mod = await loadVehicleListWith({ openid: "", mockDb: { collection, command: { gt: value => ({ gt: value }) } } })
+      const result = await mod.main({ action: "webReadVehicles", uid: "reader-uid", role: "admin", after: page.after })
+      return { result, collection, field, where }
+    }
+
+    test("车辆分页从最后展示的 ID 继续，不跳过第 51 辆", async () => {
+      const records = Array.from({ length: 51 }, (_, i) => ({ _id: `v${100 + i}` }))
+      const first = await readAs("reader-uid", false, true, { records })
+      expect(first.result.vehicles).toHaveLength(50)
+      expect(first.result.nextCursor).toBe('v149')
+      const last = await readAs("reader-uid", false, true, { records: records.slice(50), after: first.result.nextCursor })
+      expect(last.where).toHaveBeenCalledWith({ _id: { gt: 'v149' } })
+      expect(last.result).toMatchObject({ vehicles: [{ id: 'v150' }], hasMore: false })
+    })
+
+    test("拒绝非字符串分页参数，不查询车辆", async () => {
+      const { result, collection } = await readAs("reader-uid", false, true, { after: {} })
+      expect(result.code).toBe('VALIDATION_ERROR')
+      expect(collection).not.toHaveBeenCalled()
+    })
+
+    test.each([["", false, true], ["other", false, true], ["reader-uid", true, true], ["reader-uid", false, false]])(
+      "无服务端授权时不读取集合 (%s, %s, %s)", async (uid, anonymous, configured) => {
+        const { result, collection } = await readAs(uid, anonymous, configured)
+        expect(result.code).toBe("FORBIDDEN")
+        expect(collection).not.toHaveBeenCalled()
+      }
+    )
+    test("只读账号仅收到车辆展示字段", async () => {
+      const { result, field, collection } = await readAs("reader-uid", false)
+      expect(collection).toHaveBeenCalledWith("vehicles")
+      expect(field).toHaveBeenCalledWith({ _id: true, brandModel: true, status: true, priceDay: true })
+      expect(result).toEqual({ ok: true, hasMore: false, vehicles: [{ id: "v1", brandModel: "A", priceDay: 0, status: "idle" }] })
+    })
+  })
   test("管理列表返回车辆修改版本，旧记录默认零", async () => {
     const mocks = createMockDb({ rolesData: [{ role: "admin" }], vehiclesData: [{ _id: "v1", vehicleVersion: 7 }, { _id: "v2" }] })
     const mod = await loadVehicleListWith({ openid: "admin_openid", mockDb: mocks.db })

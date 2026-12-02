@@ -36,8 +36,8 @@
 - **零日志输出与调试断点**：业务代码（`pages/`、`pages-admin/`、`shared/`、`cloudfunctions/`）中**严禁残留任何 `console.log`、`console.info`、`console.debug` 或 `debugger` 语句**。上线前运行 `__tests__/releaseHygiene.test.js` 实行一票否决制。
 
 ### 2.4 包体积与性能预算 (Package Footprint Budget)
-- **严守 1.75 MiB 安全预警水位线**：微信主包硬性上限为 2.0 MiB，本项目设定 1.75 MiB 安全警戒线。
-- **管理端独立分包**：所有管理端页面与资源统一收敛至 `pages-admin` 独立分包（当前约为 0.68 MiB），主包体积稳定保持在 **1.42 MiB**（留有 **0.58 MiB** 充裕余量）。
+- **严守 1.5 MiB 安全预警水位线**：微信主包硬性上限为 2.0 MiB，本项目设定 1.5 MiB 安全警戒线。
+- **管理端分包**：仅管理端使用的代码和资源放在 `pages-admin`，不要放在主包中。
 - 严禁向主包引入未经压缩的大于 100 KB 的位图资源或冗余外部依赖。
 
 ---
@@ -59,7 +59,7 @@
 
 ### 4.1 全链路工程质量总门禁 (Quality Gate & Doctor)
 ```bash
-# 执行全量 9 阶段工业级深度体检（规范、安全、草稿、索引、云函数架构、包体积、单测、点击仿真、业务旅程）
+# 执行全量 9 阶段体检（规范、安全、草稿、索引、云函数架构、包体积、单测、点击仿真、图片/缓存仿真）
 npm run doctor             # 或 node scripts/qualityGate.js
 
 # 快捷静态质量扫描（前 6 阶段：秒级完成）
@@ -68,7 +68,7 @@ npm run quality:fast       # 或 node scripts/qualityGate.js --static
 
 ### 4.2 单元与集成测试 (Jest)
 ```bash
-# 执行全部 195 个测试套件 (3130+ 个测试用例 100% 通过)
+# 执行全量 Jest 测试，以本次汇总为准
 npm test
 
 # 针对特定模块运行单测
@@ -79,22 +79,22 @@ npx jest __tests__/releaseHygiene.test.js
 
 ### 4.3 全页面无头点击仿真 (Headless Simulation)
 ```bash
-# 模拟执行全量 26 个页面与组件的 374 项真实交互点击断言
+# 在本地模拟全部注册页面与组件的交互，记录本次断言数
 npm run simulate:clicks
 
-# 执行 30 项真实用户端到端核心业务旅程仿真
+# 模拟图片预加载与缓存恢复，不代表真机业务验收
 node scripts/verifyActualUsage.js
 ```
 
 ### 4.4 小程序体积与安全预算审计
 ```bash
-# 检查真实主包与分包体积（主包 1.42 MiB，余量 0.58 MiB）
+# 检查源码包体积及主包未使用 JS；发布前另行检查微信编译结果
 npm run check:package
 
 # 检查代码库是否误存敏感凭据或密钥
 npm run check:secrets
 
-# 检查 17 个云数据库集合与 37 项复合索引配置
+# 核对本地集合、索引声明及部署清单
 npm run check:indexes
 ```
 
@@ -106,6 +106,7 @@ npm run check:release
 1. `check:structure` (页面路由与云函数目录完整性)
 2. `check:secrets` (无硬编码密钥与敏感凭证)
 3. `check:drafts` (营销场景与指南校验)
-4. `check:indexes` (52 项复合数据库索引完整性)
-5. `check:package` (主包体积严格在安全阈值以下)
-6. `npm test -- --runInBand` (全量 Jest 回归用例单线程执行)
+4. `check:indexes`（本地集合、索引声明及部署清单）
+5. `cloud:runtime:check`（本地目标运行时配置）
+6. `check:package`（源码包预算与主包未使用 JS）
+7. `npm test -- --runInBand`（全量 Jest 串行执行）

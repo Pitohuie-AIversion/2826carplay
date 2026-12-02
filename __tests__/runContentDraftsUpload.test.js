@@ -1,4 +1,5 @@
 jest.mock("@cloudbase/node-sdk", () => ({ init: jest.fn() }))
+jest.mock("wx-server-sdk")
 jest.mock("../scripts/bootstrapContentDrafts.js", () => ({
   loadAndValidateSeeds: jest.fn(), summarize: jest.fn(), SEED_DIR: "/offline/seeds",
   ID_PATTERN: jest.requireActual("../scripts/bootstrapContentDrafts.js").ID_PATTERN
@@ -30,19 +31,15 @@ function createDb({ existing = [], verifyRows, lookupResult } = {}) {
     events.push({ action: "create", id, status: data.status })
     return { id }
   })
-  const update = jest.fn(async (id, data) => {
-    if (!docs.has(id)) return { updated: 0 }
-    docs.set(id, { ...docs.get(id), ...data })
-    events.push({ action: data.status === "published" ? "publish" : "update", id })
-    return { updated: 1 }
-  })
+  const update = jest.fn(async () => ({ updated: 1 }))
+  const retries = []
   const audit = jest.fn(async (data) => {
     events.push({ action: data.action, id: data.contentId })
     return { id: `audit_${events.length}` }
   })
   const collection = {
     add,
-    doc: jest.fn((id) => ({ update: (data) => update(id, data) })),
+    doc: (id) => ({ get: async () => ({ data: docs.get(id) }) }),
     where: jest.fn((filter) => {
       const query = { filter }
       queries.push(query)
@@ -63,6 +60,29 @@ function createDb({ existing = [], verifyRows, lookupResult } = {}) {
     limit: jest.fn(() => ({ field: () => ({ get: unscopedGet }) }))
   }
   const db = {
+    runTransaction: async (callback) => {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let id, snapshot, patch
+        const result = await callback({ collection: (name) => {
+          if (name !== "content_guides") throw new Error(`Unexpected transaction collection: ${name}`)
+          return { doc: (key) => {
+            id = key
+            snapshot = docs.get(id)
+            return {
+              field: () => ({ get: async () => ({ data: snapshot || null }) }),
+              update: (data) => { patch = data; return update(id, data) }
+            }
+          } }
+        } })
+        if (snapshot !== docs.get(id)) { retries.push(id); continue }
+        if (patch) {
+          docs.set(id, { ...snapshot, ...patch })
+          events.push({ action: patch.status === "published" ? "publish" : "update", id })
+        }
+        return result
+      }
+      throw new Error("transaction retry limit exceeded")
+    },
     serverDate: jest.fn(() => ({ __type: "serverDate" })),
     collection: jest.fn((name) => {
       if (name === "content_guides") return collection
@@ -71,7 +91,7 @@ function createDb({ existing = [], verifyRows, lookupResult } = {}) {
     })
   }
   cloudbase.init.mockReturnValue({ database: () => db })
-  return { db, docs, collection, add, update, audit, queries, unscopedGet, events }
+  return { db, docs, collection, add, update, audit, queries, unscopedGet, events, retries }
 }
 
 async function outcome(args) {
@@ -137,7 +157,7 @@ describe("runContentDraftsUpload offline import", () => {
       expect(mocks.events.filter((event) => event.id === id).map((event) => event.action)).toEqual([
         "create", "contentGuide.create", "publish", "contentGuide.publish"
       ])
-      expect(mocks.docs.get(id)).toMatchObject({ slug: guide.slug, status: "published" })
+      expect(mocks.docs.get(id)).toMatchObject({ slug: guide.slug, status: "published", revision: 2 })
     }
     expect(mocks.add.mock.calls.every(([data]) => data.status === "draft")).toBe(true)
     expect(result).toEqual({ code: 0 })
@@ -181,20 +201,62 @@ describe("runContentDraftsUpload offline import", () => {
     const result = await outcome(applyArgs())
     expect(mocks.add).not.toHaveBeenCalled()
     expect(mocks.update).toHaveBeenCalledTimes(guides.length)
+    expect([...mocks.docs.values()].map(({ revision }) => revision)).toEqual([1, 1])
     expect(mocks.audit.mock.calls.map(([data]) => data.action)).toEqual(guides.map(() => "contentGuide.publish"))
     expect(result).toEqual({ code: 0 })
   })
 
-  test("force-overwrite audits both update and publish after successful writes", async () => {
-    const mocks = createDb({ existing: existingDocs("published") })
+  test.each(["published", "archived"])("force-overwrite of %s only audits actual transitions", async (status) => {
+    const existing = existingDocs(status).map((doc) => ({ ...doc, revision: 7 }))
+    const mocks = createDb({ existing })
     const result = await outcome(applyArgs("--force-overwrite"))
     expect(mocks.add).not.toHaveBeenCalled()
     for (const guide of guides) {
       expect(mocks.events.filter((event) => event.id === `content_${guide.slug}`).map((event) => event.action)).toEqual([
-        "update", "contentGuide.update", "publish", "contentGuide.publish"
+        "update", "contentGuide.update", ...(status === "published" ? [] : ["publish", "contentGuide.publish"])
       ])
+      const doc = mocks.docs.get(`content_${guide.slug}`)
+      expect(doc.revision).toBe(status === "published" ? 8 : 9)
+      if (status === "published") expect(doc.publishedAt).toEqual(existing[0].publishedAt)
     }
     expect(result).toEqual({ code: 0 })
+  })
+
+  test.each([null, "1", -1, 0.5, Number.MAX_SAFE_INTEGER])("invalid stored revision %p cannot be advanced", async (revision) => {
+    const mocks = createDb({ existing: existingDocs("draft").map((doc) => ({ ...doc, revision })) })
+    await expect(main(applyArgs())).rejects.toThrow(/Invalid content revision/)
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.audit).not.toHaveBeenCalled()
+  })
+
+  test("overlapping forced imports retain both edits but commit and audit only one publication", async () => {
+    const mocks = createDb({ existing: existingDocs("draft") })
+    expect(await Promise.all([main(applyArgs("--force-overwrite")), main(applyArgs("--force-overwrite"))])).toEqual([0, 0])
+    expect(mocks.retries.length).toBeGreaterThan(0)
+    for (const doc of mocks.docs.values()) {
+      expect(doc).toMatchObject({ status: "published", revision: 3 })
+      const audits = mocks.events.filter(({ id }) => id === doc._id).map(({ action }) => action)
+      expect(audits.filter((action) => action === "contentGuide.publish")).toHaveLength(1)
+      expect(audits.filter((action) => action === "contentGuide.update")).toHaveLength(2)
+    }
+  })
+
+  test("an import invalidates the management editor's baseline without a status change", async () => {
+    const mocks = createDb({ existing: existingDocs("published") })
+    const roles = { where: () => roles, field: () => roles, limit: () => roles, get: async () => ({ data: [{ role: "admin" }] }) }
+    const cloud = require("wx-server-sdk")
+    cloud.__setMockContext({ OPENID: "local_admin" })
+    cloud.__setMockDb({ ...mocks.db, collection: (name) => name === "roles" ? roles : mocks.db.collection(name) })
+    const manage = require("../cloudfunctions/contentGuideManage").main
+    const id = "content_guide_alpha"
+    const { guide } = await manage({ action: "get", id })
+    expect(guide).toMatchObject({ revision: 0, status: "published" })
+    await expect(main(applyArgs("--force-overwrite"))).resolves.toBe(0)
+    const before = mocks.docs.get(id)
+    const result = await manage({ action: "update", id, guide: { ...guide, title: "旧编辑" }, expectedRevision: guide.revision, expectedStatus: guide.status })
+    expect(result).toMatchObject({ ok: false, code: "VERSION_CONFLICT" })
+    expect(mocks.docs.get(id)).toBe(before)
+    expect(before).toMatchObject({ revision: 1, title: guides[0].title, status: guide.status })
   })
 
   test.each([undefined, null, {}, { updated: 0 }, { updated: 2 }, { updated: "1" }, { stats: { updated: 1 } }].map((value) => [value]))(

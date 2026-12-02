@@ -1,3 +1,6 @@
+<page-meta page-style="{{appearanceStyle}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#101010'}}" background-color-top="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-color-bottom="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-text-style="{{appearance === 'light' ? 'dark' : 'light'}}">
+  <navigation-bar front-color="{{appearance === 'light' ? '#000000' : '#ffffff'}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" />
+</page-meta>
 <view wx:if="{{pageAuthorized}}" class="calendar-page management-page">
   <view class="page-glow"></view>
   <view class="hero-card ui-card ui-card-gradient">

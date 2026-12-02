@@ -12,7 +12,7 @@
 2. 按 `security-rules/database-indexes.json` 创建三个索引：`slug` 唯一索引、`status + publishedAt`、`scenario + status`。
 3. 部署 `contentGuideList`、`contentGuideDetail`、`contentGuideManage`。
 4. 重新部署 `analyticsTrack`、`analyticsOverview`、`bookingCreate`、`bookingQuoteRespond`。
-5. 上传并预览小程序代码，确认主包仍低于 1.75 MiB。
+5. 上传并预览小程序代码，确认主包仍低于 1.5 MiB。
 6. 管理员通过云开发控制台调用 `contentGuideManage` 创建真实内容，检查草稿后再执行发布；不要插入虚构合作套餐。
 
 ## 2026-08-21 实际部署记录

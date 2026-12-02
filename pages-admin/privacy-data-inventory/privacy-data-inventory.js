@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/pageCsvFileActions")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
@@ -206,7 +207,7 @@ function buildViewData(result) {
     privacyRequests
   }
 }
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     requestId: "",
@@ -701,4 +702,4 @@ Page({
     clearTimeout(this._exportRequestTimer)
     this._exportRequestTimer = null
   }
-})
+}))

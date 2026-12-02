@@ -11,7 +11,7 @@ docs/
 ├── README.md                  # 本文档中心入口与全景导航
 ├── API_REFERENCE.md           # 共享核心架构库 (shared/) 完整 API 规范与使用手册
 ├── DEVELOPMENT_GUIDE.md       # 本地开发、环境搭建、行为守卫与自动化回归指南
-├── DATABASE_AND_SECURITY.md   # 17 个集合、11 条显式索引声明与安全规则
+├── DATABASE_AND_SECURITY.md   # 17 个集合、12 条显式索引声明与安全规则
 ├── INTERNET_REVIEW_2026-10-25.md # 官方资料对照检查与整改记录
 └── CHECKLIST.md               # 小程序发版上线全要素核对与灰度发布清单
 ```
@@ -21,7 +21,7 @@ docs/
 | 文档名称 | 核心定位与职责 |
 | :--- | :--- |
 | [ARCHITECTURE.md](file:///g:/Autosave/2826carplay/ARCHITECTURE.md) | **系统架构设计总览**：4 层高内聚分层架构、模块边界、4 项工程守卫与扩展开发范式。 |
-| [CONTRIBUTING.md](file:///g:/Autosave/2826carplay/CONTRIBUTING.md) | **工程贡献与协同准则**：Git Flow 分支策略、Conventional Commits、4 项守卫与门禁评分。 |
+| [CONTRIBUTING.md](file:///g:/Autosave/2826carplay/CONTRIBUTING.md) | **工程贡献与协同准则**：Git Flow 分支策略、Conventional Commits、工程守卫与门禁验收。 |
 | [AGENTS.md](file:///g:/Autosave/2826carplay/AGENTS.md) | **AI Agent 与团队行为准则**：内存同步优先、生命周期销毁、原生动作保护与包体积预算。 |
 | [DEVELOPMENT_ROADMAP.md](file:///g:/Autosave/2826carplay/DEVELOPMENT_ROADMAP.md) | **阶段演进路线图**：Phase 0 至 Phase 17 详细功能定义、阶段边界与交易能力决策门。 |
 | [DEPLOY_CHECKLIST.md](../DEPLOY_CHECKLIST.md) | **生产上线部署清单**：57 个云函数、本地目标与线上实际值、备份、权限初始化与发布前核对。 |
@@ -32,10 +32,10 @@ docs/
 ## 系统全景概览
 
 ### 1. 技术栈与运行环境
-- **客户端**：微信原生小程序（WXML / WXSS / JavaScript / JSON），分包架构（主包 + `pages-admin` 独立分包）。
+- **客户端**：微信原生小程序，主包 9 页、`pages-admin` 管理分包 14 页，另有 4 个单页分包；完整清单见[项目 README](../README.md)。
 - **服务端**：腾讯云开发 CloudBase Serverless，57 个云函数，本地部署目标 `Nodejs24.11`，固定 `wx-server-sdk@4.0.2`。目标版本不代表实际线上版本；迁移与回读要求见部署清单。
 - **存储与数据**：清单声明 17 个集合和 12 条索引，均禁止客户端直接读写。车辆图片公开读取；图片写入由 `adminImageUpload` 鉴权、分块、校验后完成。集合与规则需在云端单独应用。
-- **自动化测试与体积**：以 [项目 README](../README.md) 和 [本轮整改记录](INTERNET_REVIEW_2026-10-25.md) 的带日期结果为准；主包警戒线为 **1.75 MiB**，硬上限 **2 MiB**。本地仿真不替代真机和真实云环境验收。
+- **自动化测试与体积**：以本次 `npm run quality:gate` 的实际输出为准；[带日期的整改结果](INTERNET_REVIEW_2026-10-25.md) 仅供追溯。主包源码估算须低于 **1.5 MiB**，编译结果另在开发者工具核验。本地仿真不替代真机和真实云环境验收。
 
 ---
 
@@ -71,4 +71,4 @@ npm run cloud:runtime:check
 
 1. **阅读准则**：在编写或重构任何代码前，必须完整阅读 [AGENTS.md](file:///g:/Autosave/2826carplay/AGENTS.md) 了解**时序守卫**与**资源泄露防范**。
 2. **掌握架构**：阅读 [ARCHITECTURE.md](file:///g:/Autosave/2826carplay/ARCHITECTURE.md) 与 [docs/API_REFERENCE.md](file:///g:/Autosave/2826carplay/docs/API_REFERENCE.md)，使用 `definePage`、`callCloud` 与 `dateUtils` 统一抽象开发新页面或调用云端。
-3. **提交前体检**：每次修改完成后，按顺序运行 `npm run check:release` 与 `npm run simulate:clicks`，确保 100% 通过且主包体积低于 1.75 MiB。
+3. **提交前体检**：运行 `npm run quality:gate`，确认所有阶段通过且主包源码估算低于 1.5 MiB。

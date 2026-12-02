@@ -8,8 +8,8 @@
  * 4. 完全保留 wx.cloud.callFunction 底层调用语义，兼容 Jest 与模拟点击沙箱
  */
 
-const { beginPageNativeAction, isPageNativeActionActive } = require("./pageNativeAction")
-const { formatToastTitle } = require("./uiFeedback")
+const { beginPageNativeAction, isPageNativeActionActive } = require("../shared/pageNativeAction")
+const { formatToastTitle } = require("../shared/uiFeedback")
 
 const DEFAULT_TIMEOUT_MS = 15 * 1000
 

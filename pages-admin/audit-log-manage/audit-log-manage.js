@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/pageCsvFileActions")
 const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive } = require("../../shared/pageNativeAction")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
@@ -186,7 +187,7 @@ function buildSummary(item) {
   }
   return ""
 }
-Page({
+Page(themedPage({
   data: {
     initialLoading: true,
     loading: false,
@@ -654,4 +655,4 @@ Page({
     clearTimeout(this._exportRequestTimer)
     this._exportRequestTimer = null
   }
-})
+}))

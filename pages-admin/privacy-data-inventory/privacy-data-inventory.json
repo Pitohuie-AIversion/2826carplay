@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"相关数据清单","enablePullDownRefresh":true,"backgroundColor":"#101010","backgroundTextStyle":"light","usingComponents":{"csv-preview":"/components/csv-preview/csv-preview"}}
+{"navigationBarTitleText":"相关数据清单","enablePullDownRefresh":true,"backgroundColor":"@panel","backgroundTextStyle":"@refresh","usingComponents":{"csv-preview":"/components/csv-preview/csv-preview"}}

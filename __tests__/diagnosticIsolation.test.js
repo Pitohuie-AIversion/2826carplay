@@ -16,6 +16,7 @@ describe("diagnostics preserve exception isolation", () => {
     let app
     const logger = () => { throw new Error("logging unavailable") }
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../app.js"), "utf8"), {
+      require: require("module").createRequire(path.join(__dirname, "../app.js")),
       App: (definition) => { app = definition }, console: { error: logger, warn: logger }
     })
     expect(() => app[handler](new Error("original failure"))).not.toThrow()
@@ -33,7 +34,7 @@ describe("diagnostics preserve exception isolation", () => {
   test("a failed callback and logger cannot leave cloud requests unresolved", async () => {
     let request
     global.wx = { cloud: { callFunction: (options) => { request = options } } }
-    const { callCloud } = require("../shared/cloudClient")
+    const { callCloud } = require("../pages-admin/cloudClient")
     const complete = jest.fn()
     const result = callCloud("example", {}, {
       timeoutMs: 0,

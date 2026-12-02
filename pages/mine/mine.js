@@ -1,3 +1,4 @@
+const { themedPage, chooseAppearance } = require("../../shared/appearance")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const { requestOperationConfig } = require("../../shared/operationConfigRequest")
 const {
@@ -23,8 +24,7 @@ const MENU_ITEMS = [
   { key: "vehicleManage", title: "车辆管理", desc: "查看已录入车辆并按状态筛选", section: "运营管理", sectionKicker: "OPERATIONS", icon: "car" },
   { key: "vehicleCreate", title: "新增车辆", desc: "录入新的车辆信息", section: "运营管理", sectionKicker: "OPERATIONS", icon: "plus" },
   { key: "bookingManage", title: "预约管理", desc: "查看全部预约并更新状态", section: "运营管理", sectionKicker: "OPERATIONS", icon: "calendar" },
-  { key: "contentGuideMaintain", title: "内容维护", desc: "后续版本提供：维护内容攻略、草稿与发布排期", section: "运营管理", sectionKicker: "OPERATIONS", icon: "book", soon: true,
-    soonReason: "暂未开放内容维护页，当前请通过云开发控制台 contentGuideManage 维护 content_guides 集合。" },
+  { key: "contentGuideMaintain", title: "内容维护", desc: "编辑攻略草稿、预览、发布与下架", section: "运营管理", sectionKicker: "OPERATIONS", icon: "book" },
   { key: "roleManage", title: "权限管理", desc: "按 OpenID 分配车辆与预约管理权限", section: "系统管理", sectionKicker: "SYSTEM", icon: "users" },
   { key: "configManage", title: "运营配置", desc: "配置品牌、电话、首页文案与预约说明", section: "系统管理", sectionKicker: "SYSTEM", icon: "sliders" },
   { key: "auditLogManage", title: "审计日志", desc: "查看权限分配与配置变更记录", section: "系统管理", sectionKicker: "SYSTEM", icon: "document" },
@@ -64,6 +64,7 @@ const MEMBER_QUICK_ACTIONS = [
 ]
 const MEMBER_QUICK_ACTION_KEYS = new Set(MEMBER_QUICK_ACTIONS.map((item) => item.key))
 const MENU_ROUTE_MAP = Object.freeze({
+  contentGuideMaintain: "/pages-admin/guide-manage/guide-manage",
   analyticsManage: "/pages-admin/analytics-manage/analytics-manage",
   auditLogManage: "/pages-admin/audit-log-manage/audit-log-manage",
   bookingCalendar: "/pages/booking-calendar/booking-calendar",
@@ -127,7 +128,7 @@ function buildVisibleMenuItems(options) {
       return false
     }
 
-    if (item.key === "roleManage" && !canManageRoles) {
+    if ((item.key === "roleManage" || item.key === "contentGuideMaintain") && !canManageRoles) {
       return false
     }
 
@@ -303,8 +304,9 @@ const PERMISSION_LOAD_TIMEOUT_MS = 12 * 1000
 const SUMMARY_LOAD_TIMEOUT_MS = 15 * 1000
 const MINE_TOOL_TIMEOUT_MS = 20 * 1000
 
-Page({
+Page(themedPage({
   data: {
+    appearanceLabels: ["跟随系统", "白日", "黑夜"],
     brandName: "爱迦租车",
     servicePhone: "",
     wxKfReady: false,
@@ -838,18 +840,6 @@ Page({
       return
     }
 
-    if (key === "contentGuideMaintain") {
-      const menuItem = Array.isArray(MENU_ITEMS) ? MENU_ITEMS.find((entry) => entry.key === "contentGuideMaintain") : null
-      wx.showModal({
-        title: (menuItem && menuItem.title) || "内容维护",
-        content: (menuItem && menuItem.soonReason) || "功能开发中，请稍后再试。",
-        confirmText: "知道了",
-        confirmColor: "#528fff",
-        showCancel: false
-      })
-      return
-    }
-
     if (key === "storageCleanup") {
       if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
         wx.showToast({
@@ -1132,7 +1122,11 @@ Page({
     })
   },
 
+  handleAppearanceChange(event) {
+    chooseAppearance(Number(event.detail.value), this)
+  },
+
   handleShowReleaseNotes() {
     showReleaseNotesModal()
   }
-})
+}))

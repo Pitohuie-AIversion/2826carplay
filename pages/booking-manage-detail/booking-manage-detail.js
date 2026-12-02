@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { closePageCsvPreview, openPageCsvPreview, beginPageCsvFileAction, isPageCsvFileActionActive, markPageCsvFileRemoved, applyPageCsvFileRemoval } = require("../../shared/pageCsvFileActions")
 const { removeCsvFile, isUserCancelError } = require("../../shared/csvFile")
 const { createPerformanceHelpers } = require('../../shared/performance');
@@ -196,7 +197,7 @@ function normalizeConflictBooking(item) {
 }
 const { reportDiagnostic } = require("../../shared/diagnostics")
 
-Page({
+Page(themedPage({
   data: {
     id: "",
     initialLoading: true,
@@ -1773,4 +1774,4 @@ Page({
       }
     })
   }
-})
+}))

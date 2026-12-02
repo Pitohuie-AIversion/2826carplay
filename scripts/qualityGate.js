@@ -7,7 +7,7 @@
  * 3. 运营攻略内容合规校验 (contentDraftsValidate)
  * 4. 集合安全规则与索引清单巡检 (checkDatabaseIndexes)
  * 5. 云函数架构规范、运行时生命周期与安全鉴权审计 (cloudCheck)
- * 6. 小程序主包与分包体积预算 (checkMiniProgramPackage, <= 1.75 MiB)
+ * 6. 小程序主包与分包体积预算 (checkMiniProgramPackage, < 1.5 MiB)
  * 7. Jest 自动化测试全量回归（数量以本次运行结果为准）
  * 8. 无头全页面组件交互点击仿真
  * 9. 图片预加载与缓存恢复仿真（7 个场景、30 项断言）

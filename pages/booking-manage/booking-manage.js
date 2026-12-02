@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/pageCsvFileActions")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { isUserCancelError, removeCsvFile } = require("../../shared/csvFile")
@@ -175,7 +176,7 @@ function isDevtoolsNotSupportedShareError(error) {
   }
   return message.includes("开发者工具") || message.includes("不支持")
 }
-Page({
+Page(themedPage({
   data: {
     loading: false,
     pageAuthorized: false,
@@ -1144,4 +1145,4 @@ Page({
     clearTimeout(this._bookingExportRequestTimer)
     this._bookingExportRequestTimer = null
   }
-})
+}))

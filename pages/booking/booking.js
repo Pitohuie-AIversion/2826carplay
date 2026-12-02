@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { createPerformanceHelpers } = require('../../shared/performance');
 const { trackEvent } = require("../../shared/analytics")
 const { sanitizeAttribution } = require("../../shared/contentAttribution")
@@ -164,7 +165,7 @@ function calculateRentalEstimate(startDate, endDate, priceDay, options) {
 
 const { reportDiagnostic } = require("../../shared/diagnostics")
 
-Page({
+Page(themedPage({
   data: {
     carId: "",
     attribution: { channel: "", scene: "", contentId: "", vehicleId: "" },
@@ -1319,4 +1320,4 @@ Page({
       }
     })
   }
-})
+}))

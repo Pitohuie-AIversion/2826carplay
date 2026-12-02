@@ -2,6 +2,10 @@
 
 ## 状态更新
 
+- 管理员可在「我的 → 内容维护」分页查看攻略，新建草稿、本地预览、发布和下架。保存已发布攻略前会再次确认；修改直接对访客生效，不会生成独立修订稿。页面与新增的管理端读稿接口需配套使用。
+
+- 小程序默认跟随微信系统外观；在「我的 → 外观」可手动选择白日或黑夜，偏好仅保存在本机。白日使用冷白底和蓝色强调，导出的车辆海报保持品牌原色。
+
 - 客户撤回隐私申请的确认框只消费一次，连点、取消、切页或异常后可重新操作。后台隐私处理成功立即更新队列，刷新失败保留已确认结果，返回时替换旧读取且不提交搜索草稿。收藏撤销倒计时在后台、刷新与写入期间暂停，恢复后继续剩余可操作时间。
 - 内容推荐先在数据库按场景、类型和车辆筛选，再分批读取匹配记录并按统一时间规则选出最新内容，修复第 101 条以后的内容被遗漏。兼容历史日期格式及数值/文本记录 ID；超过 2000 条匹配候选或任一批读取异常时明确失败，不返回部分推荐。上线需同步新增索引和 `contentGuideList`。
 - 公开内容读取统一校验发布时间，无效时间不会被误判为已发布，也不会中断列表中的有效内容。异常查询回执和重复 slug 返回读取错误；详情标识只接受完整文本，关联车辆引用清洗去重。列表补齐 `guide` 与 `handover_tips` 筛选值，保持现有推荐数量与响应格式。
@@ -47,7 +51,7 @@
 - 强制权限校验失败会清除旧权限缓存并作废旧请求的回写资格；后台校验失败不会在其他页面弹出提示，过期失败也不会覆盖更新的成功校验结果。
 - 工作台云写入结果在切页后暂存，回到本页再反馈与刷新，避免后台弹窗及重复写入；空工作台重新显示也会检查新增预约。评价未提交草稿在同预约刷新、切后台返回时保留，换预约或读取到已保存评价时重置。
 - 共享控制器修正权限参数传递，原生动作默认校验栈顶并抑制卸载后的提示；缓存清除或显式更新后旧请求不能回写，新请求的合并状态也不会被旧请求清掉；云请求在生命周期失效后返回 `CANCELLED`，不再永久等待。
-- 独立 `check:package` 与快速质量检查也会在主包达到 1.75 MiB 时失败；质量报告按实际测试结果展示，并明确区分图片/缓存仿真和真机业务验收。
+- 独立 `check:package` 与快速质量检查也会在主包达到 1.5 MiB 时失败；质量报告按实际测试结果展示，并明确区分图片/缓存仿真和真机业务验收。
 - 报价草稿保存与发送重试会核对原请求内容和版本；同一请求标识携带不同金额、条款或草稿修订号时明确拒绝，避免将旧报价误报为新报价保存成功。
 - 预约管理列表补齐取还车地点及历史地点字段，工作台能据此生成送车、跨城标签；手动清空标签仍保持清空。客户标签栏支持增强滚动、选中项定位与横滑提示。
 - 预约详情评价标签改用模板可直接读取的选择态；评价仍保存在本机，存储失败保留草稿并允许重试，保存反馈不再遗留切页后执行的定时器。
@@ -104,11 +108,12 @@
 - 预约日历数据库查询只读取预约编号、车辆、日期和状态，按月索引缺失时的降级读取也不会加载 OpenID、姓名、手机号、城市或备注
 - 预约取消、本人联系方式、后台状态、内部备注和协调安排在更新前使用用途字段白名单，只读取归属、状态、变更对比及通知所需字段
 - “我的权限”、角色列表和权限保存检查使用独立数据库字段白名单，不读取角色创建人、更新人等内部审计字段；权限接口不再返回当前 OpenID
-- 本地自动化回归基线（2026-10-27，Node.js 24.11.0）：`195 suites / 3130 tests` (100% PASS)，9 阶段 `quality:gate` 全部通过
+- 历史本地回归记录（2026-10-27，Node.js 24.11.0）：`195 suites / 3130 tests` (100% PASS)，9 阶段 `quality:gate` 全部通过。当前发布须重新运行 `npm run quality:gate`，记录本次 Jest、点击和图片/缓存仿真的实际结果。
 - 云端部署辅助：`scripts/deployAll.js`（`npm run cloud:deploy` 默认演练，`npm run cloud:deploy:apply` 正式执行）按代码与规格指纹增量部署 57 个云函数，并发布 Web 运营后台静态页；安全规则只校验本地文件并输出人工步骤，不会自动下发。指纹记录仅保存在本机，不代表云端实际版本
-- 运营指挥中心与网关监控 (`web-admin/index.html`)：支持企业微信/飞书/钉钉多渠道 Webhook 规范告警卡片联动、网关哨兵规则、4 大云端定时哨兵触发器演练、47 天档期跨度边界守卫与按日占用锁冲突判定器（对齐 `shared/vehicleCalendar.js`）、57 微服务多维筛选与 Half-Open 半开探测自愈、RBAC 三态权限白名单矩阵断言、全链路 Trace 零 OpenID 泄露审计、17 集合零信任规则与复合索引审查器、云端异地容灾冷备与增量发布编排中心、PIPL 租客隐私权利工单审批与 17 集合个人数据资产盘点中心、智能客户画像标签对账台账（对齐 `shared/bookingTags.js`）以及四角存证电子验车核验与微信支付分订单联动结算，配置与车队排期均支持 LocalStorage 状态持久化
-- 自动化全组件与页面交互仿真：`374 / 374` 项模拟点击 (100% PASS)；图片预加载与缓存恢复仿真 `30 / 30` 项通过，真机验收另行记录
-- 当前小程序主包估算体积：`1.42 MiB`，低于 `1.75 MiB` 安全预警线（距离 `2.0 MiB` 硬性阻断线余量 `0.58 MiB`）；含管理分包总计约 `2.10 MiB`
+- 正式[运营指挥中心](web-admin/index.html) 使用 CloudBase 用户名密码登录，每次只读加载最多 50 辆车，有后续数据时可点击「加载更多车辆」。筛选、排序及概览覆盖所有已加载车辆；刷新从首批重新读取。概览显示上次成功读取时间；点击运力指标可按状态筛车，与车型搜索联动。日租金支持升降序，缺价车辆排在最后。网关监控、拨测、日志和对账未接入，不显示模拟指标。服务端 `vehicleList` 每批均比对运行时身份与 `WEB_VEHICLE_READER_UID`（字符串）；未配置或不匹配均拒绝。它不授予小程序 `OPENID` 角色，也不开放数据库权限。原仿真工作台保留在 `web-admin/demo.html`，不要部署它。
+- 发布顺序：在目标环境启用用户名密码登录、核对 Web 安全域名；如果环境要求 Publishable Key，在网页的 `cloudbase-publishable-key` meta 标签填入该环境的**可发布密钥**（不能是 SecretKey、私钥或管理员令牌）。核对 `cloudbaserc.json` 的 `vehicleList.envVariables` 后，运行 `tcb fn deploy vehicleList -e cloud1-d8gtmns36320e045e`，再运行 `npm run cloud:admin:deploy -- --apply`。验收时分别用授权账号和无权限账号登录；后者必须看不到车辆，查询失败不得显示演示数据。
+- 2026-10-27 历史仿真记录：`374 / 374` 项模拟点击 (100% PASS)；图片预加载与缓存恢复仿真 `30 / 30` 项通过，真机验收另行记录
+- 主包源码估算须小于 `1.5 MiB`，且不能包含未使用的 JS；发布时以微信开发者工具「代码质量」的编译结果为准。
 - 代码发布合规体检：业务源码 0 条 `console.log` / `debugger` 调试语句
 - 系统架构设计指南详见 [ARCHITECTURE.md](ARCHITECTURE.md)
 - 开发与行为准则详见 [AGENTS.md](AGENTS.md)
@@ -169,7 +174,7 @@
 - 状态选择、工作台操作、冲突处理、收藏取消、图片管理、编号复制与失败页等自定义按钮统一提供轻量按压反馈；加载或禁用状态不触发缩放
 - 带原生加载圈的导出、保存、订阅、取消、处理与分页按钮会隐藏业务图标，并同步切换为“正在…”状态文案，避免图标叠加或动作状态误导
 - 车辆、预约、隐私申请、审计日志和错误日志管理页使用统一的原生放大镜搜索入口，输入关键词后可通过右侧清除图标立即恢复完整列表
-- 26 个页面均使用独立页面配置；服务指南及权限管理、运营配置、审计日志和错误日志使用明确的系统导航标题，不会短暂继承车库首页标题；实现刷新逻辑的 16 个页面全部启用深色原生下拉刷新与浅色加载指示
+- 各注册页面均使用独立页面配置；服务指南及权限管理、运营配置、审计日志和错误日志使用明确的系统导航标题；实现刷新逻辑的页面启用原生下拉刷新，加载指示适配当前外观。
 - 24 个需要远程首屏数据的页面均使用贴合真实卡片、表单或指标结构的加载骨架，并统一将骨架标记为装饰内容，避免辅助功能朗读无意义占位节点；静态服务指南与直接填写的新建车辆页不额外制造加载等待
 - 管理端 15 个高频页面与车辆新增/编辑共享表单统一适配左右及底部安全区；普通竖屏保持既有基础留白，横屏、侧边刘海与底部手势区域自动增加安全距离
 - 预约提交成功后展示带原生勾选图标的独立结果页，保留脱敏预约摘要并可直达预约详情或继续浏览车库
@@ -314,9 +319,9 @@ security-rules/*            生产安全规则与配置说明
 npm run check:release
 ```
 
-该命令会依次执行项目结构检查、密钥扫描、主包体积检查和全量测试，任一环节失败都会立即中止。结构检查会核对页面路由、页面必需文件，以及云函数目录与部署清单是否一致；密钥检查会阻止私钥、环境文件和硬编码生产凭据进入仓库；包体检查达到 `1.75 MiB` 时预警，达到 `2 MiB` 时返回失败并列出最大的本地文件。单项排查可使用 `npm run check:structure`、`npm run check:secrets` 或 `npm run check:package`。
+该命令依次检查项目结构、密钥、草稿、索引声明、云函数目标运行时、源码包预算并运行全量 Jest；任一环节失败即中止。主包达到 `1.5 MiB` 或存在未使用的 JS 时检查失败。CI 另行执行点击仿真、云函数本地规范检查及图片/缓存仿真；这些检查不代表真机或线上验收。
 
-联网环境下还应执行 `npm run audit:cloud`。53 个云函数使用相同锁定依赖树，因此该命令审计代表性锁文件并在出现严重级漏洞时失败；当前官方最新版仍会报告来自 CloudBase 上游依赖的高危和中危项，需在每次部署前复核官方 SDK 更新。
+联网环境下还应执行 `npm run audit:cloud`。该命令审计 `bookingCreate` 的生产依赖锁文件，出现严重级漏洞时失败；不代表所有函数的依赖树均已审计。
 
 当前首页路由为：
 
@@ -410,16 +415,13 @@ pages/garage/garage
 - `rented`：已租出
 - `maintenance`：维护中
 
-### 页面架构清单 (26 个页面全景)
+### 页面架构清单（27 个页面，以 `app.json` 为准）
 
-#### 1. 用户端与核心主包 (pages/ 13 个页面)
+#### 1. 主包（9 页）
+
 - `pages/garage/garage`: 首页车辆展示、智能搜索、多维分类与可用性筛选。
-- `pages/car-detail/car-detail`: 车辆权威档案、性能参数、租赁条款透明化与可信档案查看。
-- `pages/booking/booking`: 意向预约填写、城市网点选择、日期区间试算与隐私确认。
-- `pages/bookings/bookings`: “我的预约”列表、状态标签与阶段推进卡片。
 - `pages/booking-detail/booking-detail`: 预约详情、不可变正式报价查看/核对、四角照片交接留证。
 - `pages/booking-calendar/booking-calendar`: 车辆真实按日档期锁定与特殊日期浮动价规查看。
-- `pages/booking-manage/booking-manage`: 管理端预约检索、状态筛选与同车排期冲突预警。
 - `pages/booking-manage-detail/booking-manage-detail`: 顾问预约处理、报价草稿编辑/下发与流转备注。
 - `pages/booking-workbench/booking-workbench`: 顾问智能调度待办工作台、超时与异常号码提醒。
 - `pages/content-page/content-page`: 场景化自驾路书、内容指南、客服关联与受控分享。
@@ -427,39 +429,48 @@ pages/garage/garage
 - `pages/privacy-request/privacy-request`: 个人信息保护法 (PIPL) 用户数据查询、更正、删除申请单。
 - `pages/mine/mine`: 个人中心、资产入口、网点客服、运营后台根据权限动态开放。
 
-#### 2. 管理端独立分包 (pages-admin/ 13 个页面)
-- `pages-admin/vehicle-manage`: 车辆档案台账、状态批量切片与快捷维护入口。
-- `pages-admin/vehicle-create`: 录入新车辆档案、品牌、车型、基础日租与初始配置。
-- `pages-admin/vehicle-edit`: 车辆档案编辑、连租阶梯折扣维护与年检/保养到期日录入。
-- `pages-admin/vehicle-detail-manage`: 车辆详情管理、多图批量上传、相册封面设换与文件生命周期管控。
-- `pages-admin/operations-overview`: 运营概览大盘、关键指标卡片、待办异常智能告警跳转。
-- `pages-admin/analytics-manage`: 匿名数据指标统计、热度排行 Top 10 与超期埋点数据清理。
-- `pages-admin/config-manage`: 全局系统参数配置、服务时间、客服参数与网点坐标维护。
-- `pages-admin/role-manage`: 管理员 OpenID 授权、细粒度模块权限分配。
-- `pages-admin/system-health`: 系统健康度巡检大体检、集合读写与存储容量自检。
-- `pages-admin/audit-log-manage`: 安全审计日志台账、操作追踪与安全报表 CSV 导出。
-- `pages-admin/error-log-manage`: 异常错误日志排查、函数调用追踪与错误报表导出。
-- `pages-admin/privacy-request-manage`: 用户隐私权利申请工单审批、脱敏核验与处理。
-- `pages-admin/privacy-data-inventory`: 用户个人数据台账明细、资产清单查看与导出。
+#### 2. 按需加载的单页分包（4 个分包，各 1 页）
+
+- `pages/car-detail/car-detail`: 车辆档案、性能参数与租赁条款。
+- `pages/booking/booking`: 意向预约填写、网点选择与日期区间试算。
+- `pages/bookings/bookings`: 我的预约列表与状态追踪。
+- `pages/booking-manage/booking-manage`: 管理端预约检索、筛选与排期冲突预警。
+
+#### 3. 管理分包（`pages-admin`，14 页）
+
+- `pages-admin/vehicle-manage/vehicle-manage`: 车辆档案台账、状态批量切片与快捷维护入口。
+- `pages-admin/vehicle-create/vehicle-create`: 录入新车辆档案、品牌、车型、基础日租与初始配置。
+- `pages-admin/vehicle-edit/vehicle-edit`: 车辆档案编辑、连租阶梯折扣维护与年检/保养到期日录入。
+- `pages-admin/vehicle-detail-manage/vehicle-detail-manage`: 车辆详情管理、多图批量上传、相册封面设换与文件生命周期管控。
+- `pages-admin/operations-overview/operations-overview`: 运营概览大盘、关键指标卡片、待办异常智能告警跳转。
+- `pages-admin/analytics-manage/analytics-manage`: 匿名数据指标统计、热度排行 Top 10 与超期埋点数据清理。
+- `pages-admin/config-manage/config-manage`: 全局系统参数配置、服务时间、客服参数与网点坐标维护。
+- `pages-admin/role-manage/role-manage`: 管理员 OpenID 授权、细粒度模块权限分配。
+- `pages-admin/system-health/system-health`: 系统健康度巡检大体检、集合读写与存储容量自检。
+- `pages-admin/audit-log-manage/audit-log-manage`: 安全审计日志台账、操作追踪与安全报表 CSV 导出。
+- `pages-admin/error-log-manage/error-log-manage`: 异常错误日志排查、函数调用追踪与错误报表导出。
+- `pages-admin/privacy-request-manage/privacy-request-manage`: 用户隐私权利申请工单审批、脱敏核验与处理。
+- `pages-admin/privacy-data-inventory/privacy-data-inventory`: 用户个人数据台账明细、资产清单查看与导出。
+- `pages-admin/guide-manage/guide-manage`: 攻略草稿编辑、预览、发布与下架。
 
 ---
 
 ## 常用命令与自动化验证 (CLI Playbook)
 
 ```bash
-# 执行完整自动化测试套件 (203 suites / 3299 tests)
+# 执行完整自动化测试套件，数量以本次 Jest 汇总为准
 npm test
 
-# 执行全量 26 个页面与组件的 369 项无头用户交互点击仿真
+# 执行全部注册页面与组件的无头交互仿真，记录本次通过数和总数
 npm run simulate:clicks
 
-# 实时监测小程序真实主包与分包体积 (严守 1.75 MiB 安全线)
+# 检查小程序源码包估算体积（主包须 < 1.5 MiB；编译体积在微信开发者工具复核）
 npm run check:package
 
-# 执行全套上线前综合合规体验收 (结构/密钥/草稿/索引/体积/单线程单测)
+# 执行发布检查（结构/密钥/草稿/索引/目标运行时/体积/单线程单测）
 npm run check:release
 
-# 校验集合覆盖与索引声明（当前 17 个集合、11 条显式索引）
+# 校验集合覆盖与索引声明（当前 17 个集合、12 条显式索引）
 npm run check:indexes
 ```
 
@@ -472,6 +483,6 @@ npm run check:indexes
 - **[AGENTS.md](AGENTS.md)**：Agent 与开发者行为准则（内存同步优先、生命周期销毁、原生动作保护与包体积预算）。
 - **[docs/API_REFERENCE.md](docs/API_REFERENCE.md)**：共享核心库 (`shared/`) 完整 API 规范手册（`pageController`、`cloudClient`、`dateUtils` 等）。
 - **[docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md)**：本地开发环境搭建、开发规范、调试指南与关键陷阱。
-- **[docs/DATABASE_AND_SECURITY.md](docs/DATABASE_AND_SECURITY.md)**：17 个云数据库集合、11 条显式索引声明、安全规则与字段投影约束；不代表线上已配置。
+- **[docs/DATABASE_AND_SECURITY.md](docs/DATABASE_AND_SECURITY.md)**：17 个云数据库集合、12 条显式索引声明、安全规则与字段投影约束；不代表线上已配置。
 - **[DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md)**：Phase 0 至 Phase 17 演进路线图与阶段边界。
 - **[DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md)**：云开发生产环境上线部署与核验清单。

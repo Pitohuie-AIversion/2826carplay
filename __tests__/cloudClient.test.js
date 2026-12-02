@@ -1,11 +1,11 @@
-const { callCloud } = require("../shared/cloudClient")
+const { callCloud } = require("../pages-admin/cloudClient")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions
 } = require("../shared/pageNativeAction")
 
-describe("shared/cloudClient lifecycle", () => {
+describe("pages-admin/cloudClient lifecycle", () => {
   let request
   let page
   let callbacks

@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const { formatToastTitle } = require("../../shared/uiFeedback")
 const {
@@ -152,7 +153,7 @@ function saveSortPreference(sort) {
     wx.setStorageSync(WORKBENCH_SORT_STORAGE_KEY, sort)
   } catch (error) {}
 }
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     loading: true,
@@ -1074,4 +1075,4 @@ Page({
       handleFailure(error && (error.errMsg || error.message))
     }
   }
-})
+}))

@@ -10,8 +10,8 @@
 ```mermaid
 graph TD
     subgraph Presentation["表现层 (Presentation Layer)"]
-        ConsumerPages["用户端主包 (13 Pages)<br/>garage / car-detail / booking / mine ..."]
-        AdminSubpackage["管理端独立分包 (13 Pages)<br/>vehicle-manage / booking-workbench ..."]
+        ConsumerPages["核心页面 (9 页主包 + 4 页按需分包)<br/>garage / car-detail / booking / mine ..."]
+        AdminSubpackage["管理分包 (14 页)<br/>vehicle-manage / guide-manage ..."]
         CustomComponents["自定义组件库 (Components)<br/>car-card / core-nav"]
     end
 
@@ -31,7 +31,7 @@ graph TD
 
     subgraph CloudBase["腾讯云端 Serverless 层 (CloudBase Layer)"]
         CloudFunctions["57 个独立轻量云函数 (CloudFunctions)<br/>Nodejs24.11 运行时，职责单一与入参白名单"]
-        CloudDB[("CloudBase NoSQL 数据库<br/>17 集合安全规则 + 37 项索引检查")]
+        CloudDB[("CloudBase NoSQL 数据库<br/>本地声明：17 个集合、12 条索引")]
         CloudStorage["云存储 (车辆图库、留证照片、导出文件)"]
     end
 
@@ -57,8 +57,8 @@ graph TD
 
 ```text
 2826carplay/
-├── pages/                    # 用户端页面（主包 13 页，严守 1.75 MiB 安全水位）
-├── pages-admin/              # 管理端独立分包（13 页，独立打包，按需预载）
+├── pages/                    # 核心页面（主包 9 页，另有 4 页按需分包，路由不变）
+├── pages-admin/              # 管理分包（14 页，按需预载）
 ├── components/               # 跨页面复用组件 (car-card, core-nav)
 ├── shared/                   # 共享核心架构库 (高内聚、低耦合)
 │   ├── index.js              # 架构统一入口门面 (Barrel Facade)
@@ -110,8 +110,8 @@ graph TD
 - **解法**：通过 `pageNativeAction` 派发代币，在异步回调前必须使用 `isPageNativeActionActive(this, action)` 校验栈顶有效性，失效则静默舍弃。
 
 ### 3.4 包体积与性能预算 (Package Footprint Budget)
-- **限制**：微信官方主包上限为 2.0 MiB，本项目设定 **1.75 MiB 安全预警水位线**。
-- **实施**：管理后台全部功能收敛至 `pages-admin` 独立分包（当前 0.67 MiB），主包体积稳定在 1.22 MiB（留有 0.78 MiB 充裕余量）。
+- **限制**：微信官方主包上限为 2.0 MiB，本项目设定 **1.5 MiB 安全预警水位线**。
+- **实施**：管理分包专用模块放在 `pages-admin`。用 `npm run check:package` 核对各包源码估算值，发布前在微信开发者工具核对编译尺寸和未使用 JS。
 
 ---
 
@@ -157,7 +157,7 @@ definePage({
 ### 4.2 云端通信：使用 `callCloud` 统一接口
 
 ```javascript
-const { callCloud } = require("../../shared/cloudClient")
+const { callCloud } = require("../cloudClient") // 管理分包页面
 
 // 具有生命周期感知、超时控制及异常文案统一解析
 const result = await callCloud("bookingCreate", payload, {
@@ -194,10 +194,11 @@ const returnDate = addDays(pickupDate, days)
 
 ## 5. 质量防护与自动化验收矩阵 (QA & Verification)
 
-项目内置三层自动化质量防火墙：
+发布前运行 `npm run quality:gate`，按本次日志记录实际套件、用例及仿真断言数。以下检查均为本地验证，不代替真实微信及实云验收：
 
-| 校验层级 | 命令 | 检查内容 | 当前通过状态 |
-| :--- | :--- | :--- | :--- |
-| **单元与集成测试** | `npm test` | 154 个测试套件，1833+ 项断言，全覆盖业务逻辑、权限流转与异常回退 | 100% PASS |
-| **无头交互仿真** | `npm run simulate:clicks` | 模拟真实小程序运行沙箱，遍历 26 个页面 333+ 项用户交互点击 | 333 / 333 PASS |
-| **发布卫生与预算** | `npm run check:release` | 目录结构合规、敏感信息扫描、数据库索引校验、包体积预算 | 全部合规 PASS |
+| 校验层级 | 命令 | 检查内容 |
+| :--- | :--- | :--- |
+| 单元与集成测试 | `npm test` | 全量 Jest 回归 |
+| 无头交互仿真 | `npm run simulate:clicks` | 注册页面与组件的模拟交互 |
+| 图片与缓存仿真 | `node scripts/verifyActualUsage.js` | 图片预加载、缓存恢复与降级 |
+| 发布检查 | `npm run check:release` | 结构、密钥、草稿、索引、目标运行时、包预算和 Jest |

@@ -645,6 +645,7 @@
     },
     {
       "name": "vehicleList",
+      "envVariables": { "WEB_VEHICLE_READER_UID": "2074790194955956226" },
       "type": "Event",
       "handler": "index.main",
       "timeout": 20,

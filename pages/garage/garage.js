@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { trackEvent } = require("../../shared/analytics")
 const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
 const { requestOperationConfig } = require("../../shared/operationConfigRequest")
@@ -225,7 +226,7 @@ function pickListCarFields(car) {
   }
 }
 
-Page({
+Page(themedPage({
   data: {
     pageTitle: "爱迦租车",
     pageSubtitle: DEFAULT_GARAGE_SUBTITLE,
@@ -1193,4 +1194,4 @@ Page({
       query: params.join("&")
     }
   }
-})
+}))

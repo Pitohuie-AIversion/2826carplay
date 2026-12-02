@@ -25,9 +25,24 @@ describe("project structure check", () => {
     const result = checkProjectStructure(PROJECT_ROOT)
 
     expect(result.ok).toBe(true)
-    expect(result.pageCount).toBe(26)
+    expect(result.pageCount).toBe(27)
     expect(result.functionCount).toBe(57)
     expect(result.violations).toEqual([])
+  })
+
+  test("README 页面清单与 app.json 的主包、按需单页分包和管理分包一致", () => {
+    const { pages, subPackages } = require("../app.json")
+    const readme = fs.readFileSync(path.join(PROJECT_ROOT, "README.md"), "utf8")
+    const inventory = readme.split("### 页面架构清单")[1].split(/^---/m)[0]
+    const groups = inventory.split(/^#### /m).slice(1).map(section =>
+      Array.from(section.matchAll(/^- `([^`]+)`:/gm), match => match[1]).sort()
+    )
+    const routes = pkg => pkg.pages.map(page => `${pkg.root}/${page}`)
+    expect(groups).toEqual([
+      [...pages].sort(),
+      subPackages.filter(pkg => pkg.root !== "pages-admin").flatMap(routes).sort(),
+      routes(subPackages.find(pkg => pkg.root === "pages-admin")).sort()
+    ])
   })
 
   test("管理页面使用明确的系统导航标题", () => {
@@ -35,6 +50,7 @@ describe("project structure check", () => {
       "audit-log-manage": "审计日志",
       "config-manage": "运营配置",
       "error-log-manage": "错误日志",
+      "guide-manage": "内容维护",
       "role-manage": "权限管理"
     }
 
@@ -63,7 +79,8 @@ describe("project structure check", () => {
       })
     }
 
-    expect(allRoutes).toHaveLength(26)
+    expect(allRoutes).toContain("pages-admin/guide-manage/guide-manage")
+    const palette = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, appConfig.themeLocation), "utf8"))
 
     allRoutes.forEach((route) => {
       const configPath = path.join(PROJECT_ROOT, `${route}.json`)
@@ -76,8 +93,11 @@ describe("project structure check", () => {
 
       expect(config.enablePullDownRefresh === true).toBe(hasPullDownHandler)
       if (hasPullDownHandler) {
-        expect(config.backgroundColor).toMatch(/^#[0-9a-f]{6}$/i)
-        expect(config.backgroundTextStyle).toBe("light")
+        const bg = config.backgroundColor.slice(1), refresh = config.backgroundTextStyle.slice(1)
+        expect(palette.dark[bg]).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(palette.light[bg]).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(palette.dark[refresh]).toBe("light")
+        expect(palette.light[refresh]).toBe("dark")
       }
     })
 

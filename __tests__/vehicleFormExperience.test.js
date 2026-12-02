@@ -1,7 +1,7 @@
 const fs = require("fs")
 const path = require("path")
 
-const { buildVehicleFormProgress } = require("../shared/vehicleFormProgress")
+const { buildVehicleFormProgress } = require("../pages-admin/vehicleFormProgress")
 
 const VALID_FORM = {
   plateNumber: "浙A12345",
@@ -279,7 +279,7 @@ describe("车辆新增与编辑表单体验", () => {
       "utf8"
     )
     const styleSource = fs.readFileSync(
-      path.resolve(__dirname, "../shared/vehicle-form.wxss"),
+      path.resolve(__dirname, "../pages-admin/vehicle-form.wxss"),
       "utf8"
     )
 

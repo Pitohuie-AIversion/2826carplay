@@ -1,4 +1,5 @@
 const cloud = require("wx-server-sdk")
+const cloudbase = require("@cloudbase/node-sdk")
 const vehicleUtils = require("./vehicle")
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
@@ -347,6 +348,25 @@ exports.main = async (event) => {
   const pageSize = Number.isFinite(pageSizeRaw) && pageSizeRaw > 0 ? Math.min(Math.max(Math.floor(pageSizeRaw), 1), 100) : 0
 
   try {
+    if (event && event.action === "webReadVehicles") {
+      const { uid, isAnonymous } = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV }).auth().getUserInfo()
+      if (typeof uid !== "string" || !uid || isAnonymous || uid !== process.env.WEB_VEHICLE_READER_UID) {
+        return vehicleUtils.createError("FORBIDDEN", "当前账号没有车辆只读权限")
+      }
+      const after = event.after
+      if (after !== undefined && (typeof after !== "string" || !after.length || after.length > 1024)) {
+        return vehicleUtils.createError("VALIDATION_ERROR", "无效的车辆分页位置")
+      }
+      const vehicles = db.collection("vehicles")
+      const query = after === undefined ? vehicles : vehicles.where({ _id: db.command.gt(after) })
+      const { data } = await query
+        .field({ _id: true, brandModel: true, status: true, priceDay: true })
+        .orderBy("_id", "asc").limit(51).get()
+      if (!Array.isArray(data)) throw new Error("Invalid vehicles query response")
+      return { ok: true, vehicles: data.slice(0, 50).map(({ _id, brandModel, status, priceDay }) =>
+        ({ id: _id, brandModel, status, priceDay })), hasMore: data.length > 50,
+        ...(data.length > 50 ? { nextCursor: data[49]._id } : {}) }
+    }
     const allowed = await hasOpenidCapability(openid, "vehicle_manage")
     if (!allowed) {
       return vehicleUtils.createError("FORBIDDEN", "权限不足")

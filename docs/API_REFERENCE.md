@@ -1,6 +1,6 @@
 # 共享架构库 API 规范与参考手册 (shared/ API Reference)
 
-本项目所有跨页面与前后端共享逻辑均收敛于 `shared/` 目录，并通过 [shared/index.js](file:///g:/Autosave/2826carplay/shared/index.js) 统一导出分层命名空间与快捷方法。
+运行时代码直接引用实际使用的模块；管理分包专用模块放在 `pages-admin/`。`shared/index.js` 和目前没有页面使用的 `shared/pageController.js` 仅用于本地架构示例和测试，不随小程序发布。
 
 ---
 
@@ -96,7 +96,7 @@ Page(definePage({
   - 失败或失效：`{ ok: false, code: "TIMEOUT" | "CLOUD_ERROR" | "CANCELLED" | "...", message: "...", raw?: ... }`
 
 ```javascript
-const { callCloud } = require("../../shared/cloudClient")
+const { callCloud } = require("../cloudClient") // 管理分包页面
 
 const res = await callCloud("bookingCreate", formPayload, {
   pageContext: this,

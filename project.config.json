@@ -4,6 +4,11 @@
   "libVersion": "3.15.0",
   "packOptions": {
     "ignore": [
+      { "type": "file", "value": "shared/index.js" },
+      { "type": "file", "value": "shared/pageController.js" },
+      { "type": "folder", "value": ".agents" },
+      { "type": "folder", "value": ".jules" },
+      { "type": "folder", "value": ".screenshots" },
       {
         "type": "folder",
         "value": "log"

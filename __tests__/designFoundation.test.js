@@ -16,7 +16,7 @@ describe("全局交互视觉基础", () => {
     expect(source).toMatch(/\.ui-input:focus\s*\{[^}]*box-shadow:/s)
     expect(source).toMatch(/page\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s)
     expect(source).toMatch(/page\s*\{[^}]*font-feature-settings:\s*"tnum"\s+1/s)
-    expect(source).toMatch(/input,\s*textarea\s*\{[^}]*caret-color:\s*#6e9fea/s)
+    expect(source).toMatch(/input,\s*textarea\s*\{[^}]*caret-color:\s*var\(--day-accent,\s*#6e9fea\)/s)
   })
 
   test("四个核心页面正文同时适配左右与底部安全区", () => {
@@ -39,7 +39,7 @@ describe("全局交互视觉基础", () => {
   test("管理端页面和共享车辆表单统一适配全面屏安全区", () => {
     const managementStyles = [
       "../shared/management-shell.wxss",
-      "../shared/vehicle-form.wxss",
+      "../pages-admin/vehicle-form.wxss",
       "../pages-admin/audit-log-manage/audit-log-manage.wxss",
       "../pages-admin/analytics-manage/analytics-manage.wxss",
       "../pages/booking-workbench/booking-workbench.wxss",

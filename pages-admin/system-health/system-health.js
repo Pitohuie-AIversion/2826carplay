@@ -1,3 +1,4 @@
+const { themedPage } = require("../../shared/appearance")
 const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
 const STATUS_META = {
   pass: { label: "正常", className: "check-pass" },
@@ -111,7 +112,7 @@ function normalizeChecks(checks) {
     }
   })
 }
-Page({
+Page(themedPage({
   data: {
     pageAuthorized: false,
     loading: true,
@@ -329,4 +330,4 @@ Page({
       done()
     }
   }
-})
+}))

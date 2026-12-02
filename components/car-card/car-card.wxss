@@ -3,10 +3,10 @@
   height: 422rpx;
   margin-bottom: 26rpx;
   overflow: hidden;
-  border: 1rpx solid rgba(255, 255, 255, 0.1);
+  border: 1rpx solid var(--day-line,rgba(255, 255, 255, 0.1));
   border-radius: 28rpx;
-  background: #171a1f;
-  box-shadow: 0 22rpx 52rpx rgba(0, 0, 0, 0.32), inset 0 1rpx 0 rgba(255, 255, 255, 0.12);
+  background: var(--day-surface,#171a1f);
+  box-shadow: 0 22rpx 52rpx var(--day-shadow,rgba(0, 0, 0, 0.32)), inset 0 1rpx 0 var(--day-shadow,rgba(255, 255, 255, 0.12));
   transition: opacity 140ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, box-shadow 140ms ease;
 }
 .car-card:active {
@@ -14,7 +14,7 @@
   transform: scale(0.992);
 }
 .car-card-pressed {
-  border-color: rgba(110, 164, 250, 0.36);
+  border-color: var(--day-line,rgba(110, 164, 250, 0.36));
   opacity: 0.9;
   transform: scale(0.982);
 }

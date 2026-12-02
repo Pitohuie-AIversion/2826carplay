@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 describe('Web Admin Gateway Sentinel & Operations Center', () => {
-  const htmlPath = path.join(__dirname, '..', 'web-admin', 'index.html');
+  const htmlPath = path.join(__dirname, '..', 'web-admin', 'demo.html');
   let html = '';
   let inlineJs = '';
   let sandbox = {};
@@ -426,8 +426,8 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
   });
 
   test('车队维保年检健康核算与四维运营预警雷达 (calculateMaintenanceHealth / buildFleetMaintenanceSummary / computeAlerts) 与 shared 完全一致', () => {
-    const sharedMaint = require('../shared/vehicleMaintenance');
-    const sharedAlerts = require('../shared/operationAlerts');
+    const sharedMaint = require('../pages-admin/vehicleMaintenance');
+    const sharedAlerts = require('../pages-admin/operationAlerts');
 
     const baseDateStr = '2026-10-26T00:00:00';
     const baseNowMs = new Date('2026-10-26T12:00:00Z').getTime();
@@ -546,7 +546,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
 
   test('新车入库 31 省蓝牌/绿牌正则、5项必填进度、7类营销角标及隐私旅程与 shared/vehicle.js 等一致', () => {
     const sharedVehicle = require('../shared/vehicle');
-    const sharedProgress = require('../shared/vehicleFormProgress');
+    const sharedProgress = require('../pages-admin/vehicleFormProgress');
     const sharedLabels = require('../shared/vehicleLabels');
     const sharedPrivacy = require('../shared/privacy');
     const sharedAttr = require('../shared/contentAttribution');
@@ -663,7 +663,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
 
   test('数据万象 WebP 动态裁剪、LRU 淘汰算法、品牌文案归一化、云端错误提取与版本迁移日志与 shared 完全一致', () => {
     const sharedImg = require('../shared/imageCache');
-    const sharedCloud = require('../shared/cloudClient');
+    const sharedCloud = require('../pages-admin/cloudClient');
     const sharedVer = require('../shared/versionMigration');
 
     // 1. formatOptimizedImageUrl parity
@@ -760,7 +760,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(vm.runInContext('ALLOWED_EVENTS.length', sandbox)).toBe(21);
   });
 
-  test('运营攻略草稿 Schema 校验、主包 1.75MiB 水位线预算与敏感凭据扫描守卫与 scripts 完全一致', () => {
+  test('运营攻略草稿 Schema 校验、主包 1.5MiB 水位线预算与敏感凭据扫描守卫与 scripts 完全一致', () => {
     const contentValidate = require('../scripts/contentDraftsValidate');
     const pkgBudget = require('../scripts/checkMiniProgramPackage');
     const secretScan = require('../scripts/checkRepositorySecrets');
@@ -780,7 +780,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
       );
     });
 
-    // 2. Package budget thresholds (1.75 MiB warning, 2.00 MiB hard limit)
+    // 2. Package budget thresholds (1.5 MiB warning, 2.00 MiB hard limit)
     expect(vm.runInContext('PACKAGE_HARD_LIMIT_BYTES', sandbox)).toBe(pkgBudget.HARD_LIMIT_BYTES);
     expect(vm.runInContext('PACKAGE_WARNING_LIMIT_BYTES', sandbox)).toBe(pkgBudget.WARNING_LIMIT_BYTES);
     expect(vm.runInContext('formatMiB(1488977)', sandbox)).toBe(pkgBudget.formatMiB(1488977));
@@ -848,18 +848,24 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(validIssues).toEqual([]);
   });
 
-  test('26页面主分包拓扑、个人中心预加载规则、CoreNav栈回退计算与云端定时触发器及定价同步矩阵与 app.json/cloudbaserc.json 完全一致', () => {
+  test('页面主分包拓扑、个人中心预加载规则、CoreNav栈回退计算与云端定时触发器及定价同步矩阵与 app.json/cloudbaserc.json 完全一致', () => {
     const appJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8'));
     const cloudbaseRc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cloudbaserc.json'), 'utf8'));
 
-    // 1. 13 Main package pages + 13 pages-admin subpackage pages = 26 pages
+    // 1. Mini-program routes and preload rules
     const mainPages = JSON.parse(vm.runInContext('JSON.stringify(MAIN_PACKAGE_PAGES)', sandbox));
     const adminPages = JSON.parse(vm.runInContext('JSON.stringify(ADMIN_SUBPACKAGE_PAGES)', sandbox));
     const preloadRule = JSON.parse(vm.runInContext('JSON.stringify(MINIPROGRAM_PRELOAD_RULE)', sandbox));
 
     expect(mainPages).toEqual(appJson.pages);
-    expect(adminPages).toEqual(appJson.subPackages[0].pages);
-    expect(mainPages.length + adminPages.length).toBe(26);
+    expect(adminPages).toEqual(appJson.subPackages.find(pkg => pkg.root === 'pages-admin').pages);
+    const onDemandRoutes = appJson.subPackages.filter(pkg => pkg.root !== 'pages-admin')
+      .flatMap(pkg => pkg.pages.map(page => `${pkg.root}/${page}`));
+    expect(onDemandRoutes.sort()).toEqual([
+      'pages/booking-manage/booking-manage', 'pages/booking/booking',
+      'pages/bookings/bookings', 'pages/car-detail/car-detail'
+    ]);
+    expect(adminPages).toHaveLength(14);
     expect(preloadRule).toEqual(appJson.preloadRule);
 
     // 2. CoreNav smart navigateBack delta vs navigateTo vs noop

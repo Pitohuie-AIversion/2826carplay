@@ -124,6 +124,47 @@ describe("contentGuideManage status transaction semantics", () => {
   beforeEach(() => jest.spyOn(console, "error").mockImplementation(() => {}))
   afterEach(() => jest.restoreAllMocks())
 
+  test.each(["update", "publish", "archive"])("%s rejects stale revisions and changed statuses independently", async (action) => {
+    const mocks = createDb({ guide: { ...initialGuide(), revision: 4 } })
+    const main = loadMain(mocks)
+    for (const baseline of [{ expectedRevision: 3, expectedStatus: "draft" }, { expectedRevision: 4, expectedStatus: "published" }]) {
+      expect(await main({ action, id: "content_1", guide: validGuide, ...baseline })).toMatchObject({ ok: false, code: "VERSION_CONFLICT" })
+    }
+    expect(mocks.updateAttempts).not.toHaveBeenCalled()
+    expect(mocks.auditAdd).not.toHaveBeenCalled()
+  })
+
+  test.each([{ expectedRevision: 0 }, { expectedStatus: "draft" }, { expectedRevision: "0", expectedStatus: "draft" }, { expectedRevision: 0, expectedStatus: "invalid" }])("incomplete or invalid editor baseline %p is not a legacy request", async (baseline) => {
+    const mocks = createDb()
+    expect(await loadMain(mocks)({ action: "publish", id: "content_1", ...baseline })).toMatchObject({ ok: false, code: "VALIDATION_ERROR" })
+    expect(mocks.db.runTransaction).not.toHaveBeenCalled()
+  })
+
+  test("two editors reading revision zero cannot both overwrite the document", async () => {
+    const mocks = createDb({ synchronizeFirstReads: true })
+    const main = loadMain(mocks)
+    const { guide: { revision: expectedRevision, status: expectedStatus } } = await main({ action: "get", id: "content_1" })
+    const titles = ["第一位编辑", "另一位编辑"]
+    const results = await Promise.all(titles.map((title) => main({ action: "update", id: "content_1", expectedRevision, expectedStatus, guide: { ...validGuide, title } })))
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: false, code: "VERSION_CONFLICT" })]))
+    expect(mocks.snapshot().content_1).toMatchObject({ title: titles[results.findIndex((result) => result.ok)], revision: 1, status: "draft" })
+    expect(mocks.committedWrites).toHaveLength(1)
+    expect(mocks.auditAdd).toHaveBeenCalledTimes(1)
+  })
+
+  test("legacy writes advance the editor baseline; replayed status requests do not", async () => {
+    const mocks = createDb()
+    const main = loadMain(mocks)
+    const id = "content_1"
+    expect(await main({ action: "update", id, guide: validGuide })).toMatchObject({ ok: true })
+    const publish = { action: "publish", id, expectedRevision: 1, expectedStatus: "draft" }
+    expect(await main(publish)).toMatchObject({ ok: true })
+    expect(await main(publish)).toMatchObject({ ok: true })
+    expect(await main({ action: "archive", id, expectedRevision: 2, expectedStatus: "published" })).toMatchObject({ ok: true })
+    expect(await main({ action: "get", id })).toMatchObject({ guide: { revision: 3, status: "archived" } })
+    expect(mocks.auditAdd).toHaveBeenCalledTimes(3)
+  })
+
   test.each([["publish", "published"], ["archive", "archived"]])("repeated %s preserves the record, timestamps and audit history", async (action, status) => {
     const mocks = createDb({ guide: initialGuide(status) })
     const main = loadMain(mocks)

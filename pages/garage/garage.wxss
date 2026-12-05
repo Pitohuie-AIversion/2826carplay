@@ -1,5 +1,6 @@
 .garage-page { position: relative; min-height: 100vh; padding: 42rpx calc(24rpx + env(safe-area-inset-right)) calc(220rpx + env(safe-area-inset-bottom)) calc(24rpx + env(safe-area-inset-left)); overflow: hidden; box-sizing: border-box; background: linear-gradient(180deg, var(--day-canvas,rgba(18, 24, 34, 0.98)) 0%, var(--day-canvas,#0b0d10) 540rpx), var(--day-canvas,#0b0d10); }
-.garage-guides { margin: 22rpx 24rpx; padding: 26rpx; }
+.garage-secondary-links { display: flex; justify-content: space-between; color: var(--day-accent,#7faaf0); font-size: 24rpx; }
+.garage-secondary-links > navigator, .garage-secondary-links > view { padding: 16rpx 4rpx; }
 .garage-guide-track { display: inline-flex; padding-top: 18rpx; }
 .garage-guide-card { width: 360rpx; margin-right: 16rpx; padding: 22rpx; border: 1rpx solid var(--day-line,rgba(102, 154, 239, 0.18)); border-radius: 16rpx; background: rgba(76, 126, 210, 0.07); box-sizing: border-box; }
 .garage-guide-card-pressed { opacity: 0.72; transform: scale(0.985); }

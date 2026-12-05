@@ -416,7 +416,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         })
         page.handleClosePosterModal = jest.fn()
 
-        page.handleWechatConsult()
+        page.handleOpenCustomerService()
         expect(openCustomerServiceMock).toHaveBeenCalledWith(expect.objectContaining({
           corpId: serviceConfig.wxKfCorpId,
           extInfo: { url: serviceConfig.wxKfExtInfo }

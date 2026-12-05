@@ -5,10 +5,10 @@
  * 1. 全部自定义组件（2 个）：
  *    - components/car-card (卡片点击、大图加载、错误兜底、属性更新)
  *    - components/core-nav (首页/收藏/预约/我的 四大 Tab 导航点击、栈内回退与重定向)
- * 2. 全部主包页面（13 个）：
+ * 2. 主包页面（9 个）及单页分包（4 个）：
  *    - pages/garage/garage (分类标签、城市筛选、排序、搜索、车型卡片、上拉触底、电话拨打、重试)
  *    - pages/car-detail/car-detail (轮播大图、收藏切换、海报生成/保存/关闭、租车规则/价格/保障折叠展开、预订、客服、电话、返回)
- *    - pages/booking/booking (姓名/电话/身份证输入、城市选择、快捷租期/日期选择、隐私协议勾选/查看、提交、返回)
+ *    - pages/booking/booking (姓名/电话/选填备注、城市选择、快捷租期/日期选择、隐私协议勾选/查看、提交、返回)
  *    - pages/bookings/bookings (状态标签切换、详情卡片点击、取消预约、去逛逛、重试)
  *    - pages/booking-detail/booking-detail (复制单号、客服电话、交接清单展开、报价接受/拒绝、日历导出、修改联系人)
  *    - pages/favorites/favorites (仅看可用切换、车型点击、移除收藏、撤回移除、去车库)
@@ -723,7 +723,7 @@ simulateClick("点击当前激活的导航 Tab -> 自动拦截无需重复跳转
 })
 
 // ========================================================================
-// 2. 主包页面交互点击仿真 (13 个页面)
+// 2. 主包及单页分包交互点击仿真
 // ========================================================================
 logSuite("3. 主包页面: pages/garage/garage (车库首页)")
 const garagePage = loadPage("pages/garage/garage")
@@ -758,20 +758,6 @@ simulateClick("点击排序切换:「价格从低到高」(handleSortChange)", (
   }
 })
 
-simulateClick("点击特色筛选芯片:「免押金」(handleQuickFilterTap)", () => {
-  garagePage.handleQuickFilterTap(makeEvent({ filter: "free_deposit" }))
-  if (garagePage.data.quickFilter !== "free_deposit") throw new Error("特色筛选未切换为 free_deposit")
-  garagePage.handleQuickFilterTap(makeEvent({ filter: "all" }))
-  if (garagePage.data.quickFilter !== "all") throw new Error("特色筛选未恢复为 all")
-})
-
-simulateClick("点击特色筛选芯片:「￥2000内」(handleQuickFilterTap: under_2000)", () => {
-  garagePage.handleQuickFilterTap(makeEvent({ filter: "under_2000" }))
-  if (garagePage.data.quickFilter !== "under_2000") throw new Error("特色筛选未切换为 under_2000")
-  garagePage.handleQuickFilterTap(makeEvent({ filter: "all" }))
-  if (garagePage.data.quickFilter !== "all") throw new Error("特色筛选未恢复为 all")
-})
-
 simulateClick("在车型搜索框中输入关键字并实时过滤 (handleSearchInput)", () => {
   garagePage.handleSearchInput(makeEvent({}, { value: "保时捷" }))
   if (garagePage.data.searchKeyword !== "保时捷") throw new Error("搜索关键字未保存")
@@ -801,15 +787,11 @@ simulateClick("点击关闭车库公告栏 (handleDismissAnnouncement)", () => {
 })
 
 simulateClick("点击空态「重置全部筛选」(handleResetAllFilters)", () => {
-  garagePage.setData({ currentCategory: "supercar", selectedCity: "上海", quickFilter: "under_2000" })
+  garagePage.setData({ currentCategory: "supercar", selectedCity: "上海" })
   garagePage.handleResetAllFilters()
-  if (garagePage.data.currentCategory !== "all" || garagePage.data.selectedCity !== "" || garagePage.data.quickFilter !== "all") {
+  if (garagePage.data.currentCategory !== "all" || garagePage.data.selectedCity !== "") {
     throw new Error("筛选重置未恢复默认状态")
   }
-})
-
-simulateClick("点击推荐场景指南入口 (handleContentGuideTap)", () => {
-  garagePage.handleContentGuideTap(makeEvent({ slug: "weekend-short-trip-prep-2026" }))
 })
 
 simulateClick("点击拨打客服电话 (handlePhoneCall)", () => {
@@ -828,7 +810,7 @@ simulateClick("点击车辆卡片进入详情 (handleCarTap)", () => {
   garagePage.handleCarTap(makeEvent({ carId: "car-911" }))
 })
 
-logSuite("4. 主包页面: pages/car-detail/car-detail (车辆详情)")
+logSuite("4. 分包页面: pages/car-detail/car-detail (车辆详情)")
 const carDetailPage = loadPage("pages/car-detail/car-detail", { carId: "car-911" })
 
 simulateClick("滑动切换车辆头图轮播 (handleHeroSwiperChange)", () => {
@@ -909,10 +891,6 @@ simulateClick("点击一键复制车辆专属编号 (handleCopyCarId)", () => {
   carDetailPage.handleCopyCarId()
 })
 
-simulateClick("点击微信专属管家咨询 (handleWechatConsult)", () => {
-  carDetailPage.handleWechatConsult()
-})
-
 simulateClick("点击在线客服咨询 (handleOpenCustomerService)", () => {
   carDetailPage.handleOpenCustomerService()
 })
@@ -937,7 +915,7 @@ simulateClick("点击返回车库首页 (handleBackGarage)", () => {
   carDetailPage.handleBackGarage()
 })
 
-logSuite("5. 主包页面: pages/booking/booking (预约提交)")
+logSuite("5. 分包页面: pages/booking/booking (预约提交)")
 const bookingPage = loadPage("pages/booking/booking", { vehicleId: "car-911" })
 
 simulateClick("网点配置读取失败后重新加载 (handleRetryServiceConfig)", () => {
@@ -959,14 +937,19 @@ simulateClick("输入联系电话 (handleInput: phone)", () => {
   if (bookingPage.data.form.phone !== "13812345678") throw new Error("电话录入失败")
 })
 
-simulateClick("输入身份证件号码 (handleInput: idCard)", () => {
-  bookingPage.handleInput(makeEvent({ field: "idCard" }, { value: "310101199001011234" }))
-  if (bookingPage.data.form.idCard !== "310101199001011234") throw new Error("身份证录入失败")
+simulateClick("按需展开其他用车需求", () => {
+  assert.equal(bookingPage.data.noteExpanded, false)
+  bookingPage.handleToggleNote()
+  assert.equal(bookingPage.data.noteExpanded, true)
 })
 
-simulateClick("输入特殊用车备注 (handleInput: remark)", () => {
-  bookingPage.handleInput(makeEvent({ field: "remark" }, { value: "需要提前加满油" }))
-  if (bookingPage.data.form.remark !== "需要提前加满油") throw new Error("备注录入失败")
+simulateClick("填写备注，收起再展开仍保留内容", () => {
+  bookingPage.handleInput(makeEvent({ field: "note" }, { value: "预计下午到店" }))
+  bookingPage.handleToggleNote()
+  assert.equal(bookingPage.data.noteExpanded, false)
+  bookingPage.handleToggleNote()
+  assert.equal(bookingPage.data.noteExpanded, true)
+  assert.equal(bookingPage.data.form.note, "预计下午到店")
 })
 
 simulateClick("快捷点击租期天数: 3天 (handleDateShortcut: three-days)", () => {
@@ -1019,7 +1002,7 @@ simulateClick("点击致电专属管家电话咨询 (handleCallServicePhone)", (
   }
 })
 
-logSuite("6. 主包页面: pages/bookings/bookings (我的预约列表)")
+logSuite("6. 分包页面: pages/bookings/bookings (我的预约列表)")
 const bookingsPage = loadPage("pages/bookings/bookings")
 
 simulateClick("点击切换预约状态筛选:「全部」(handleFilterTap: all)", () => {
@@ -1301,6 +1284,12 @@ simulateClick("点击重试加载收藏 (handleRetry)", () => {
 
 logSuite("9. 主包页面: pages/content-page/content-page (场景指南/攻略与规则)")
 const contentPage = loadPage("pages/content-page/content-page", { type: "guide", slug: "weekend-short-trip-prep-2026" })
+
+simulateClick("从场景目录打开指南", () => {
+  contentPage.handleContentGuideTap(makeEvent({ id: "weekend-short-trip-prep-2026", scene: "weekend" }))
+  assert.equal(pageStack.length, 2)
+  assert.equal(pageStack[1].route, "pages/content-page/content-page")
+})
 
 simulateClick("点击指南分类 Tab (handleContentTabTap)", () => {
   contentPage.handleContentTabTap(makeEvent({ slug: "weekend-short-trip-prep-2026" }))
@@ -1625,7 +1614,7 @@ simulateClick("点击按客户标签快速筛选待办 (handleTagFilter: 需要�
   if (wbPage.data.selectedTag !== "") throw new Error("取消标签筛选未生效")
 })
 
-logSuite("14. 主包页面: pages/booking-manage/booking-manage (预约管理列表)")
+logSuite("14. 分包页面: pages/booking-manage/booking-manage (预约管理列表)")
 const bmPage = loadPage("pages/booking-manage/booking-manage")
 
 simulateClick("输入管理台过滤关键词 (handleKeywordInput)", () => {

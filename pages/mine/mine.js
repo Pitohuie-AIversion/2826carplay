@@ -13,9 +13,7 @@ const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = req
 const MENU_ITEMS = [
   { key: "bookings", title: "我的预约", desc: "查看已提交的预约咨询", section: "会员服务", sectionKicker: "MEMBER", icon: "calendar" },
   { key: "favorites", title: "我的收藏", desc: "收藏喜欢的车型，方便再次查看", section: "会员服务", sectionKicker: "MEMBER", icon: "heart" },
-  { key: "faq", title: "常见问题", desc: "了解预约流程、档期与取还车说明", section: "会员服务", sectionKicker: "MEMBER", icon: "chat" },
-  { key: "rules", title: "平台规则", desc: "价格、档期、押金和规则以客服最终确认为准", section: "会员服务", sectionKicker: "MEMBER", icon: "document" },
-  { key: "privacy", title: "隐私政策", desc: "了解个人信息的收集、使用与删除方式", section: "会员服务", sectionKicker: "MEMBER", icon: "shield" },
+  { key: "faq", title: "服务指南", desc: "常见问题、平台规则与隐私政策", section: "会员服务", icon: "chat" },
   { key: "privacyRequest", title: "个人信息申请", desc: "提交查询、更正或删除申请并查看处理进度", section: "会员服务", sectionKicker: "MEMBER", icon: "lock" },
   { key: "operationsOverview", title: "运营概览", desc: "集中查看预约、车辆状态与待办提醒", section: "运营管理", sectionKicker: "OPERATIONS", icon: "dashboard" },
   { key: "analyticsManage", title: "数据分析", desc: "查看车辆热度、预约漏斗与行为趋势", section: "运营管理", sectionKicker: "OPERATIONS", icon: "chart" },
@@ -41,7 +39,6 @@ const MEMBER_QUICK_ACTIONS = [
     key: "bookings",
     title: "我的预约",
     desc: "查看进度",
-    kicker: "BOOKINGS",
     icon: "calendar",
     accent: "blue"
   },
@@ -49,7 +46,6 @@ const MEMBER_QUICK_ACTIONS = [
     key: "favorites",
     title: "我的收藏",
     desc: "心仪车辆",
-    kicker: "FAVORITES",
     icon: "heart",
     accent: "green"
   },
@@ -57,7 +53,6 @@ const MEMBER_QUICK_ACTIONS = [
     key: "privacyRequest",
     title: "信息申请",
     desc: "资料权益",
-    kicker: "PRIVACY",
     icon: "lock",
     accent: "violet"
   }

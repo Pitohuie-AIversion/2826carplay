@@ -23,6 +23,7 @@
     fieldset { border: 1px solid var(--line); } h2 { font-size: 1.1rem; }
     label, input { display: block; } input, select, button { font: inherit; margin: .25rem 0 .75rem; padding: .35rem .6rem; }
     table { border-collapse: collapse; width: 100%; } th, td { padding: .45rem; border-bottom: 1px solid #ccc; text-align: left; }
+    #fleet code { font-size: .8em; color: var(--muted); overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -30,14 +31,16 @@
   <nav aria-label="指挥中心模块"><strong>运力调度大盘</strong><span>网关监控 · 未接入</span><span>接口拨测 · 未接入</span><span>请求日志 · 未接入</span><span>数据对账 · 未接入</span></nav>
   <main>
   <section id="overview" hidden aria-label="云端运力概览">
-    <h2>运力概览 · 本次已加载车辆</h2>
-    <p>最近成功读取：<time id="synced"></time> · 点击指标筛选车辆</p>
+    <h2>全车队运力概览</h2>
+    <p id="overviewNotice" role="status"></p>
+    <p>统计时间：<time id="synced"></time> · 点击指标仅筛选下方已加载车辆</p>
     <div class="kpi-row">
       <div class="kpi-card"><button data-status="" aria-pressed="true">全部车辆<output id="totalVehicles"></output></button></div>
       <div class="kpi-card"><button data-status="active" aria-pressed="false">在用<output id="activeVehicles"></output></button></div>
       <div class="kpi-card"><button data-status="idle" aria-pressed="false">闲置<output id="idleVehicles"></output></button></div>
       <div class="kpi-card"><button data-status="maintenance" aria-pressed="false">维修<output id="maintenanceVehicles"></output></button></div>
       <div class="kpi-card"><button data-status="retired" aria-pressed="false">停用<output id="retiredVehicles"></output></button></div>
+      <div class="kpi-card"><button data-status="unknown" aria-pressed="false">未知<output id="unknownVehicles"></output></button></div>
     </div>
   </section>
   <section class="panel"><h2>车辆运行状态矩阵</h2>
@@ -48,14 +51,21 @@
   </form>
   <section id="account" hidden><button id="refresh">刷新车辆</button> <button id="logout">退出登录</button></section>
   <fieldset id="filters" hidden><legend>筛选已加载的车辆</legend>
-    <label>车型<input type="search" id="model" placeholder="输入品牌或车型"></label>
-    <label>车辆状态 <select id="status"><option value="">全部状态</option><option value="active">在用</option><option value="idle">闲置</option><option value="maintenance">维修</option><option value="retired">停用</option></select></label>
+    <label>车辆搜索<input type="search" id="model" placeholder="输入车型，或粘贴完整记录 ID"></label>
+    <label>车辆状态 <select id="status"><option value="">全部状态</option><option value="active">在用</option><option value="idle">闲置</option><option value="maintenance">维修</option><option value="retired">停用</option><option value="unknown">未知</option></select></label>
     <label>排列顺序 <select id="sort"><option value="original">云端顺序</option><option value="asc">日租金从低到高</option><option value="desc">日租金从高到低</option></select></label>
     <button type="button" id="clear">清除筛选</button>
   </fieldset>
   <p id="notice" role="status">正在初始化身份认证…</p>
-  <table id="fleet" hidden><thead><tr><th>车型</th><th>状态</th><th>日租金（元）</th></tr></thead><tbody></tbody></table>
+  <table id="fleet" hidden><thead><tr><th>车型 / 车辆记录 ID</th><th>状态</th><th>日租金（元）</th><th>排期</th></tr></thead><tbody></tbody></table>
   <button id="more" type="button" hidden>加载更多车辆</button>
+  <section id="schedule" hidden aria-labelledby="scheduleTitle">
+    <h2 id="scheduleTitle">单车占用排期</h2><p id="selectedCar"></p>
+    <form id="scheduleForm"><label>开始日期<input id="fromDay" type="date" required></label>
+      <label>结束日期<input id="toDay" type="date" required></label><button>查询占用区间</button></form>
+    <p>按北京时间，含首尾最多 90 天。普通咨询不会锁车；无占用记录不代表车辆可出租。</p>
+    <p id="scheduleNotice" role="status"></p><ul id="ranges"></ul>
+  </section>
   <noscript>请启用 JavaScript 后再登录。</noscript>
   </section></main>
   <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js" integrity="sha384-tULBcJYZJIIKEesYsOpkkebKEm8Sjl/wGNHwu1EtVaNcQPAuypdVLoumNKz2Fpll" crossorigin="anonymous"></script>
@@ -63,6 +73,59 @@
     const byId = id => document.getElementById(id)
     let app, auth
     let loadedVehicles = [], nextCursor
+    let viewVersion = 0, fleetTotal = null
+    const knownStatuses = ['active', 'idle', 'maintenance', 'retired']
+    let selectedVehicle, scheduleVersion = 0
+    function invalidateSchedule(close) {
+      scheduleVersion++
+      byId('ranges').replaceChildren()
+      byId('scheduleNotice').textContent = ''
+      if (close) {
+        selectedVehicle = undefined
+        byId('schedule').hidden = true
+        byId('selectedCar').textContent = ''
+      }
+    }
+    function selectVehicle(vehicle) {
+      invalidateSchedule(false)
+      selectedVehicle = vehicle.id
+      byId('selectedCar').textContent = `${vehicle.brandModel ?? '车辆'} · ${vehicle.id}`
+      const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+      byId('fromDay').min = byId('toDay').min = today
+      byId('fromDay').value = today
+      byId('toDay').value = new Date(Date.parse(today) + 6 * 86400000).toISOString().slice(0, 10)
+      byId('schedule').hidden = false
+      byId('fromDay').focus()
+      querySchedule()
+    }
+    async function querySchedule() {
+      invalidateSchedule(false)
+      const version = scheduleVersion, vehicleId = selectedVehicle
+      const startDate = byId('fromDay').value, endDate = byId('toDay').value
+      if (!vehicleId) return
+      if (!startDate || !endDate || startDate < byId('fromDay').min || endDate < startDate || Date.parse(endDate) - Date.parse(startDate) >= 90 * 86400000) {
+        byId('scheduleNotice').textContent = '日期范围无效：不早于今天，含首尾最多 90 天。'
+        return
+      }
+      byId('scheduleNotice').textContent = '正在读取占用排期…'
+      try {
+        const result = await requestRead('webReadVehicleSchedule', { vehicleId, startDate, endDate }, viewVersion)
+        if (!result || version !== scheduleVersion) return
+        if (!result?.ok || result.vehicleId !== vehicleId || result.startDate !== startDate || result.endDate !== endDate || !Array.isArray(result.occupiedRanges)) throw new Error(result?.message || '排期响应无效')
+        const items = result.occupiedRanges.map(range => {
+          if (!range || typeof range.startDate !== 'string' || typeof range.endDate !== 'string' || range.startDate < startDate || range.endDate > endDate || range.endDate < range.startDate) throw new Error('占用区间无效')
+          const li = document.createElement('li')
+          li.textContent = range.startDate === range.endDate ? range.startDate : `${range.startDate} 至 ${range.endDate}`
+          return li
+        })
+        byId('ranges').replaceChildren(...items)
+        byId('scheduleNotice').textContent = items.length ? `已占用时段：${items.length} 段。` : '所选日期无占用记录。'
+      } catch (error) {
+        if (version === scheduleVersion) byId('scheduleNotice').textContent = '排期查询失败：' + (error.message || '请重试')
+      }
+    }
+    byId('scheduleForm').onsubmit = event => { event.preventDefault(); querySchedule() }
+    byId('fromDay').oninput = byId('toDay').oninput = () => invalidateSchedule(false)
     const cards = byId('overview').querySelectorAll('button[data-status]')
 
     function sessionView(signedIn) {
@@ -70,43 +133,57 @@
       byId('account').hidden = !signedIn
     }
 
-    async function run(task) {
+    function clearList() {
+      invalidateSchedule(true)
       loadedVehicles = []
       nextCursor = undefined
       byId('more').hidden = true
-      byId('overview').hidden = true
-      byId('overview').querySelectorAll('output').forEach(metric => { metric.textContent = '' })
-      byId('synced').textContent = ''
-      byId('synced').removeAttribute('datetime')
       byId('filters').hidden = true
       byId('fleet').hidden = true
       byId('fleet').tBodies[0].replaceChildren()
+    }
+    function clearOverview() {
+      fleetTotal = null
+      byId('overview').hidden = true
+      byId('overviewNotice').textContent = ''
+      byId('overview').querySelectorAll('output').forEach(metric => { metric.textContent = '—' })
+      byId('synced').textContent = '—'
+      byId('synced').removeAttribute('datetime')
+    }
+    async function run(task, keepOverview = false) {
+      const version = ++viewVersion
+      clearList()
+      if (!keepOverview) clearOverview()
       const buttons = document.querySelectorAll('button')
       buttons.forEach(button => { button.disabled = true })
       try {
-        await task()
+        await task(version)
       } catch (error) {
-        byId('fleet').hidden = true
+        if (version !== viewVersion) return
+        clearList()
         byId('notice').textContent = '操作未完成：' + (error.message || '请检查网络或登录配置')
       } finally {
-        buttons.forEach(button => { button.disabled = false })
+        if (version === viewVersion) buttons.forEach(button => { button.disabled = false })
       }
     }
 
     function filterFleet() {
-      const keyword = byId('model').value.trim().toLowerCase()
+      const keyword = byId('model').value.trim()
+      const modelQuery = keyword.replace(/\s+/g, '').toLowerCase()
       const status = byId('status').value
       cards.forEach(card => card.setAttribute('aria-pressed', String(card.dataset.status === status)))
       if (byId('filters').hidden) return
       const rows = byId('fleet').tBodies[0].rows
+      const exactId = keyword !== '' && loadedVehicles.some(vehicle => vehicle.id === keyword)
       let matches = 0
       for (const row of rows) {
-        row.hidden = !row.cells[0].textContent.toLowerCase().includes(keyword) || Boolean(status && row.dataset.status !== status)
+        const matchesVehicle = exactId ? row.dataset.id === keyword : row.dataset.model.includes(modelQuery)
+        row.hidden = !matchesVehicle || Boolean(status && row.dataset.status !== status)
         if (!row.hidden) matches++
       }
       byId('fleet').hidden = !matches
-      const scope = nextCursor ? `已加载 ${rows.length} 辆，仍有更多云端车辆。` : `云端车辆：${rows.length} 辆。`
-      byId('notice').textContent = scope + (keyword || status ? (matches ? ` 筛选匹配 ${matches} 辆。` : ' 没有匹配的车辆。') : '')
+      const scope = `${fleetTotal === null ? '' : `全队 ${fleetTotal} 辆／`}已加载 ${rows.length} 辆${nextCursor ? '，可加载更多' : ''}。`
+      byId('notice').textContent = scope + (keyword || status ? ` 已加载记录中匹配 ${matches} 辆。` : '')
     }
 
     byId('model').oninput = byId('status').onchange = filterFleet
@@ -132,9 +209,48 @@
       filterFleet()
     }
 
-    async function readFleet(after, previous = []) {
+    async function requestRead(action, params, version) {
+      let result
+      try {
+        const response = await app.callFunction({ name: 'vehicleList', data: { action, ...params } })
+        result = response?.result
+      } catch (error) {
+        if (!['FORBIDDEN', 'UNAUTHORIZED'].includes(error.code)) throw error
+        result = { ok: false, code: error.code, message: error.message }
+      }
+      if (version !== viewVersion) return null
+      if (['FORBIDDEN', 'UNAUTHORIZED'].includes(result?.code)) {
+        await run(() => { throw new Error(result.message || '当前账号未获授权') })
+        return null
+      }
+      if (result?.ok !== true) throw new Error(result?.message || '云函数未返回有效结果')
+      return result
+    }
+
+    async function readOverview(version) {
+      byId('overview').hidden = false
+      byId('overviewNotice').textContent = '正在统计全车队…'
+      const result = await requestRead('webReadFleetOverview', {}, version)
+      if (!result || version !== viewVersion) return
+      const keys = [...knownStatuses, 'unknown']
+      if (!Number.isSafeInteger(result.total) || !result.counts ||
+          !keys.every(key => Number.isSafeInteger(result.counts[key]) && result.counts[key] >= 0) ||
+          keys.reduce((sum,key) => sum + result.counts[key], 0) !== result.total || !Number.isFinite(Date.parse(result.countedAt))) {
+        throw new Error('全队统计响应无效')
+      }
+      fleetTotal = result.total
+      byId('totalVehicles').textContent = fleetTotal
+      keys.forEach(key => { byId(key + 'Vehicles').textContent = result.counts[key] })
+      byId('synced').dateTime = result.countedAt
+      byId('synced').textContent = new Date(result.countedAt).toLocaleString('zh-CN', {hour12:false})
+      byId('overviewNotice').textContent = `全队 ${fleetTotal} 辆（含未知状态）。`
+      if (!byId('filters').hidden) filterFleet()
+    }
+
+    async function readFleet(version, after, previous = []) {
       byId('notice').textContent = '正在读取云端车辆…'
-      const { result } = await app.callFunction({ name: 'vehicleList', data: { action: 'webReadVehicles', ...(after ? { after } : {}) } })
+      const result = await requestRead('webReadVehicles', after ? { after } : {}, version)
+      if (!result || version !== viewVersion) return
       if (!result || result.ok !== true || !Array.isArray(result.vehicles) || typeof result.hasMore !== 'boolean') {
         throw new Error(result?.message || '云函数未返回只读车辆数据，请确认已部署配套版本')
       }
@@ -144,45 +260,62 @@
       const vehicles = previous.concat(result.vehicles)
       for (const vehicle of vehicles) {
         const row = byId('fleet').tBodies[0].insertRow()
+        row.dataset.id = vehicle.id ?? ''
+        row.dataset.model = String(vehicle.brandModel ?? '').replace(/\s+/g, '').toLowerCase()
         row.dataset.index = row.sectionRowIndex
         if (vehicle.priceDay != null && String(vehicle.priceDay).trim() !== '') row.dataset.price = vehicle.priceDay
-        row.dataset.status = vehicle.status || ''
-        const label = Array.from(byId('status').options).find(option => option.value && option.value === vehicle.status)
-        for (const value of [vehicle.brandModel, label?.textContent ?? vehicle.status, vehicle.priceDay]) row.insertCell().textContent = value ?? '—'
+        row.dataset.status = knownStatuses.includes(vehicle.status) ? vehicle.status : 'unknown'
+        const label = Array.from(byId('status').options).find(option => option.value === row.dataset.status)
+        const modelCell = row.insertCell()
+        modelCell.textContent = vehicle.brandModel ?? '—'
+        const recordId = document.createElement('code')
+        recordId.textContent = vehicle.id ?? '—'
+        modelCell.append(document.createElement('br'), recordId)
+        for (const value of [label?.textContent ?? vehicle.status, vehicle.priceDay]) row.insertCell().textContent = value ?? '—'
+        const inspect = document.createElement('button')
+        inspect.type = 'button'
+        inspect.textContent = '查看排期'
+        inspect.onclick = () => selectVehicle(vehicle)
+        row.insertCell().append(inspect)
       }
       loadedVehicles = vehicles
       nextCursor = result.hasMore ? result.nextCursor : undefined
       byId('more').hidden = !nextCursor
-      byId('totalVehicles').textContent = vehicles.length
-      for (const status of ['active', 'idle', 'maintenance', 'retired']) {
-        byId(status + 'Vehicles').textContent = vehicles.filter(vehicle => vehicle.status === status).length
-      }
-      byId('overview').hidden = false
       byId('filters').hidden = !vehicles.length
       sortFleet()
       filterFleet()
-      if (!vehicles.length) byId('notice').textContent = '云端车辆：0 辆。'
-      const now = new Date()
-      byId('synced').dateTime = now.toISOString()
-      byId('synced').textContent = now.toLocaleString('zh-CN', { hour12: false })
+      if (!vehicles.length) byId('notice').textContent = '车辆列表：已加载 0 辆。'
+    }
+    async function refreshBoth(version) {
+      await Promise.all([
+        readOverview(version).catch(error => {
+          if (version === viewVersion) byId('overviewNotice').textContent = '全队统计失败，请刷新重试：' + error.message
+        }),
+        readFleet(version).catch(error => {
+          if (version !== viewVersion) return
+          clearList()
+          byId('notice').textContent = '车辆列表失败，请刷新重试：' + error.message
+        })
+      ])
     }
 
     byId('login').onsubmit = event => {
       event.preventDefault()
-      run(async () => {
+      run(async version => {
         byId('notice').textContent = '正在登录…'
         const password = byId('password').value
         byId('password').value = ''
         const { data, error } = await auth.signInWithPassword({ username: byId('username').value.trim(), password })
+        if (version !== viewVersion) return
         if (error || !data?.session) throw new Error(error?.message || '未取得登录会话')
         sessionView(true)
-        await readFleet()
+        await refreshBoth(version)
       })
     }
-    byId('refresh').onclick = () => run(readFleet)
+    byId('refresh').onclick = () => run(refreshBoth)
     byId('more').onclick = () => {
       const after = nextCursor, previous = loadedVehicles
-      if (after) return run(() => readFleet(after, previous))
+      if (after) return run(version => readFleet(version, after, previous), true)
     }
     byId('logout').onclick = () => run(async () => {
       const response = await auth.signOut()

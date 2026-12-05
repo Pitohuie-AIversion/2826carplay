@@ -348,10 +348,28 @@ exports.main = async (event) => {
   const pageSize = Number.isFinite(pageSizeRaw) && pageSizeRaw > 0 ? Math.min(Math.max(Math.floor(pageSizeRaw), 1), 100) : 0
 
   try {
-    if (event && event.action === "webReadVehicles") {
+    if (event && ["webReadVehicles", "webReadVehicleSchedule", "webReadFleetOverview"].includes(event.action)) {
       const { uid, isAnonymous } = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV }).auth().getUserInfo()
       if (typeof uid !== "string" || !uid || isAnonymous || uid !== process.env.WEB_VEHICLE_READER_UID) {
         return vehicleUtils.createError("FORBIDDEN", "当前账号没有车辆只读权限")
+      }
+      if (event.action === "webReadVehicleSchedule") return await require('./webSchedule').readSchedule(db, event)
+      if (event.action === "webReadFleetOverview") {
+        const statuses = vehicleUtils.VEHICLE_STATUSES
+        const { list } = await db.collection('vehicles').aggregate().group({
+          _id: { $cond: [{ $in: [{ $ifNull: ['$status', null] }, statuses] }, '$status', 'unknown'] },
+          count: { $sum: 1 }
+        }).end()
+        if (!Array.isArray(list)) throw new Error('Invalid fleet aggregate response')
+        const counts = Object.fromEntries([...statuses, 'unknown'].map(key => [key, 0]))
+        let total = 0
+        for (const { _id, count } of list) {
+          if (typeof _id !== 'string' || !Object.hasOwn(counts, _id) || counts[_id] !== 0 || !Number.isSafeInteger(count) || count <= 0) throw new Error('Invalid fleet aggregate bucket')
+          counts[_id] = count
+          total += count
+        }
+        if (!Number.isSafeInteger(total)) throw new Error('Invalid fleet total')
+        return { ok: true, total, counts, countedAt: new Date().toISOString() }
       }
       const after = event.after
       if (after !== undefined && (typeof after !== "string" || !after.length || after.length > 1024)) {

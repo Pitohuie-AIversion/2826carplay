@@ -82,18 +82,75 @@ describe("cloudfunctions/vehicleList integration", () => {
       jest.dontMock("@cloudbase/node-sdk")
     })
 
-    async function readAs(uid, isAnonymous, configured = true, page = {}) {
+    async function readAs(uid, isAnonymous, configured = true, page = {}, schedule) {
       if (configured) process.env.WEB_VEHICLE_READER_UID = "reader-uid"
       else delete process.env.WEB_VEHICLE_READER_UID
       jest.doMock("@cloudbase/node-sdk", () => ({ init: () => ({ auth: () => ({ getUserInfo: () => ({ uid, isAnonymous }) }) }) }))
       const get = jest.fn().mockResolvedValue({ data: page.records || [{ _id: "v1", brandModel: "A", priceDay: 0, status: "idle", createdByOpenid: "private" }] })
       const field = jest.fn(() => ({ orderBy: () => ({ limit: () => ({ get }) }) }))
       const where = jest.fn(() => ({ field }))
-      const collection = jest.fn(() => ({ field, where }))
-      const mod = await loadVehicleListWith({ openid: "", mockDb: { collection, command: { gt: value => ({ gt: value }) } } })
-      const result = await mod.main({ action: "webReadVehicles", uid: "reader-uid", role: "admin", after: page.after })
+      const collection = jest.fn(schedule ? schedule.collection : () => ({ field, where }))
+      const mod = await loadVehicleListWith({ openid: "", mockDb: { collection, command: { gt: value => ({ gt: value }), in: values => ({ encoded: JSON.stringify(values) }) } } })
+      const result = await mod.main(schedule ? schedule.input : { action: "webReadVehicles", uid: "reader-uid", role: "admin", after: page.after })
       return { result, collection, field, where }
     }
+
+    const scheduleInput = { action: 'webReadVehicleSchedule', vehicleId: 'v1', startDate: '2096-02-28', endDate: '2096-03-03' }
+    async function overview(list, uid = 'reader-uid') {
+      const end = jest.fn().mockResolvedValue({ list })
+      const group = jest.fn(() => ({ end }))
+      const { result, collection } = await readAs(uid, false, true, {}, {
+        input: { action: 'webReadFleetOverview', status: 'active', uid: 'reader-uid' },
+        collection: () => ({ aggregate: () => ({ group }) })
+      })
+      return { result, collection, group, end }
+    }
+    test('全队统计来自单次分组，不受分页或调用方筛选影响', async () => {
+      const { result, collection, group, end } = await overview([{ _id:'idle', count:100 }, { _id:'active', count:20 }, { _id:'unknown', count:6 }])
+      expect(collection).toHaveBeenCalledWith('vehicles')
+      expect(group).toHaveBeenCalledWith({ _id: { $cond: [{ $in: [{ $ifNull:['$status', null] }, ['active','idle','maintenance','retired']] }, '$status', 'unknown'] }, count: { $sum:1 } })
+      expect(end).toHaveBeenCalledTimes(1)
+      expect(result).toEqual({ ok:true, total:126, counts:{ idle:100, active:20, maintenance:0, retired:0, unknown:6 }, countedAt:expect.any(String) })
+    })
+    test('空集合是零，缺失或损坏的统计不是零', async () => {
+      expect((await overview([])).result).toMatchObject({ok:true,total:0})
+      for (const list of [undefined, [{ _id:'unknown', count:-1 }], [{ _id:'active', count:2 }, { _id:'active', count:1 }]]) {
+        expect((await overview(list)).result.code).toBe('INTERNAL_ERROR')
+      }
+    })
+    test('全队概览未授权时不执行聚合', async () => {
+      const { result, collection } = await overview([], 'other')
+      expect(result.code).toBe('FORBIDDEN'); expect(collection).not.toHaveBeenCalled()
+    })
+    function scheduleDb(occupied, missingVehicle = false) {
+      const { dayDocumentId } = require('../cloudfunctions/vehicleAvailabilityCheck/index')._test
+      const locks = new Set(occupied.map(date => dayDocumentId('v1', date)))
+      return name => ({ where: ({ _id }) => ({ field: fields => ({ limit: () => ({ get: async () => {
+        expect(fields).toEqual({ _id: true })
+        if (name === 'vehicles') return { data: missingVehicle ? [] : [{ _id }] }
+        expect(name).toBe('vehicle_calendar_days')
+        return { data: JSON.parse(_id.encoded).filter(id => locks.has(id)).map(id => ({ _id: id })) }
+      } }) }) }) })
+    }
+    test('排期使用与小程序一致的日锁，跨月合并且不暴露锁及预约详情', async () => {
+      const { result } = await readAs('reader-uid', false, true, {}, { input: scheduleInput, collection: scheduleDb(['2096-02-29','2096-03-01','2096-03-03']) })
+      expect(result).toEqual({ ok: true, vehicleId: 'v1', startDate: '2096-02-28', endDate: '2096-03-03', occupiedRanges: [{ startDate:'2096-02-29', endDate:'2096-03-01' }, { startDate:'2096-03-03', endDate:'2096-03-03' }] })
+    })
+    test('排期鉴权失败直接拒绝，不读库', async () => {
+      const { result, collection } = await readAs('other', false, true, {}, { input: scheduleInput, collection: scheduleDb([]) })
+      expect(result.code).toBe('FORBIDDEN'); expect(collection).not.toHaveBeenCalled()
+    })
+    test.each([['2097-02-29','2097-03-01'],['2097-01-01','2097-04-01'],['2097-01-02','2097-01-01'],['2000-01-01','2000-01-01']])('排期拒绝无效日期范围 %s %s', async (startDate,endDate) => {
+      const { result, collection } = await readAs('reader-uid', false, true, {}, { input:{ ...scheduleInput,startDate,endDate }, collection:scheduleDb([]) })
+      expect(result.code).toBe('VALIDATION_ERROR'); expect(collection).not.toHaveBeenCalled()
+    })
+    test('允许恰好 90 天，查无锁和读失败区分处理', async () => {
+      const input = { ...scheduleInput,startDate:'2097-01-01',endDate:'2097-03-31' }
+      const read = collection => readAs('reader-uid', false, true, {}, { input, collection })
+      expect((await read(scheduleDb([]))).result).toMatchObject({ok:true,occupiedRanges:[]})
+      expect((await read(scheduleDb([],true))).result.code).toBe('NOT_FOUND')
+      expect((await read(name => { if(name==='vehicles') return scheduleDb([])(name); throw new Error('collection not found') })).result.code).toBe('INTERNAL_ERROR')
+    })
 
     test("车辆分页从最后展示的 ID 继续，不跳过第 51 辆", async () => {
       const records = Array.from({ length: 51 }, (_, i) => ({ _id: `v${100 + i}` }))

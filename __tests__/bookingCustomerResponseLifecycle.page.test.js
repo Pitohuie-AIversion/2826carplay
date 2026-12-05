@@ -43,6 +43,31 @@ describe("customer booking responses across native callbacks and page returns", 
     delete global.getCurrentPages
   })
 
+  test("rapid taps open one dialog and returning from another page requires fresh confirmation", () => {
+    page.handleConfirmQuote()
+    page.handleConfirmQuote()
+    expect(modals).toHaveLength(1)
+    page.onHide()
+    page.onShow()
+    requests[0].success({ result: { ok: true, detail: { ...booking }, latestQuote: { ...quote } } })
+    page.handleConfirmQuote()
+    expect(modals).toHaveLength(2)
+    modals[0].success({ confirm: true })
+    page.handleConfirmQuote()
+    expect(modals).toHaveLength(2)
+    expect(requests.filter(request => request.name === "bookingQuoteRespond")).toHaveLength(0)
+    modals[1].success({ confirm: true })
+    expect(requests.filter(request => request.name === "bookingQuoteRespond")).toHaveLength(1)
+  })
+
+  test.each([{ version: 2 }, { totalCents: 0 }])("cannot accept a changed quote snapshot: %j", change => {
+    page.handleConfirmQuote()
+    page.applyBooking({ ...booking }, { ...quote, ...change })
+    modals[0].success({ confirm: true })
+    expect(requests).toHaveLength(0)
+    expect(wx.showToast).toHaveBeenCalledWith({ title: "报价已更新，请核对", icon: "none" })
+  })
+
   test.each(["cancel", "network", "timeout", "background", "native failure"])("old quote confirmation cannot submit again after %s", (end) => {
     page.handleConfirmQuote()
     if (end === "background") stack = [page, {}]

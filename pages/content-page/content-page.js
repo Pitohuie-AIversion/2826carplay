@@ -108,6 +108,7 @@ Page(themedPage({
     servicePhone: "",
     wxKfReady: false,
     guideMode: false,
+    contentGuides: [],
     guide: null,
     relatedVehicles: [],
     guideLoading: false,
@@ -136,6 +137,11 @@ Page(themedPage({
       return
     }
     const requestedType = String((options && options.type) || "faq").trim()
+    if (requestedType === "scenarios") {
+      this.setData({ type: requestedType, pageTitle: "真实用车场景", heroDesc: "按行程挑选用车指南" })
+      this.loadContentGuides()
+      return
+    }
     const type = Object.prototype.hasOwnProperty.call(CONTENT_MAP, requestedType)
       ? requestedType
       : "faq"
@@ -159,6 +165,7 @@ Page(themedPage({
     if (isPageCurrent(this) && typeof wx.setNavigationBarTitle === "function") {
       wx.setNavigationBarTitle({ title: this.data.pageTitle || "服务指南" })
     }
+    if (this.data.type === "scenarios") return
     if (this._contentHasShown) {
       this.loadContent(this.data.guideMode ? "" : this.data.type)
       if (this.data.guideMode && this._guideContentId) this.loadGuide(this._guideContentId)
@@ -171,6 +178,33 @@ Page(themedPage({
     cancelCustomerServiceRequest(this)
     cancelPageNativeActions(this)
     this.cancelContentConfigRequest()
+  },
+
+  loadContentGuides() {
+    if (this._cancelGuideRequest) this._cancelGuideRequest()
+    this.setData({ guideLoading: true, guideError: "" })
+    const onFailure = () => this.setData({ guideLoading: false, guideError: "指南加载失败，请重试" })
+    this._cancelGuideRequest = requestCloudRead({
+      name: "contentGuideList",
+      data: { limit: 20 },
+      onSuccess: (result) => {
+        if (!Array.isArray(result.list)) return onFailure()
+        this.setData({ contentGuides: result.list, guideLoading: false })
+      },
+      onFailure
+    })
+  },
+
+  handleContentGuideTap(event) {
+    const { id: contentId, scene } = event.currentTarget.dataset
+    if (!contentId) return
+    const action = beginPageNativeAction(this, { requireCurrent: true })
+    wx.navigateTo({
+      url: `/pages/content-page/content-page?${buildQuery({ contentId, scene, channel: "direct" })}`,
+      fail: () => {
+        if (isPageNativeActionActive(this, action)) wx.showToast({ title: "场景指南打开失败", icon: "none" })
+      }
+    })
   },
 
   loadGuide(contentId) {

@@ -128,51 +128,11 @@
       <view class="horizontal-scroll-cue-arrow"></view>
     </view>
   </view>
-  <view wx:if="{{(!initialLoading && !loadingCars) || cars.length}}" class="summary-panel ui-card ui-card-soft">
-    <view class="summary-copy">
-      <view class="summary-label">CURRENT COLLECTION</view>
-      <view class="summary-title">{{categorySummary.name || '当前分类'}}</view>
-      <view class="summary-stats">
-        <view class="summary-stat">
-          <text class="summary-number">{{categorySummary.total}}</text>
-          <text class="summary-unit">台精选车源</text>
-        </view>
-        <view class="summary-divider"></view>
-        <view class="summary-stat">
-          <text class="summary-number summary-number-active">{{categorySummary.available}}</text>
-          <text class="summary-unit">台可预约</text>
-        </view>
-      </view>
-    </view>
-    <view
-      class="summary-service"
-      bindtap="handlePhoneCall"
-      hover-class="summary-service-pressed"
-      aria-role="button"
-      aria-label="拨打专属顾问电话"
-    >
-      <view class="service-icon" aria-hidden="true">
-        <view class="service-phone-icon"></view>
-      </view>
-      <view class="service-copy">
-        <view class="service-label">专属顾问</view>
-        <view class="service-phone">{{servicePhone || '电话暂未提供'}}</view>
-      </view>
-    </view>
-  </view>
   <view class="garage-skeleton" wx:if="{{(initialLoading || loadingCars) && !cars.length}}" aria-hidden="true">
     <view class="garage-skeleton-pills">
       <view class="garage-skeleton-pill skeleton-pulse"></view>
       <view class="garage-skeleton-pill garage-skeleton-pill-wide skeleton-pulse"></view>
       <view class="garage-skeleton-pill skeleton-pulse"></view>
-    </view>
-    <view class="garage-skeleton-summary ui-card">
-      <view class="garage-skeleton-copy">
-        <view class="garage-skeleton-kicker skeleton-pulse"></view>
-        <view class="garage-skeleton-title skeleton-pulse"></view>
-        <view class="garage-skeleton-numbers skeleton-pulse"></view>
-      </view>
-      <view class="garage-skeleton-service skeleton-pulse"></view>
     </view>
     <view class="garage-skeleton-heading">
       <view>
@@ -200,46 +160,10 @@
   </view>
   <view
     wx:if="{{((!initialLoading && !loadingCars) || cars.length) && categorySummary.total}}"
-    class="availability-filter availability-filter-compact ui-card"
-  >
-    <view class="availability-copy">
-      <view class="availability-filter-native-icon" aria-hidden="true">
-        <view class="availability-filter-line availability-filter-line-top"></view>
-        <view class="availability-filter-line availability-filter-line-bottom"></view>
-      </view>
-      <view class="availability-title">车辆状态</view>
-    </view>
-    <view class="availability-options">
-      <view
-        class="availability-option {{!availableOnly ? 'availability-option-active' : ''}}"
-        data-mode="all"
-        bindtap="handleAvailabilityFilterTap"
-        hover-class="availability-option-pressed"
-        aria-role="button"
-        aria-pressed="{{!availableOnly}}"
-        aria-label="查看全部 {{categorySummary.total}} 辆车辆"
-      >
-        全部
-      </view>
-      <view
-        class="availability-option {{availableOnly ? 'availability-option-active' : ''}}"
-        data-mode="available"
-        bindtap="handleAvailabilityFilterTap"
-        hover-class="availability-option-pressed"
-        aria-role="button"
-        aria-pressed="{{availableOnly}}"
-        aria-label="只看可预约的 {{categorySummary.available}} 辆车辆"
-      >
-        可预约
-      </view>
-    </view>
-  </view>
-  <view
-    wx:if="{{((!initialLoading && !loadingCars) || cars.length) && categorySummary.total}}"
     class="garage-sort-bar"
   >
-    <view class="sort-bar-label">排序：</view>
     <view class="sort-chips">
+      <view class="sort-chip {{availableOnly ? 'sort-chip-active' : ''}}" data-mode="{{availableOnly ? 'all' : 'available'}}" bindtap="handleAvailabilityFilterTap" hover-class="sort-chip-pressed" aria-role="button" aria-pressed="{{availableOnly}}">只看可预约</view>
       <view
         class="sort-chip {{sortBy === 'default' ? 'sort-chip-active' : ''}}"
         data-sort="default"
@@ -260,7 +184,7 @@
         aria-pressed="{{sortBy === 'price_asc'}}"
         aria-label="按日租金由低到高排序"
       >
-        <text>日租由低到高</text>
+        <text>低价优先</text>
       </view>
       <view
         class="sort-chip {{sortBy === 'price_desc' ? 'sort-chip-active' : ''}}"
@@ -271,47 +195,13 @@
         aria-pressed="{{sortBy === 'price_desc'}}"
         aria-label="按日租金由高到低排序"
       >
-        <text>日租由高到低</text>
+        <text>高价优先</text>
       </view>
     </view>
   </view>
-  <view
-    wx:if="{{((!initialLoading && !loadingCars) || cars.length) && categorySummary.total}}"
-    class="garage-quick-chips-bar"
-  >
-    <view class="quick-chips-label">特色：</view>
-    <view class="quick-chips-list">
-      <view
-        wx:for="{{quickFilterOptions}}"
-        wx:key="id"
-        class="quick-chip {{quickFilter === item.id ? 'quick-chip-active' : ''}}"
-        data-filter="{{item.id}}"
-        bindtap="handleQuickFilterTap"
-        hover-class="quick-chip-pressed"
-        aria-role="button"
-        aria-pressed="{{quickFilter === item.id}}"
-        aria-label="按{{item.label}}快速筛选"
-      >
-        <text>{{item.label}}</text>
-      </view>
-    </view>
-  </view>
-  <view wx:if="{{contentGuides.length}}" class="garage-guides ui-card">
-    <view class="list-heading">
-      <view><view class="list-kicker">SCENARIO GUIDES</view><view class="list-title">真实用车场景</view></view>
-      <view class="list-count">{{contentGuides.length}} GUIDES</view>
-    </view>
-    <scroll-view class="garage-guide-scroll" scroll-x scroll-with-animation="{{true}}" scroll-into-view="garage-guide-{{contentGuides[0].id}}" enhanced show-scrollbar="{{false}}" aria-label="场景内容推荐，可横向滑动">
-      <view class="garage-guide-track">
-        <view id="garage-guide-{{item.id}}" class="garage-guide-card" wx:for="{{contentGuides}}" wx:key="id" data-id="{{item.id}}" data-scene="{{item.scenario}}" bindtap="handleContentGuideTap" hover-class="garage-guide-card-pressed" aria-role="button">
-          <view class="garage-guide-type">{{item.contentType}}</view>
-          <view class="garage-guide-title">{{item.title}}</view>
-          <view class="garage-guide-summary">{{item.summary}}</view>
-          <view class="garage-guide-open">查看指南 →</view>
-        </view>
-      </view>
-    </scroll-view>
-    <view wx:if="{{contentGuides.length > 1}}" class="ui-scroll-cue horizontal-scroll-cue" aria-hidden="true"></view>
+  <view class="garage-secondary-links">
+    <navigator url="/pages/content-page/content-page?type=scenarios">用车场景指南 ›</navigator>
+    <view wx:if="{{servicePhone}}" bindtap="handlePhoneCall" hover-class="sort-chip-pressed" aria-role="button" aria-label="拨打专属顾问电话">联系顾问</view>
   </view>
   <view class="empty-state" wx:if="{{loadError}}">
     <view class="garage-state-icon garage-error-native-icon" aria-hidden="true"><view class="garage-error-native-mark"></view></view>
@@ -366,7 +256,7 @@
       <view class="garage-action-content"><view class="garage-action-native-icon garage-status-native-icon" aria-hidden="true"></view><text>查看全部状态</text></view>
     </button>
     <button
-      wx:elif="{{quickFilter !== 'all' || selectedCity || currentCategory !== 'all'}}"
+      wx:elif="{{selectedCity || currentCategory !== 'all'}}"
       class="ui-btn ui-btn-ghost empty-secondary-action"
       bindtap="handleResetAllFilters"
     >

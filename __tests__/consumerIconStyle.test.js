@@ -507,7 +507,7 @@ describe("用户主流程原生图标", () => {
       })
     })
 
-    expect(horizontalScrollCount).toBe(14)
+    expect(horizontalScrollCount).toBe(13)
   })
 
   test("全站用户可见缺省值不使用技术双短横或 N/A", () => {
@@ -571,7 +571,10 @@ describe("用户主流程原生图标", () => {
       })
     })
 
-    expect(confirmationCount).toBe(41)
+    const detailDialogs = extractBalancedCallBodies(read("pages/booking-detail/booking-detail.js"), "this.showDetailConfirmation({")
+    expect(detailDialogs).toHaveLength(2)
+    detailDialogs.forEach(body => expect(body).toMatch(/confirmText:\s*"[^"\s]+"/))
+    expect(confirmationCount - 1 + detailDialogs.length).toBe(41)
   })
 
   test("原生操作菜单统一使用品牌色与顶部说明", () => {
@@ -739,7 +742,7 @@ describe("用户主流程原生图标", () => {
     const bookingDetailSource = read("pages/booking-detail/booking-detail.js")
 
     // 六个 CSV 入口迁入共享守卫；收藏撤销计时也必须核对当前页面。
-    expect(currentOnlyActionCount).toBe(110)
+    expect(currentOnlyActionCount).toBe(111)
     const csvActions = read("shared/pageCsvFileActions.js")
     expect(csvActions).toContain("beginPageNativeAction(page, { requireCurrent: true })")
     expect(csvActions).toContain("isPageNativeActionActive(page, nativeAction)")
@@ -799,7 +802,7 @@ describe("用户主流程原生图标", () => {
       redirectTo: 19,
       reLaunch: 17,
       navigateBack: 9,
-      pageScrollTo: 1,
+      pageScrollTo: 2,
       previewImage: 4
     }
     const actualCounts = {}
@@ -1036,7 +1039,7 @@ describe("用户主流程原生图标", () => {
     const wxml = read("pages/booking/booking.wxml")
 
     expect(wxml).toContain("success-check-icon")
-    expect(wxml).toContain("selection-check-icon")
+    expect(wxml).toContain("availability-check-icon")
     expect(wxml).toContain("state-alert-icon")
     expect(wxml).toContain("state-question-icon")
     expect(wxml).not.toContain('<view class="success-mark">✓</view>')

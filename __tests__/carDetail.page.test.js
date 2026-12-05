@@ -733,7 +733,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       })
     )
 
-    page.handleWechatConsult()
+    page.handleOpenCustomerService()
     expect(global.wx.openCustomerServiceChat).toHaveBeenCalledWith(expect.objectContaining({
       corpId: "ww123456", extInfo: { url: "https://work.weixin.qq.com/kfid/test-link" }
     }))
@@ -744,7 +744,9 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     const wxss = fs.readFileSync(path.join(pageDir, "car-detail.wxss"), "utf8")
     expect(wxml).toContain('bindtap="handleOpenPosterModal"')
     expect(wxml).toContain('bindtap="handleOpenLocation"')
-    expect(wxml).toContain('bindtap="handleWechatConsult"')
+    expect(wxml.match(/bindtap="handleOpenCustomerService"/g)).toHaveLength(1)
+    expect(wxml).not.toContain('bindtap="handleWechatConsult"')
+    expect(wxml).toContain('url="/pages/content-page/content-page?type=faq"')
     expect(wxml).toContain('id="posterCanvas"')
     expect(wxss).toContain(".poster-button")
     expect(wxss).toContain(".poster-modal-overlay")

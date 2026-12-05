@@ -186,6 +186,7 @@ Page(themedPage({
     submitErrorText: "",
     privacyAgreed: false,
     formProgress: buildFormProgress(null, false),
+    noteExpanded: false,
     bookingSummary: buildBookingSummary(null, ""),
     rentalEstimate: calculateRentalEstimate("", "", 0),
     priceDay: 0,
@@ -575,6 +576,10 @@ Page(themedPage({
       pickupHubIndex,
       "form.pickupLocation": pickupLocation
     })
+  },
+
+  handleToggleNote() {
+    if (!this.data.isSubmitting) this.setData({ noteExpanded: !this.data.noteExpanded })
   },
 
   handleInput(event) {

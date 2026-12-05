@@ -139,7 +139,8 @@ describe("bookingStatus shared module", () => {
       const detailGuidance = buildStatusGuidance("pending", { mode: "detail" })
       expect(detailGuidance.title).toBe("等待顾问联系")
       expect(detailGuidance.tone).toBe("pending")
-      expect(detailGuidance.desc).toContain("本次预约的联系信息")
+      expect(detailGuidance.desc).toContain("尚未付款")
+      expect(detailGuidance.desc).toContain("顾问将联系")
     })
 
     test("handles all statuses cleanly", () => {

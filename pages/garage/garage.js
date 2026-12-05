@@ -1,8 +1,7 @@
 const { themedPage } = require("../../shared/appearance")
 const { trackEvent } = require("../../shared/analytics")
-const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
+const { sanitizeAttribution, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
 const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const { requestCloudRead } = require("../../shared/cloudReadRequest")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
@@ -32,45 +31,6 @@ function garageQueryKey(filters) {
     filters.availableOnly === true, filters.sortBy || "default",
     filters.quickFilter || "all"
   ])
-}
-
-function matchesQuickFilter(car, filterId) {
-  if (!filterId || filterId === "all") return true
-  const source = car && typeof car === "object" ? car : {}
-  const price = Number(source.priceDay) || 0
-  if (filterId === "under_2000") {
-    return price > 0 && price <= 2000
-  }
-  if (filterId === "high_end") {
-    return price >= 3000
-  }
-  const tags = Array.isArray(source.tags) ? source.tags.map((t) => String(t || "").toLowerCase()) : []
-  const name = String(source.name || "").toLowerCase()
-  const nickname = String(source.nickname || "").toLowerCase()
-  const category = String(source.category || "").toLowerCase()
-  const combined = [name, nickname, category, ...tags].join(" ")
-
-  if (filterId === "free_deposit") {
-    return tags.some((t) => t.includes("免押") || t.includes("0押金")) ||
-      combined.includes("免押") || combined.includes("信用免押")
-  }
-  if (filterId === "new_energy") {
-    return category === "electric" || category === "hybrid" ||
-      combined.includes("纯电") || combined.includes("混动") || combined.includes("新能源") ||
-      combined.includes("ev") || combined.includes("taycan") || combined.includes("model")
-  }
-  if (filterId === "convertible") {
-    return category === "convertible" ||
-      combined.includes("敞篷") || combined.includes("cabriolet") ||
-      combined.includes("spyder") || combined.includes("roadster")
-  }
-  if (filterId === "track") {
-    return category === "supercar" ||
-      combined.includes("赛道") || combined.includes("gt3") || combined.includes("turbo") ||
-      combined.includes("v8") || combined.includes("v10") || combined.includes("v12") ||
-      combined.includes("百公里") || combined.includes("性能")
-  }
-  return true
 }
 
 const CATEGORY_LABEL_MAP = Object.assign({}, BASE_CATEGORY_LABEL_MAP)
@@ -244,16 +204,6 @@ Page(themedPage({
     currentCategory: "all",
     availableOnly: false,
     sortBy: "default",
-    quickFilter: "all",
-    quickFilterOptions: [
-      { id: "all", label: "全部特色" },
-      { id: "free_deposit", label: "免押金" },
-      { id: "under_2000", label: "￥2000内" },
-      { id: "new_energy", label: "纯电/混动" },
-      { id: "convertible", label: "敞篷跑车" },
-      { id: "track", label: "赛道性能" },
-      { id: "high_end", label: "尊享超跑" }
-    ],
     cityOptions: [],
     selectedCity: "",
     searchKeyword: "",
@@ -270,8 +220,7 @@ Page(themedPage({
     pageSize: 20,
     total: 0,
     truncated: false,
-    hasMore: false,
-    contentGuides: []
+    hasMore: false
   },
 
   applyState(patch) { this.setData(patch) },
@@ -316,13 +265,11 @@ Page(themedPage({
     const initCategory = String((options && options.category) || "").trim()
     const initCity = String((options && options.city) || "").trim()
     const initSortBy = String((options && options.sortBy) || "").trim()
-    const initQuickFilter = String((options && options.quickFilter) || "").trim()
-    if (initCategory || initCity || initSortBy || initQuickFilter) {
+    if (initCategory || initCity || initSortBy) {
       this.setData({
         currentCategory: initCategory || this.data.currentCategory,
         selectedCity: initCity || this.data.selectedCity,
-        sortBy: initSortBy || this.data.sortBy,
-        quickFilter: initQuickFilter || this.data.quickFilter
+        sortBy: initSortBy || this.data.sortBy
       })
     }
     const app = typeof getApp === "function" ? getApp() : null
@@ -370,8 +317,7 @@ Page(themedPage({
           city: this.data.selectedCity,
           keyword: this.data.searchKeyword,
           availableOnly: this.data.availableOnly,
-          sortBy: this.data.sortBy,
-          quickFilter: this.data.quickFilter
+          sortBy: this.data.sortBy
         }
         this.applyCars(list, prefetched.pagination || { total: list.length }, filters, { persist: false })
       }
@@ -387,8 +333,7 @@ Page(themedPage({
               city: this.data.selectedCity,
               keyword: this.data.searchKeyword,
               availableOnly: this.data.availableOnly,
-              sortBy: this.data.sortBy,
-              quickFilter: this.data.quickFilter
+              sortBy: this.data.sortBy
             }
             this.applyCars(list, data.pagination || { total: list.length }, filters, { persist: false })
           }
@@ -400,8 +345,7 @@ Page(themedPage({
       if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
         const snapshot = wx.getStorageSync("garage_last_snapshot")
         const filters = { category: this.data.currentCategory, city: this.data.selectedCity,
-          keyword: this.data.searchKeyword, availableOnly: this.data.availableOnly, sortBy: this.data.sortBy,
-          quickFilter: this.data.quickFilter }
+          keyword: this.data.searchKeyword, availableOnly: this.data.availableOnly, sortBy: this.data.sortBy }
         const age = snapshot && Date.now() - Number(snapshot.savedAt)
         if (snapshot && Array.isArray(snapshot.cars) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS &&
             snapshot.filters && garageQueryKey(snapshot.filters) === garageQueryKey(filters)) {
@@ -422,14 +366,6 @@ Page(themedPage({
     if (!carsFresh) {
       this.loadCars()
     }
-    const guidesFresh =
-      Boolean(this._lastGuidesLoadedAt) &&
-      now - this._lastGuidesLoadedAt < 120 * 1000 &&
-      Array.isArray(this.data.contentGuides) &&
-      this.data.contentGuides.length > 0
-    if (!guidesFresh) {
-      this.loadContentGuides()
-    }
     try { clearExpiredCache() } catch (e) {}
   },
 
@@ -441,7 +377,6 @@ Page(themedPage({
       return
     }
     this.loadOperationConfig({ force: true })
-    this.loadContentGuides()
     this.loadCars({
       force: true,
       done: () => {
@@ -454,37 +389,6 @@ Page(themedPage({
 
   onReachBottom() {
     this.handleLoadMore()
-  },
-
-  loadContentGuides() {
-    if (this._cancelContentGuidesRequest) this._cancelContentGuidesRequest()
-    this._cancelContentGuidesRequest = requestCloudRead({
-      name: "contentGuideList",
-      data: { limit: 4 },
-      onSuccess: (result) => {
-        if (Array.isArray(result.list)) {
-          this._lastGuidesLoadedAt = Date.now()
-          this.setData({ contentGuides: result.list })
-        }
-      },
-      onFailure: () => {
-        this._lastGuidesLoadedAt = 0
-        this.setData({ contentGuides: [] })
-      }
-    })
-  },
-
-  handleContentGuideTap(event) {
-    const contentId = String(event.currentTarget.dataset.id || "").trim()
-    const scene = String(event.currentTarget.dataset.scene || "").trim()
-    if (!contentId) return
-    const action = beginPageNativeAction(this, { requireCurrent: true })
-    wx.navigateTo({
-      url: `/pages/content-page/content-page?${buildQuery({ contentId, scene, channel: "direct" })}`,
-      fail: () => {
-        if (isPageNativeActionActive(this, action)) wx.showToast({ title: "场景指南打开失败", icon: "none" })
-      }
-    })
   },
 
   loadOperationConfig(options) {
@@ -679,7 +583,6 @@ Page(themedPage({
     if (app && app.onPrefetchGarageReady) {
       app.onPrefetchGarageReady = null
     }
-    if (this._cancelContentGuidesRequest) this._cancelContentGuidesRequest()
     cancelPageNativeActions(this)
     this._carsRequestId = Number(this._carsRequestId || 0) + 1
     this.cancelOperationConfigRequest()
@@ -762,7 +665,6 @@ Page(themedPage({
     const searchKeyword = typeof params.keyword === "string" ? params.keyword : (this.data.searchKeyword || "")
     const selectedCity = typeof params.city === "string" ? params.city : (this.data.selectedCity || "")
     const sortBy = typeof params.sortBy === "string" ? params.sortBy : (this.data.sortBy || "default")
-    const quickFilter = typeof params.quickFilter === "string" ? params.quickFilter : (this.data.quickFilter || "all")
 
     const categoryCars =
       currentCategory === "all"
@@ -775,7 +677,6 @@ Page(themedPage({
       ? statusCars.filter((car) => String((car && car.location) || "").toLowerCase().includes(selectedCity.toLowerCase()))
       : statusCars
     let filteredCars = cityCars
-      .filter((car) => matchesQuickFilter(car, quickFilter))
       .filter((car) => matchesCarSearch(car, searchKeyword))
     if (sortBy === "price_asc") {
       filteredCars.sort((a, b) => (Number(a.priceDay) || 0) - (Number(b.priceDay) || 0))
@@ -810,7 +711,6 @@ Page(themedPage({
       searchKeyword,
       searchResultCount,
       sortBy,
-      quickFilter,
       categorySummary,
       searchDebouncing: false,
       page: Number.isInteger(nextPagination.page) ? nextPagination.page : 0,
@@ -830,14 +730,14 @@ Page(themedPage({
         wx.setStorageSync("garage_last_snapshot", {
           cars: sortedCars,
           pagination: serverSummary,
-          filters: { category: currentCategory, city: selectedCity, keyword: searchKeyword, availableOnly, sortBy, quickFilter },
+          filters: { category: currentCategory, city: selectedCity, keyword: searchKeyword, availableOnly, sortBy },
           savedAt: this._carsSnapshotSavedAt
         })
       } catch (e) {}
     }
   },
 
-  filterCars(categoryId, availableOnlyInput, searchKeywordInput, serverSummary, keepSearchDebouncing, selectedCityInput, sortByInput, quickFilterInput) {
+  filterCars(categoryId, availableOnlyInput, searchKeywordInput, serverSummary, keepSearchDebouncing, selectedCityInput, sortByInput) {
     const nextCategory = categoryId || "all"
     const availableOnly =
       typeof availableOnlyInput === "boolean" ? availableOnlyInput : this.data.availableOnly
@@ -847,8 +747,6 @@ Page(themedPage({
       typeof selectedCityInput === "string" ? selectedCityInput : this.data.selectedCity
     const sortBy =
       typeof sortByInput === "string" ? sortByInput : (this.data.sortBy || "default")
-    const quickFilter =
-      typeof quickFilterInput === "string" ? quickFilterInput : (this.data.quickFilter || "all")
     const categoryCars =
       nextCategory === "all"
         ? this.data.cars.slice()
@@ -860,7 +758,6 @@ Page(themedPage({
       ? statusCars.filter((car) => String((car && car.location) || "").toLowerCase().includes(selectedCity.toLowerCase()))
       : statusCars
     const filteredCars = cityCars
-      .filter((car) => matchesQuickFilter(car, quickFilter))
       .filter((car) => matchesCarSearch(car, searchKeyword))
     let sortedCars = filteredCars.slice()
     if (sortBy === "price_asc") {
@@ -875,7 +772,6 @@ Page(themedPage({
       searchKeyword,
       selectedCity,
       sortBy,
-      quickFilter,
       searchResultCount: serverSummary && Number.isFinite(serverSummary.total)
         ? serverSummary.total
         : sortedCars.length,
@@ -998,31 +894,11 @@ Page(themedPage({
       null,
       false,
       this.data.selectedCity,
-      sort,
-      this.data.quickFilter
+      sort
     )
     if (canLoadGarageRemotely()) {
       this.loadCars({ force: true, sortBy: sort })
     }
-  },
-
-  handleQuickFilterTap(event) {
-    const filterId = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.filter) || "all").trim()
-    if (filterId === this.data.quickFilter) {
-      return
-    }
-    triggerHapticFeedback("light")
-    this.setData({ quickFilter: filterId })
-    this.filterCars(
-      this.data.currentCategory,
-      this.data.availableOnly,
-      this.data.searchKeyword,
-      null,
-      false,
-      this.data.selectedCity,
-      this.data.sortBy,
-      filterId
-    )
   },
 
   handleHotSearchTap(event) {
@@ -1037,8 +913,7 @@ Page(themedPage({
       null,
       false,
       this.data.selectedCity,
-      this.data.sortBy,
-      this.data.quickFilter
+      this.data.sortBy
     )
     if (canLoadGarageRemotely()) {
       this.loadCars({ force: true, keyword, sortBy: this.data.sortBy })
@@ -1160,14 +1035,13 @@ Page(themedPage({
     this.applyState({
       currentCategory: "all",
       selectedCity: "",
-      quickFilter: "all",
       availableOnly: false,
       sortBy: "default",
       searchKeyword: ""
     })
-    this.filterCars("all", false, "", null, false, "", "default", "all")
+    this.filterCars("all", false, "", null, false, "", "default")
     if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default", quickFilter: "all" })
+      this.loadCars({ force: true, category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default" })
     }
   },
 

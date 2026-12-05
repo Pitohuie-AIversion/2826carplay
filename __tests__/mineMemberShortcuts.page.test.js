@@ -54,11 +54,14 @@ describe("pages/mine 常用服务快捷入口", () => {
     )
     expect(page.data.menuItems[0]).toMatchObject({
       key: "faq",
+      title: "服务指南",
+      desc: "常见问题、平台规则与隐私政策",
       icon: "chat",
       showSectionHeader: true
     })
     expect(page.data.menuItems.every((item) => item.icon && !item.glyph)).toBe(true)
     expect(page.data.menuItems.map((item) => item.key)).not.toContain("contentGuideMaintain")
+    expect(page.data.menuItems.filter(item => item.section === "会员服务").map(item => item.key)).toEqual(["faq"])
   })
 
   test("快捷入口提供可点击语义和动态辅助名称", () => {
@@ -87,7 +90,7 @@ describe("pages/mine 常用服务快捷入口", () => {
     expect(wxml).toContain('wx:if="{{permissionsLoading}}" class="menu-skeleton"')
     expect(wxml).toContain("menu-skeleton-row")
     expect(wxml).toContain("同步权限")
-    expect(wxml).toContain('class="section-count-value">{{menuItems.length}}</text><text>项服务</text>')
+    expect(wxml).toContain('wx:elif="{{permissionsError}}" class="section-count section-count-error" bindtap="handlePermissionRetry"')
     expect(wxml).not.toContain("ENTRIES")
     expect(wxml).not.toContain("'SYNC'")
     expect(wxss).toContain("@keyframes mine-menu-skeleton")

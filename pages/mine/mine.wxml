@@ -3,11 +3,6 @@
 </page-meta>
 <view class="mine-page">
   <view class="mine-glow"></view>
-  <view class="mine-intro">
-    <view class="intro-kicker">MEMBER CENTER</view>
-    <view class="intro-title">我的爱迦</view>
-    <view class="intro-desc">管理预约与专属服务</view>
-  </view>
   <view class="profile-card ui-card ui-card-gradient" aria-role="group" aria-label="{{userName}}，{{roleLabel}}，{{userDesc}}">
     <view class="avatar-ring">
       <image class="avatar-image" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
@@ -15,7 +10,6 @@
     <view class="profile-info">
       <view class="profile-name">{{userName}}</view>
       <view class="profile-meta">
-        <text class="profile-brand-chip {{roleClass}}">{{roleKicker}}</text>
         <text class="profile-brand-note">{{brandName}}</text>
       </view>
       <view class="profile-desc">{{userDesc}}</view>
@@ -24,7 +18,6 @@
         <text>{{roleLabel}}</text>
       </view>
     </view>
-    <image class="profile-watermark" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
   </view>
   <view
     wx:if="{{operationPulse.visible}}"
@@ -69,10 +62,8 @@
   <view class="member-services ui-card">
     <view class="section-heading member-services-heading">
       <view>
-        <view class="section-kicker">MY JOURNEY</view>
         <view class="section-title">常用服务</view>
       </view>
-      <view class="member-services-note">快捷直达</view>
     </view>
     <view class="member-shortcuts">
       <view
@@ -92,30 +83,18 @@
               <view wx:if="{{item.icon === 'heart'}}" class="member-shortcut-heart-shape"></view>
             </view>
           </view>
-          <view class="member-shortcut-arrow" aria-hidden="true">
-            <view class="direction-arrow-icon"></view>
-          </view>
         </view>
-        <view class="member-shortcut-kicker">{{item.kicker}}</view>
         <view class="member-shortcut-title">{{item.title}}</view>
-        <view class="member-shortcut-desc">{{item.desc}}</view>
       </view>
     </view>
   </view>
   <view class="section-card ui-card">
     <view class="section-heading">
       <view>
-        <view class="section-kicker">SERVICES</view>
         <view class="section-title">更多服务</view>
       </view>
-      <view class="section-count {{permissionsLoading ? 'section-count-loading' : ''}} {{permissionsError ? 'section-count-error' : ''}}" bindtap="handlePermissionRetry" hover-class="{{permissionsError ? 'section-count-pressed' : 'none'}}" aria-role="{{permissionsError ? 'button' : 'text'}}" aria-label="{{permissionsError || '服务数量 ' + menuItems.length}}">
-        <block wx:if="{{permissionsLoading}}">
-          <view class="section-count-dot" aria-hidden="true"></view>
-          <text>同步权限</text>
-        </block>
-        <block wx:elif="{{permissionsError}}"><text>{{permissionsError}}</text></block>
-        <block wx:else><text class="section-count-value">{{menuItems.length}}</text><text>项服务</text></block>
-      </view>
+      <text wx:if="{{permissionsLoading}}" class="section-count section-count-loading">同步权限</text>
+      <view wx:elif="{{permissionsError}}" class="section-count section-count-error" bindtap="handlePermissionRetry" hover-class="section-count-pressed" aria-role="button" aria-label="{{permissionsError}}">{{permissionsError}}</view>
     </view>
     <view wx:if="{{permissionsLoading}}" class="menu-skeleton" aria-hidden="true">
       <view class="menu-skeleton-group">
@@ -136,10 +115,9 @@
     </view>
     <block wx:else>
       <block wx:for="{{menuItems}}" wx:key="key">
-        <view wx:if="{{item.showSectionHeader}}" class="menu-group-heading {{index === 0 ? 'menu-group-heading-first' : ''}}">
+        <view wx:if="{{item.showSectionHeader && item.section !== '会员服务'}}" class="menu-group-heading {{index === 0 ? 'menu-group-heading-first' : ''}}">
           <view class="menu-group-line"></view>
           <view>
-            <view class="menu-group-kicker">{{item.sectionKicker}}</view>
             <view class="menu-group-title">{{item.section}}</view>
           </view>
         </view>
@@ -172,12 +150,10 @@
   <view class="section-card contact-card ui-card">
     <view class="contact-heading">
       <view>
-        <view class="section-kicker">CONCIERGE</view>
         <view class="section-title">联系客服</view>
       </view>
       <view class="concierge-native-icon" aria-hidden="true"><view class="concierge-native-head"></view><view class="concierge-native-mic"></view></view>
     </view>
-    <view class="section-desc">如需确认车辆档期、价格或取还车规则，可选择在线客服或电话咨询。</view>
     <view class="contact-actions">
       <button wx:if="{{wxKfReady}}" class="action-button ui-btn ui-btn-ghost" bindtap="handleOpenCustomerService" hover-class="mine-button-pressed" aria-label="联系爱迦租车在线客服">
         <view class="contact-action-content"><view class="contact-action-native-icon contact-chat-native-icon" aria-hidden="true"></view><text>在线客服</text></view>

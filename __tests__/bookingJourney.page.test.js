@@ -604,6 +604,26 @@ describe("我的预约旅程状态", () => {
     expect(page.loadDetail).toHaveBeenCalledTimes(1)
   })
 
+  test("只有待核对的明细才提供首屏入口，点击定位而不提交", () => {
+    global.wx = { pageScrollTo: jest.fn(), cloud: { callFunction: jest.fn() } }
+    const page = createPage(loadPageDefinition("../pages/booking-detail/booking-detail"))
+    const booking = { id: "b1", status: "quoted" }
+    page.applyBooking(booking, { id: "q1", status: "sent" })
+    page.handleViewNextStep()
+    expect(wx.pageScrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ selector: "#booking-quote" }))
+    page.applyBooking(booking, { id: "q1", status: "expired" })
+    expect(page.data.statusGuidance.title).toContain("失效")
+    const records = { pickup: { id: "p", stage: "pickup", status: "confirmed" }, return: { id: "r", stage: "return", status: "submitted" } }
+    page.applyBooking({ ...booking, status: "completed" }, null, records)
+    page.handleViewNextStep()
+    expect(wx.pageScrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ selector: "#handover-return" }))
+    page.applyBooking({ ...booking, status: "cancelled" }, null, records)
+    expect(page.data.statusGuidance.action).toBeUndefined()
+    page.handleViewNextStep()
+    expect(wx.pageScrollTo).toHaveBeenCalledTimes(2)
+    expect(wx.cloud.callFunction).not.toHaveBeenCalled()
+  })
+
   test("详情页状态变化时同步更新进度与下一步说明", () => {
     const page = createPage(loadPageDefinition("../pages/booking-detail/booking-detail"))
 

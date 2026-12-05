@@ -44,7 +44,18 @@ function buildSatisfactionTags(selectedTags) {
   return SATISFACTION_TAGS.map((label) => ({ label, selected: selectedTags.includes(label) }))
 }
 
-const buildStatusGuidance = (status) => getSharedStatusGuidance(status, { mode: "detail" })
+function buildStatusGuidance(status, quote, handovers = []) {
+  const guidance = getSharedStatusGuidance(status, { mode: "detail" })
+  if (status === "quoted" && quote && quote.id) {
+    if (quote.status === "expired") return { ...guidance, title: "报价已失效", desc: "请联系顾问重新报价。" }
+    if (quote.status === "sent") return { ...guidance, action: "核对费用报价", selector: "#booking-quote" }
+  }
+  if (status === "confirmed" || status === "completed") {
+    const pending = handovers.find(record => record.id && record.status === "submitted")
+    if (pending) return { ...guidance, title: `请核对${pending.stageText}记录`, desc: "对照车辆照片、里程和现场说明，再决定是否确认。", action: `查看${pending.stageText}记录`, selector: `#handover-${pending.stage}` }
+  }
+  return guidance
+}
 
 function normalizeQuote(item) {
   const quote = item && typeof item === "object" ? item : {}
@@ -180,7 +191,7 @@ Page(themedPage({
     bookingOccupancyTooLong: false,
     latestQuote: {},
     adjustmentNote: "",
-    checklistExpanded: true,
+    checklistExpanded: false,
     readinessCard: null,
     readinessExpanded: false,
     showVoucherModal: false,
@@ -320,9 +331,13 @@ Page(themedPage({
       }
     })
   },
-  onHide() { closePageCsvPreview(this) },
+  onHide() {
+    this._detailConfirmationAction = null
+    closePageCsvPreview(this)
+  },
   handleCloseCsvPreview() { closePageCsvPreview(this) },
   onUnload() {
+    this._detailConfirmationAction = null
     closePageCsvPreview(this, { unload: true })
     cancelPageNativeActions(this)
     this._bookingDetailUnloaded = true
@@ -390,6 +405,7 @@ Page(themedPage({
     if (!preserveAdjustmentDraft) this._adjustmentDraftQuoteKey = ""
     const pickupHandover = normalizeHandover(handovers && handovers.pickup, booking)
     const returnHandover = normalizeHandover(handovers && handovers.return, booking)
+    const handoverList = [pickupHandover, returnHandover].filter(item => item.id)
     let savedReview = null
     if (booking && booking.id && typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
       try {
@@ -417,7 +433,7 @@ Page(themedPage({
       bookingReference: formatBookingReference(booking.id),
       journeySpanText: getJourneySpanText(booking.startDate, booking.endDate),
       progressSteps: buildProgressSteps(booking.status),
-      statusGuidance: buildStatusGuidance(booking.status),
+      statusGuidance: buildStatusGuidance(booking.status, quote, handoverList),
       canCancel: canCancelBooking(booking.status),
       canEdit: canEditBooking(booking.status),
       editing: false,
@@ -430,7 +446,7 @@ Page(themedPage({
         pickup: pickupHandover,
         return: returnHandover
       },
-      handoverList: [pickupHandover, returnHandover].filter((item) => item.id),
+      handoverList,
       adjustmentNote,
       readinessCard: getVehicleReadinessCard({ name: booking.vehicleName, category: booking.category }),
       bookingOccupancyTooLong: (Date.parse(`${booking.endDate}T00:00:00.000Z`) - Date.parse(`${booking.startDate}T00:00:00.000Z`)) / 86400000 + 1 > 47,
@@ -725,32 +741,45 @@ Page(themedPage({
       wx.showToast({ title: "长租请联系顾问", icon: "none" })
       return
     }
-    const quoteId = this.data.latestQuote.id
+    const { id: quoteId, version, totalText } = this.data.latestQuote
     const bookingId = this.data.id
-    const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "quote-confirmation" })
-    let confirmationSettled = false
+    this.showDetailConfirmation({
+      title: "确认报价",
+      content: `第 ${version} 版报价合计：￥${totalText}。\n确认成功后将保留所选档期，但不代表已经付款或签署合同。`,
+      confirmText: "确认方案",
+      onConfirm: () => {
+        const current = this.data.latestQuote
+        if (this.data.id !== bookingId || current.id !== quoteId || current.version !== version || current.totalText !== totalText || this.data.booking.status !== "quoted") {
+          wx.showToast({ title: "报价已更新，请核对", icon: "none" })
+          return
+        }
+        this.respondToQuote("confirm")
+      }
+    })
+  },
+  showDetailConfirmation({ title, content, confirmText: buttonLabel, onConfirm }) {
+    if (this._detailConfirmationAction) return
+    const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "detail-confirmation" })
+    this._detailConfirmationAction = action
+    const finishConfirmation = () => {
+      if (this._detailConfirmationAction !== action) return false
+      this._detailConfirmationAction = null
+      return true
+    }
     const handleModalFailure = (error) => {
-      if (confirmationSettled) return
-      confirmationSettled = true
-      if (isPageNativeActionActive(this, action) && !isUserCancelError(error)) {
+      if (finishConfirmation() && isPageNativeActionActive(this, action) && !isUserCancelError(error)) {
         wx.showToast({ title: "确认未打开，请重试", icon: "none" })
       }
     }
     try {
       wx.showModal({
-        title: "确认报价",
-        content: "确认当前费用方案？确认成功后将保留所选档期，但不代表已经付款或签署合同。",
-        confirmText: "确认方案",
+        title,
+        content,
+        confirmText: buttonLabel,
         confirmColor: "#528fff",
         success: (res) => {
-          if (confirmationSettled) return
-          confirmationSettled = true
-          if (!isPageNativeActionActive(this, action)) return
-          if (this.data.id !== bookingId || this.data.latestQuote.id !== quoteId || this.data.booking.status !== "quoted") {
-            wx.showToast({ title: "报价已更新，请核对", icon: "none" })
-            return
-          }
-          if (res && res.confirm) this.respondToQuote("confirm")
+          if (!finishConfirmation() || !isPageNativeActionActive(this, action) || !res || !res.confirm) return
+          onConfirm()
         },
         fail: handleModalFailure
       })
@@ -1229,15 +1258,14 @@ Page(themedPage({
     const record = this.data.handovers && this.data.handovers[stage]
     if (!record || !record.id || record.status !== "submitted") return
     const bookingId = this.data.id
-    const modalAction = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "handover-confirmation" })
-    wx.showModal({
+    const { id: handoverId, version } = record
+    this.showDetailConfirmation({
       title: `核对${record.stageText}记录`,
       content: "请确认页面中的照片、里程、油量/电量和说明与交接时所见一致。本操作仅为内容核对，不是电子签章或合同签署。",
       confirmText: "确认已核对",
-      confirmColor: "#528fff",
-      success: (choice) => {
-        if (!isPageNativeActionActive(this, modalAction) || !choice || !choice.confirm) return
-        if (this.data.id !== bookingId || !this.data.handovers[stage] || this.data.handovers[stage].id !== record.id) {
+      onConfirm: () => {
+        const current = this.data.handovers[stage]
+        if (this.data.id !== bookingId || !current || current.id !== handoverId || current.version !== version || current.status !== "submitted") {
           wx.showToast({ title: "记录已更新，请核对", icon: "none" })
           return
         }
@@ -1261,7 +1289,7 @@ Page(themedPage({
         this._handoverResponseTimer = setTimeout(() => fail("核对超时，请重试"), BOOKING_DETAIL_MUTATION_TIMEOUT_MS)
         const request = {
           name: "bookingHandover",
-          data: { action: "confirm", bookingId, handoverId: record.id, stage },
+          data: { action: "confirm", bookingId, handoverId, stage },
           success: (res) => {
             if (!finish()) return
             const result = res && res.result
@@ -1692,6 +1720,15 @@ Page(themedPage({
       }
     })
   },
+  handleViewNextStep() {
+    const { selector } = this.data.statusGuidance
+    if (!selector) return
+    const action = beginPageNativeAction(this, { requireCurrent: true })
+    wx.pageScrollTo({ selector, duration: 200, fail: () => {
+      if (isPageNativeActionActive(this, action)) wx.showToast({ title: "请向下查看明细", icon: "none" })
+    } })
+  },
+
   handleToggleChecklist() {
     triggerHapticFeedback("light")
     this.setData({

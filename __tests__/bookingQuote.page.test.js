@@ -123,6 +123,15 @@ describe("Phase 12 报价页面闭环", () => {
     }))
   })
 
+  test.each([[123456, "1234.56", "现场押金 500 元"], [0, "0.00", "免押"], [3000, "30.00", ""]])("确认弹窗使用当前报价版本与服务端合计 %i 分", (totalCents, expected, depositText) => {
+    global.wx = { showModal: jest.fn() }
+    const page = createPage(loadPageDefinition("../pages/booking-detail/booking-detail"), { id: "booking_1" })
+    page.applyBooking({ id: "booking_1", status: "quoted" }, { id: "quote_3", status: "sent", version: 3, totalCents, depositText })
+    expect(page.data.latestQuote.depositText).toBe(depositText)
+    page.handleConfirmQuote()
+    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(`第 3 版报价合计：￥${expected}。`) }))
+  })
+
   test("确认弹窗打开后报价版本变化不能确认未核对的新金额", () => {
     let modal
     global.wx = { showModal: jest.fn((options) => { modal = options }), showToast: jest.fn() }

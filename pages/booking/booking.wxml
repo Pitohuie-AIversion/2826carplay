@@ -111,35 +111,16 @@
   <view class="booking-glow"></view>
   <view class="page-header">
     <view class="header-copy">
-      <view class="header-kicker">PRIVATE RESERVATION</view>
-      <view class="header-title">预约专属座驾</view>
-      <view class="header-desc">填写出行信息，专属顾问将尽快与您确认</view>
+      <view class="header-title">{{carName}}</view>
+      <view class="header-desc">预约这辆车 · 提交后由顾问确认档期和价格</view>
     </view>
     <image class="header-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
-  </view>
-  <view class="booking-card vehicle-card">
-    <view class="card-heading">
-      <view>
-        <view class="section-kicker">SELECTED VEHICLE</view>
-        <view class="section-title">已选车辆</view>
-      </view>
-      <view class="selection-mark" aria-hidden="true">
-        <view class="state-check-icon selection-check-icon"></view>
-      </view>
-    </view>
-    <view class="vehicle-name">{{carName}}</view>
-    <view class="vehicle-meta">
-      <view class="vehicle-line"></view>
-      <view class="section-desc">提交后由顾问为您确认车辆档期、价格与取还车细节</view>
-    </view>
   </view>
   <view class="booking-card form-card">
     <view class="card-heading form-heading">
       <view>
-        <view class="section-kicker">YOUR DETAILS</view>
         <view class="section-title">预约信息</view>
       </view>
-      <view class="step-label">01 / 04</view>
     </view>
     <view class="form-progress" aria-role="group" aria-label="预约信息完成度 {{formProgress.completed}} / {{formProgress.total}}，{{formProgress.nextLabel}}">
       <view class="form-progress-top">
@@ -288,7 +269,7 @@
         </view>
         <view wx:if="{{priceCalendarSummary.specialDayCount > priceCalendarSummary.dailyPreview.length}}" class="price-calendar-more">另有 {{priceCalendarSummary.specialDayCount - priceCalendarSummary.dailyPreview.length}} 个特殊价格日期</view>
       </view>
-      <view class="price-calendar-note">这是按日期汇总的参考价，不含 Phase 12 报价中的押金、服务项和调整；最终金额以顾问发送并由您确认的报价版本为准。</view>
+      <view class="price-calendar-note">参考价不含押金、服务费及其他调整，最终金额以您确认的顾问报价为准。</view>
     </view>
     <view class="form-item">
       <view class="form-label-row"><view class="form-label">取车城市</view><view class="optional-mark">必填</view></view>
@@ -327,7 +308,8 @@
     <view class="field-hint" wx:if="{{!pickupHubs.length}}">取车地点请与顾问确认，可先提交预约。</view>
     <view wx:if="{{operationConfigFailed}}" class="field-hint">网点信息暂未加载，可重试后选择，或先提交预约由顾问确认。</view>
     <view wx:if="{{operationConfigFailed}}" class="availability-retry" bindtap="handleRetryServiceConfig" hover-class="booking-action-pressed" aria-role="button" aria-label="重新加载服务网点">重新加载网点</view>
-    <view class="form-item">
+    <button class="note-toggle" disabled="{{isSubmitting}}" bindtap="handleToggleNote" hover-class="booking-link-pressed" aria-expanded="{{noteExpanded}}">{{noteExpanded ? '收起其他需求' : form.note ? '编辑其他需求（已填写）' : '＋ 添加其他需求（选填）'}}</button>
+    <view wx:if="{{noteExpanded}}" class="form-item">
       <view class="form-label-row">
         <view class="form-label">备注</view>
         <view class="optional-mark">选填 · {{form.note.length || 0}} / 200</view>
@@ -348,10 +330,8 @@
   <view class="booking-card privacy-card">
     <view class="card-heading">
       <view>
-        <view class="section-kicker">PRIVACY</view>
         <view class="section-title">信息使用说明</view>
       </view>
-      <view class="step-label">02 / 04</view>
     </view>
     <view class="privacy-copy">{{privacyTip}}</view>
     <checkbox-group class="privacy-agreement {{privacyAgreed ? 'privacy-agreement-complete' : ''}}" bindchange="handlePrivacyAgreementChange" aria-label="阅读并同意隐私政策" aria-required="{{true}}">
@@ -370,33 +350,15 @@
   <view wx:if="{{formProgress.ready}}" class="booking-card confirmation-card">
     <view class="card-heading">
       <view>
-        <view class="section-kicker">FINAL CHECK</view>
-        <view class="section-title">确认预约信息</view>
+        <view class="section-title">核对行程</view>
       </view>
-      <view class="step-label">03 / 04</view>
     </view>
     <view class="confirmation-grid">
       <view class="confirmation-item confirmation-item-wide">
-        <view class="confirmation-label">预约车辆</view>
-        <view class="confirmation-value">{{bookingSummary.carName}}</view>
-      </view>
-      <view class="confirmation-item confirmation-item-wide">
-        <view class="confirmation-label">用车日期</view>
+        <view class="confirmation-label">{{bookingSummary.carName}} · {{bookingSummary.cityText}}</view>
         <view class="confirmation-value">{{bookingSummary.dateText}}</view>
         <view class="confirmation-subvalue">{{bookingSummary.durationText}}<text wx:if="{{priceCalendarSummary}}" id="booking-confirmation-estimate"> · {{priceCalendarSummary.estimatedTotal > 0 ? '预估参考 ' + (priceCalendarSummary.hasDiscount ? priceCalendarSummary.discountedTotalText : priceCalendarSummary.estimatedTotalText) : '待顾问报价'}}</text><text wx:elif="{{rentalEstimate.estimateText}}" id="booking-confirmation-estimate-fallback"> · {{rentalEstimate.estimateText}}</text></view>
       </view>
-      <view class="confirmation-item">
-        <view class="confirmation-label">联系人</view>
-        <view class="confirmation-value">{{bookingSummary.contactText}}</view>
-      </view>
-      <view class="confirmation-item">
-        <view class="confirmation-label">取车城市</view>
-        <view class="confirmation-value">{{bookingSummary.cityText}}</view>
-      </view>
-    </view>
-    <view class="confirmation-tip">
-      <view class="confirmation-tip-dot"></view>
-      <view>请确认以上信息。提交后可在“我的预约”查看进度，进行中可修改联系方式。</view>
     </view>
   </view>
   <view wx:if="{{servicePhone}}" class="booking-concierge-card ui-card" bindtap="handleCallServicePhone" hover-class="booking-card-pressed" aria-role="button" aria-label="致电专属管家咨询 {{servicePhone}}">
@@ -411,7 +373,6 @@
   </view>
   <view class="submit-section">
     <view wx:if="{{submitErrorText}}" class="field-hint">{{submitErrorText}}</view>
-    <view class="submit-kicker">04 / 04 · SUBMIT</view>
     <view class="submit-readiness {{formProgress.ready ? 'submit-readiness-ready' : ''}}">
       <view class="submit-readiness-icon" aria-hidden="true"><view class="submit-readiness-mark"></view></view>
       <text>{{formProgress.submitHint}}</text>

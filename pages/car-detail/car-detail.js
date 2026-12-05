@@ -266,11 +266,6 @@ Page(themedPage({
     loadError: false,
     loadErrorText: "车辆详情加载失败，请返回车库后重试",
     notFoundText: "未找到该车辆，请返回车库重新选择",
-    serviceSteps: [
-      { key: "request", index: "01", title: "提交意向", desc: "填写日期与联系方式" },
-      { key: "confirm", index: "02", title: "顾问确认", desc: "核对档期、价格和规则" },
-      { key: "delivery", index: "03", title: "安排交付", desc: "确认取还车时间与方式" }
-    ],
     posterModalVisible: false,
     posterGenerating: false,
     posterImagePath: "",
@@ -1706,9 +1701,5 @@ Page(themedPage({
         }
       })
     }
-  },
-
-  handleWechatConsult() {
-    this.handleOpenCustomerService()
   }
 }))

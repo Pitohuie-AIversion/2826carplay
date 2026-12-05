@@ -79,14 +79,10 @@ describe("pages/garage 首页车辆筛选", () => {
     expect(wxml).toContain('scroll-into-view="garage-category-{{currentCategory}}"')
     expect(wxml).toContain('id="garage-category-{{item.id}}"')
     expect(wxml).toContain('class="horizontal-scroll-cue"')
-    expect(wxml).toContain('aria-pressed="{{!availableOnly}}"')
     expect(wxml).toContain('aria-pressed="{{availableOnly}}"')
-    expect(wxml).toContain('hover-class="availability-option-pressed"')
-    expect(wxml).toContain("availability-filter-compact")
-    expect(wxml).toContain("availability-filter-native-icon")
-    expect(wxml).not.toContain("浏览车辆状态")
-    expect(wxml).toContain('aria-label="查看全部 {{categorySummary.total}} 辆车辆"')
-    expect(wxml).toContain('aria-label="只看可预约的 {{categorySummary.available}} 辆车辆"')
+    expect(wxml).toContain(`data-mode="{{availableOnly ? 'all' : 'available'}}"`)
+    expect(wxml).not.toMatch(/CURRENT COLLECTION|garage-quick-chips-bar|garage-guide-track/)
+    expect(wxml).toContain('url="/pages/content-page/content-page?type=scenarios"')
   })
 
   test("搜索与顾问入口使用原生图标而非字符占位", () => {
@@ -96,7 +92,6 @@ describe("pages/garage 首页车辆筛选", () => {
     )
 
     expect(wxml).toContain('class="search-symbol"')
-    expect(wxml).toContain('class="service-phone-icon"')
     expect(wxml).toContain('aria-label="拨打专属顾问电话"')
     expect(wxml).not.toContain("⌕")
     expect(wxml).not.toContain("⌁")
@@ -466,12 +461,11 @@ describe("pages/garage 首页车辆筛选", () => {
     }
     const page = createPage(loadPageDefinition())
     page.loadOperationConfig = jest.fn()
-    page.loadContentGuides = jest.fn()
 
     page.onPullDownRefresh()
     expect(page.data.loadingCars).toBe(true)
     expect(page.loadOperationConfig).toHaveBeenCalled()
-    expect(page.loadContentGuides).toHaveBeenCalled()
+    expect(global.wx.cloud.callFunction.mock.calls.map(([request]) => request.name)).not.toContain("contentGuideList")
     expect(global.wx.stopPullDownRefresh).not.toHaveBeenCalled()
 
     // 忙碌中下拉应立即关闭
@@ -576,11 +570,11 @@ describe("pages/garage 首页车辆筛选", () => {
 
   test("冷启动时优先从 storage 恢复 garage_last_snapshot 实现秒开", () => {
     const mockCars = [{ id: "c1", name: "Porsche 911", brand: "保时捷", priceDay: 3000, status: "available" }]
-    const filters = { category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default", quickFilter: "all" }
+    const filters = { category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default" }
     global.wx = {
       getStorageSync: jest.fn((key) => {
         if (key === "garage_last_snapshot") {
-          return { cars: mockCars, pagination: { total: 1 }, filters, savedAt: Date.now() }
+          return { cars: mockCars, pagination: { total: 1 }, filters: { ...filters, quickFilter: "all" }, savedAt: Date.now() }
         }
         return null
       })

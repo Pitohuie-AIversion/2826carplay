@@ -363,19 +363,7 @@
       </view>
     </view>
   </view>
-  <view class="info-card ui-card">
-    <view class="section-heading">
-      <view class="section-mark"></view>
-      <view class="section-title">预约流程</view>
-    </view>
-    <view class="service-flow">
-      <view class="service-step" wx:for="{{serviceSteps}}" wx:key="key">
-        <view class="service-step-index">{{item.index}}</view>
-        <view class="service-step-title">{{item.title}}</view>
-        <view class="service-step-desc">{{item.desc}}</view>
-      </view>
-    </view>
-  </view>
+  <navigator class="info-card ui-card" url="/pages/content-page/content-page?type=faq" hover-class="detail-button-pressed" aria-label="查看预约流程">查看预约流程 ›</navigator>
   <view class="info-card ui-card rental-rules-card">
     <view class="section-heading">
       <view class="section-mark"></view>
@@ -410,9 +398,6 @@
       </button>
       <button class="action-button ui-btn ui-btn-ghost action-button-offset" bindtap="handlePhoneCall" aria-label="电话咨询爱迦租车顾问">
         <view class="detail-action-content"><view class="detail-action-native-icon phone-action-native-icon" aria-hidden="true"></view><text>电话咨询</text></view>
-      </button>
-      <button class="action-button ui-btn ui-btn-ghost action-button-offset" bindtap="handleWechatConsult" aria-label="打开微信客服咨询">
-        <view class="detail-action-content"><view class="detail-action-native-icon wechat-action-native-icon" aria-hidden="true"></view><text>微信咨询</text></view>
       </button>
     </view>
   </view>

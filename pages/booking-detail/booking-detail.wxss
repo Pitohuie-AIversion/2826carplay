@@ -11,7 +11,9 @@
 .receipt-brand,
 .receipt-footer,
 .section-heading { display: flex; align-items: center; justify-content: space-between; }
-.receipt-brand { justify-content: flex-start; }
+.receipt-brand { min-width: 0; justify-content: flex-start; }
+.receipt-brand .brand-emblem { flex-shrink: 0; }
+.next-step-btn { margin: 16rpx 0 0; }
 .brand-emblem { width: 68rpx; height: 68rpx; margin-right: 16rpx; border: 1rpx solid var(--day-line,rgba(105, 154, 235, 0.24)); border-radius: 50%; }
 .brand-kicker,
 .vehicle-label,

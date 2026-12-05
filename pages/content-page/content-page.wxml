@@ -13,6 +13,27 @@
     </view>
     <view class="hero-desc">{{heroDesc}}</view>
   </view>
+  <block wx:if="{{type === 'scenarios'}}">
+    <view wx:if="{{guideLoading}}" class="content-card ui-card">正在加载指南…</view>
+    <view wx:elif="{{guideError}}" class="content-card ui-card">
+      <view>{{guideError}}</view>
+      <button class="ui-btn ui-btn-ghost" bindtap="loadContentGuides">重新加载</button>
+    </view>
+    <view wx:elif="{{!contentGuides.length}}" class="content-card ui-card">暂无已发布的用车指南</view>
+    <block wx:else>
+      <view class="content-card ui-card" wx:for="{{contentGuides}}" wx:key="id" data-id="{{item.id}}" data-scene="{{item.scenario}}" bindtap="handleContentGuideTap" hover-class="content-control-pressed" aria-role="button">
+        <view class="section-title">{{item.title}} ›</view>
+        <view class="section-body">{{item.summary}}</view>
+      </view>
+    </block>
+  </block>
+  <block wx:else>
+  <view wx:if="{{!guideMode && type === 'faq'}}" class="content-card ui-card">
+    <view class="section-title">预约流程</view>
+    <view class="section-body">1. 提交意向：填写日期与联系方式。</view>
+    <view class="section-body">2. 顾问确认：核对档期、价格和规则。</view>
+    <view class="section-body">3. 安排交付：确认取还车时间与方式。</view>
+  </view>
   <view wx:if="{{!guideMode}}" class="content-switcher ui-card">
     <view class="switcher-heading">
       <view>
@@ -154,6 +175,7 @@
       </button>
     </view>
   </view>
+  </block>
   <view class="document-footer">
     <view class="footer-line"></view>
     <view class="footer-text">AIJIA CAR RENTAL · OFFICIAL</view>

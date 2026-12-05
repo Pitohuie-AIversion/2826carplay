@@ -155,6 +155,40 @@ describe("Phase 14 预约交接页面", () => {
     expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ title: "交接记录已更新", cancelText: "保留输入" }))
   })
 
+  test.each(["cancel", "hide", "failure", "throw"])("交接弹窗 %s 后忽略迟到回执并允许重试", end => {
+    const dialogs = []
+    const page = loadPage("../pages/booking-detail/booking-detail.js", { showModal: jest.fn(options => {
+      dialogs.push(options)
+      if (end === "throw" && dialogs.length === 1) throw new Error("modal unavailable")
+    }) })
+    page.data.handovers.pickup = { id: "pickup_1", version: 1, status: "submitted" }
+    const open = () => page.handleConfirmHandover({ currentTarget: { dataset: { stage: "pickup" } } })
+    open()
+    if (end !== "throw") {
+      open()
+      expect(dialogs).toHaveLength(1)
+      if (end === "hide") page.onHide()
+      else if (end === "failure") dialogs[0].fail(new Error("modal unavailable"))
+      else dialogs[0].success({ confirm: false })
+    }
+    open()
+    dialogs[0].success({ confirm: true })
+    expect(wx.cloud.callFunction).not.toHaveBeenCalled()
+    dialogs[1].success({ confirm: true })
+    expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1)
+    page.onUnload()
+  })
+
+  test.each([{ version: 2 }, { status: "archived" }])("交接记录仍是同一编号但已变化时不提交：%j", change => {
+    const page = loadPage("../pages/booking-detail/booking-detail.js", { showModal: jest.fn() })
+    page.data.handovers.pickup = { id: "pickup_1", version: 1, status: "submitted" }
+    page.handleConfirmHandover({ currentTarget: { dataset: { stage: "pickup" } } })
+    Object.assign(page.data.handovers.pickup, change)
+    wx.showModal.mock.calls[0][0].success({ confirm: true })
+    expect(wx.cloud.callFunction).not.toHaveBeenCalled()
+    expect(wx.showToast).toHaveBeenCalledWith({ title: "记录已更新，请核对", icon: "none" })
+  })
+
   test("客户核对无响应可重试，卸载后失败回调保持静默", () => {
     jest.useFakeTimers()
     const requests = []

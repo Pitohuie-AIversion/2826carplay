@@ -18,12 +18,9 @@
 .member-services-heading { padding-bottom: 20rpx; }
 .member-services-note { flex-shrink: 0; margin-left: 18rpx; color: var(--day-muted,#68768a); font-size: 16rpx; line-height: 1.4; }
 .member-shortcuts { display: flex; gap: 12rpx; }
-.member-shortcut { position: relative; flex: 1; min-width: 0; padding: 18rpx 15rpx 17rpx; overflow: hidden; border: 1rpx solid var(--day-line,rgba(255, 255, 255, 0.08)); border-radius: 18rpx; background: var(--day-soft,rgba(255, 255, 255, 0.026)); box-shadow: 0 8rpx 20rpx var(--day-shadow,rgba(0, 0, 0, 0.18)), inset 0 1rpx 0 var(--day-shadow,rgba(255, 255, 255, 0.06)); transition: opacity 120ms ease, transform 120ms ease; box-sizing: border-box; }
-.member-shortcut::after { position: absolute; right: -28rpx; bottom: -42rpx; width: 100rpx; height: 100rpx; border-radius: 50%; background: rgba(92, 149, 239, 0.06); content: ""; }
-.member-shortcut-green::after { background: rgba(94, 191, 142, 0.055); }
-.member-shortcut-violet::after { background: rgba(151, 115, 222, 0.06); }
+.member-shortcut { flex: 1; min-width: 0; padding: 12rpx 6rpx; border-radius: 16rpx; text-align: center; transition: opacity 120ms ease, transform 120ms ease; }
 .member-shortcut-pressed { opacity: 0.74; transform: scale(0.975); }
-.member-shortcut-top { display: flex; align-items: center; justify-content: space-between; }
+.member-shortcut-top { display: flex; justify-content: center; }
 .member-shortcut-symbol { display: flex; align-items: center; justify-content: center; width: 48rpx; height: 48rpx; border: 1rpx solid var(--day-line,rgba(89, 151, 248, 0.24)); border-radius: 15rpx; background: rgba(59, 125, 230, 0.1); color: var(--day-accent,#7daaf0); }
 .member-shortcut-icon { position: relative; display: block; width: 25rpx; height: 25rpx; color: currentColor; box-sizing: border-box; }
 .member-shortcut-icon-calendar { width: 25rpx; height: 23rpx; margin-top: 2rpx; border: 2rpx solid currentColor; border-radius: 5rpx; }

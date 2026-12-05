@@ -97,8 +97,25 @@ describe("content reads recover from failure without stale page writes", () => {
     expect(jest.getTimerCount()).toBe(0)
   })
 
+  test("场景目录只请求已发布指南，失败可重试，点击打开对应正文", () => {
+    const page = loadPage("pages/content-page/content-page")
+    page.onLoad({ type: "scenarios" })
+    page.onShow()
+    expect(requests.map(request => request.name)).toEqual(["contentGuideList"])
+    requests[0].fail({ errMsg: "offline" })
+    expect(page.data.guideError).toContain("重试")
+    page.loadContentGuides()
+    requests[1].success({ result: { ok: true, list: [{ id: "weekend", scenario: "weekend_trip" }] } })
+    wx.navigateTo = jest.fn()
+    const [guide] = page.data.contentGuides
+    page.handleContentGuideTap({ currentTarget: { dataset: { id: guide.id, scene: guide.scenario } } })
+    expect(wx.navigateTo.mock.calls[0][0].url).toContain("contentId=weekend")
+    expect(page.onShareAppMessage().path).toContain("type=scenarios")
+    page.onUnload()
+  })
+
   test.each([
-    ["pages/garage/garage", "loadContentGuides", "contentGuides"],
+    ["pages/content-page/content-page", "loadContentGuides", "contentGuides"],
     ["pages/car-detail/car-detail", "loadRelatedGuides", "relatedGuides"]
   ])("%s recommendations reject superseded and unloaded responses", (route, method, field) => {
     const page = loadPage(route)

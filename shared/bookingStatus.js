@@ -115,7 +115,7 @@ const GUIDANCE_LIST_MAP = {
 const GUIDANCE_DETAIL_MAP = {
   pending: {
     title: "等待顾问联系",
-    desc: "预约已提交，请保持手机畅通；联系前仍可修改本次预约的联系信息。",
+    desc: "意向已提交，尚未付款。顾问将联系你确认档期，请保持手机畅通。",
     tone: "pending"
   },
   contacted: {

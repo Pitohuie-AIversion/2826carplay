@@ -167,6 +167,8 @@ const { reportDiagnostic } = require("../../shared/diagnostics")
 
 Page(themedPage({
   data: {
+    contractExpanded: false,
+    contractBlocks: [],
     carId: "",
     attribution: { channel: "", scene: "", contentId: "", vehicleId: "" },
     carName: "",
@@ -969,6 +971,32 @@ Page(themedPage({
     this.setData({
       privacyAgreed,
       formProgress: buildFormProgress(this.data.form, privacyAgreed)
+    })
+  },
+
+  handlePreviewContract() {
+    if (this.data.contractExpanded) beginPageNativeAction(this, { exclusiveKey: "rentalContract" })
+    this.setData({ contractExpanded: !this.data.contractExpanded, contractBlocks: this.data.contractExpanded ? [] : require("./contractContent") })
+  },
+
+  handleOpenContractOriginal() {
+    const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "rentalContract" })
+    const filePath = `${wx.env.USER_DATA_PATH}/汽车租赁合同.docx`
+    const fail = (stage) => {
+      if (isPageNativeActionActive(this, action)) {
+        wx.showToast({ title: `${stage}失败，可阅读正文`, icon: "none" })
+      }
+    }
+    wx.getFileSystemManager().writeFile({
+      filePath,
+      data: require("./contractOriginal"),
+      encoding: "base64",
+      success: () => {
+        if (isPageNativeActionActive(this, action) && this.data.contractExpanded) {
+          wx.openDocument({ filePath, fileType: "docx", fail: () => fail("打开原件") })
+        }
+      },
+      fail: () => fail("保存原件")
     })
   },
 

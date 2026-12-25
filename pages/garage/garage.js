@@ -41,10 +41,6 @@ mockCategories.forEach((item) => {
 
 const normalizeGarageStatus = normalizeClientVehicleStatus
 
-function getStatusText(status, fallbackText) {
-  return getClientVehicleStatusText(status, fallbackText || "可预约")
-}
-
 function normalizeGarageSubtitle(value, fallback) {
   const subtitle = String(value || "").trim()
   if (!subtitle) {
@@ -59,7 +55,7 @@ function attachStatusClass(car) {
   return {
     ...car,
     garageStatus: normalizedStatus,
-    statusText: getClientVehicleStatusText(car.status, car.statusText || "可预约"),
+    statusText: getClientVehicleStatusText(car.status),
     statusClass: getClientVehicleStatusClass(car.status)
   }
 }

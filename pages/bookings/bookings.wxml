@@ -225,8 +225,8 @@
         <view class="filter-empty-line filter-empty-line-top"></view>
         <view class="filter-empty-line filter-empty-line-bottom"></view>
       </view>
-      <view class="filter-empty-title">暂无{{currentFilterLabel}}记录</view>
-      <view class="filter-empty-desc">其他状态的预约仍会保留，您可以切换筛选继续查看。</view>
+      <view class="filter-empty-title">{{hasMore ? '已加载的预约中暂无' : '暂无'}}{{currentFilterLabel}}记录</view>
+      <view class="filter-empty-desc">{{hasMore ? '可点击下方「加载更多预约」，继续查找。' : '其他状态的预约仍会保留，您可以切换筛选继续查看。'}}</view>
       <button class="filter-empty-action ui-btn ui-btn-ghost action-with-icon" bindtap="handleShowAllBookings">
         <view class="native-action-icon native-action-icon-filter" aria-hidden="true"></view>
         <text>查看全部预约</text>

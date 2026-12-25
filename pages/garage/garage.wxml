@@ -29,7 +29,7 @@
     </view>
     <view class="announcement-close-btn" bindtap="handleDismissAnnouncement" hover-class="announcement-close-pressed" aria-role="button" aria-label="关闭公告">✕</view>
   </view>
-  <view wx:if="{{(!initialLoading && !loadingCars) || cars.length}}" class="garage-search ui-card">
+  <view wx:if="{{!initialLoading || cars.length}}" class="garage-search ui-card">
     <view class="search-symbol" aria-hidden="true"></view>
     <input
       class="search-input"
@@ -128,36 +128,6 @@
       <view class="horizontal-scroll-cue-arrow"></view>
     </view>
   </view>
-  <view class="garage-skeleton" wx:if="{{(initialLoading || loadingCars) && !cars.length}}" aria-hidden="true">
-    <view class="garage-skeleton-pills">
-      <view class="garage-skeleton-pill skeleton-pulse"></view>
-      <view class="garage-skeleton-pill garage-skeleton-pill-wide skeleton-pulse"></view>
-      <view class="garage-skeleton-pill skeleton-pulse"></view>
-    </view>
-    <view class="garage-skeleton-heading">
-      <view>
-        <view class="garage-skeleton-kicker skeleton-pulse"></view>
-        <view class="garage-skeleton-list-title skeleton-pulse"></view>
-      </view>
-      <view class="garage-skeleton-count skeleton-pulse"></view>
-    </view>
-    <view class="garage-skeleton-card ui-card">
-      <view class="garage-skeleton-cover skeleton-pulse"></view>
-      <view class="garage-skeleton-card-body">
-        <view class="garage-skeleton-card-title skeleton-pulse"></view>
-        <view class="garage-skeleton-card-line skeleton-pulse"></view>
-        <view class="garage-skeleton-card-meta skeleton-pulse"></view>
-      </view>
-    </view>
-    <view class="garage-skeleton-card ui-card">
-      <view class="garage-skeleton-cover skeleton-pulse"></view>
-      <view class="garage-skeleton-card-body">
-        <view class="garage-skeleton-card-title skeleton-pulse"></view>
-        <view class="garage-skeleton-card-line skeleton-pulse"></view>
-        <view class="garage-skeleton-card-meta skeleton-pulse"></view>
-      </view>
-    </view>
-  </view>
   <view
     wx:if="{{((!initialLoading && !loadingCars) || cars.length) && categorySummary.total}}"
     class="garage-sort-bar"
@@ -203,7 +173,37 @@
     <navigator url="/pages/content-page/content-page?type=scenarios">用车场景指南 ›</navigator>
     <view wx:if="{{servicePhone}}" bindtap="handlePhoneCall" hover-class="sort-chip-pressed" aria-role="button" aria-label="拨打专属顾问电话">联系顾问</view>
   </view>
-  <view class="empty-state" wx:if="{{loadError}}">
+  <view class="garage-skeleton" wx:if="{{initialLoading && !cars.length}}" aria-hidden="true">
+    <view class="garage-skeleton-pills">
+      <view class="garage-skeleton-pill skeleton-pulse"></view>
+      <view class="garage-skeleton-pill garage-skeleton-pill-wide skeleton-pulse"></view>
+      <view class="garage-skeleton-pill skeleton-pulse"></view>
+    </view>
+    <view class="garage-skeleton-heading">
+      <view>
+        <view class="garage-skeleton-kicker skeleton-pulse"></view>
+        <view class="garage-skeleton-list-title skeleton-pulse"></view>
+      </view>
+      <view class="garage-skeleton-count skeleton-pulse"></view>
+    </view>
+    <view class="garage-skeleton-card ui-card">
+      <view class="garage-skeleton-cover skeleton-pulse"></view>
+      <view class="garage-skeleton-card-body">
+        <view class="garage-skeleton-card-title skeleton-pulse"></view>
+        <view class="garage-skeleton-card-line skeleton-pulse"></view>
+        <view class="garage-skeleton-card-meta skeleton-pulse"></view>
+      </view>
+    </view>
+    <view class="garage-skeleton-card ui-card">
+      <view class="garage-skeleton-cover skeleton-pulse"></view>
+      <view class="garage-skeleton-card-body">
+        <view class="garage-skeleton-card-title skeleton-pulse"></view>
+        <view class="garage-skeleton-card-line skeleton-pulse"></view>
+        <view class="garage-skeleton-card-meta skeleton-pulse"></view>
+      </view>
+    </view>
+  </view>
+  <view class="empty-state" wx:elif="{{loadError && !loadingCars && !searchDebouncing}}">
     <view class="garage-state-icon garage-error-native-icon" aria-hidden="true"><view class="garage-error-native-mark"></view></view>
     <view class="empty-title">加载失败</view>
     <view class="empty-desc">{{loadErrorText}}</view>
@@ -215,7 +215,7 @@
         <view class="list-kicker">CURATED FLEET</view>
         <view class="list-title">{{searchKeyword ? '搜索结果' : '为你甄选'}}</view>
       </view>
-      <view class="list-count">{{searchKeyword ? searchResultCount : categorySummary.total}} VEHICLES</view>
+      <view class="list-count">{{searchResultCount}} VEHICLES</view>
     </view>
     <car-card
       wx:for="{{filteredCars}}"
@@ -235,6 +235,7 @@
     <view wx:elif="{{!truncated}}" class="garage-list-end"><view class="garage-complete-native-icon" aria-hidden="true"></view><text>已展示当前全部车辆</text></view>
     <view wx:if="{{truncated}}" class="garage-capacity-tip">分类与可预约数量仅统计部分车辆。</view>
   </view>
+  <view class="garage-list-end" wx:elif="{{searchDebouncing || loadingCars}}">{{searchKeyword ? '正在搜索车辆…' : '正在加载车源…'}}</view>
   <view class="empty-state" wx:else>
     <view wx:if="{{searchKeyword}}" class="garage-state-icon garage-search-empty-native-icon" aria-hidden="true"></view>
     <view wx:elif="{{availableOnly && categorySummary.total}}" class="garage-state-icon garage-filter-empty-native-icon" aria-hidden="true"><view class="garage-filter-empty-line garage-filter-empty-line-top"></view><view class="garage-filter-empty-line garage-filter-empty-line-bottom"></view></view>

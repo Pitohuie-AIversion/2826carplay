@@ -177,6 +177,8 @@
 .garage-skeleton-card-title { width: 74%; height: 34rpx; border-radius: 9rpx; }
 .garage-skeleton-card-line { width: 92%; height: 20rpx; margin-top: 24rpx; border-radius: 8rpx; }
 .garage-skeleton-card-meta { width: 56%; height: 24rpx; margin-top: 38rpx; border-radius: 8rpx; }
+.city-chip, .hot-tag-chip, .sort-chip { font-size: 24rpx; }
+.search-input, .category-item, .garage-secondary-links { font-size: 28rpx; }
 .skeleton-pulse { background: linear-gradient(105deg, var(--day-soft,#181c22) 12%, var(--day-surface,#252b34) 34%, var(--day-soft,#181c22) 56%); background-size: 220% 100%; animation: garageSkeletonPulse 1.6s ease-in-out infinite; }
 @keyframes garageSkeletonPulse { 0% { background-position: 160% 0; }
   100% { background-position: -70% 0; }

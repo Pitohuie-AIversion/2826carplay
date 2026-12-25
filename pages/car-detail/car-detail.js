@@ -31,7 +31,7 @@ const {
   unmarkImageLoaded
 } = require("../../shared/imageCache")
 const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = require("../../shared/customerService")
-const { getClientVehicleStatusText, getClientVehicleStatusClass } = require("../../shared/vehicleLabels")
+const { getClientVehicleStatusText, getClientVehicleStatusClass, normalizeClientVehicleStatus } = require("../../shared/vehicleLabels")
 const detailLoadedImagesCache = new Set()
 const carDetailMemoryCache = new Map()
 const CAR_DETAIL_LOAD_TIMEOUT_MS = 15 * 1000
@@ -76,6 +76,17 @@ function buildPricingOverview(car, rentalTermsInput) {
   const priceDay = Number(source.priceDay)
   const hasBasePrice = priceSummary.hasBasePrice === true || (Number.isInteger(priceDay) && priceDay > 0)
   const baseDailyRate = Number(priceSummary.baseDailyRate) || (hasBasePrice ? priceDay : 0)
+  const feeItems = [
+    { key: "protection", label: "保障说明", text: rentalTerms.protectionText },
+    { key: "service", label: "服务费用", text: rentalTerms.serviceFeeText },
+    { key: "delivery", label: "取送车费用", text: rentalTerms.deliveryFeeText }
+  ].filter(item => item.text)
+  const ruleItems = [
+    { key: "deposit", label: "押金与退还", text: rentalTerms.depositText },
+    { key: "cancellation", label: "取消与改期", text: rentalTerms.cancellationText },
+    { key: "overtime", label: "超时用车", text: rentalTerms.overtimeText },
+    { key: "energy", label: "油量或电量", text: rentalTerms.energyText }
+  ].filter(item => item.text)
 
   return {
     hasBasePrice,
@@ -89,31 +100,19 @@ function buildPricingOverview(car, rentalTermsInput) {
     billingUnit: String(priceSummary.billingUnit || "24小时"),
     estimateLabel: String(priceSummary.estimateLabel || "基础日租参考"),
     includedText: rentalTerms.includedText,
-    feeItems: [
-      { key: "protection", label: "保障说明", text: rentalTerms.protectionText },
-      { key: "service", label: "服务费用", text: rentalTerms.serviceFeeText },
-      { key: "delivery", label: "取送车费用", text: rentalTerms.deliveryFeeText }
-    ].filter((item) => item.text),
-    ruleItems: [
-      { key: "deposit", label: "押金与退还", text: rentalTerms.depositText },
-      { key: "cancellation", label: "取消与改期", text: rentalTerms.cancellationText },
-      { key: "overtime", label: "超时用车", text: rentalTerms.overtimeText },
-      { key: "energy", label: "油量或电量", text: rentalTerms.energyText }
-    ].filter((item) => item.text),
+    feeItems,
+    ruleItems,
+    deliveryTerms: [...feeItems, ...ruleItems].filter(item => ["protection", "delivery", "deposit", "energy"].includes(item.key)),
     disclaimer: rentalTerms.estimateDisclaimer
   }
-}
-
-function getStatusText(status, fallbackText) {
-  return getClientVehicleStatusText(status, fallbackText || "可预约")
 }
 
 function attachStatusClass(car) {
   const source = car && typeof car === "object" ? car : {}
   return {
     ...source,
-    statusText: getStatusText(source.status, source.statusText),
-    statusClass: getClientVehicleStatusClass(source.status, "status-available")
+    statusText: getClientVehicleStatusText(source.status),
+    statusClass: getClientVehicleStatusClass(source.status)
   }
 }
 
@@ -139,20 +138,14 @@ function buildPerformanceHighlights(car) {
   const rawPerf = source.performance && typeof source.performance === "object" ? source.performance : {}
 
   const fallbackHighlights = ["具体配置以车辆实车为准", "建议到店体验后确认功能"]
-  const fallbackCabinHighlights = [
-    "尊享奢华级座舱包覆与精细工艺",
-    "多区域独立自动恒温空调系统",
-    "多向电动调节与人体工程学运动座椅",
-    "高保真殿堂级环绕声学音响系统",
-    "全景泊车影像辅助与主动安全护航"
-  ]
 
   const rawAcceleration = String(rawPerf.acceleration != null ? rawPerf.acceleration : source.acceleration == null ? "" : source.acceleration).trim()
   const rawHorsepower = String(rawPerf.horsepower != null ? rawPerf.horsepower : source.horsepower == null ? "" : source.horsepower).trim()
   const rawDrivetrain = String(rawPerf.drivetrain != null ? rawPerf.drivetrain : source.drivetrain == null ? "" : source.drivetrain).trim()
   const rawTorque = String(rawPerf.torque != null ? rawPerf.torque : source.torque == null ? "" : source.torque).trim()
   const rawHighlights = Array.isArray(rawPerf.highlights) && rawPerf.highlights.length ? rawPerf.highlights.slice() : null
-  const rawCabinHighlights = Array.isArray(rawPerf.cabinHighlights) && rawPerf.cabinHighlights.length ? rawPerf.cabinHighlights.slice() : fallbackCabinHighlights.slice()
+  const rawCabinHighlights = Array.isArray(rawPerf.cabinHighlights)
+    ? rawPerf.cabinHighlights.filter(item => typeof item === "string").map(item => item.trim()).filter(Boolean) : []
 
   return {
     acceleration: rawAcceleration || "—",
@@ -179,27 +172,27 @@ function formatCarViewModel(car) {
   }
 
   const statusNoticeMap = {
-    available: "",
     reserved: "该车当前已被预约，可先提交咨询，由客服为您确认候补档期或推荐相近车型。",
-    rented: "该车当前正在使用中，可先提交咨询，由客服为您确认可预约时间。",
+    active: "该车当前正在使用中，可先提交咨询，由客服为您确认可预约时间。",
     maintenance: "该车当前维护中，可先提交咨询，由客服为您确认恢复时间或推荐相近车型。"
   }
 
   const primaryActionTextMap = {
-    available: "立即预约",
+    idle: "立即预约",
     reserved: "咨询候补",
-    rented: "咨询档期",
+    active: "咨询档期",
     maintenance: "咨询恢复时间"
   }
 
   const actionHintMap = {
-    available: "提交意向后，由顾问确认档期、价格与服务规则",
+    idle: "提交意向后，由顾问确认档期、价格与服务规则",
     reserved: "可先登记候补意向，由顾问协助确认档期",
-    rented: "可先咨询后续档期，由顾问联系确认时间",
+    active: "可先咨询后续档期，由顾问联系确认时间",
     maintenance: "可先咨询恢复时间或获取相近车型推荐"
   }
 
   const statusCar = attachStatusClass(car)
+  const status = normalizeClientVehicleStatus(car.status)
   const images = Array.isArray(car.images) && car.images.length ? car.images : car.cover ? [car.cover] : []
   const imageItems = images.map((src, index) => {
     const displaySrc = getCachedPath(src)
@@ -222,10 +215,10 @@ function formatCarViewModel(car) {
     images,
     imageItems,
     hasImages: images.length > 0,
-    statusNoticeText: statusNoticeMap[car.status] || "",
-    primaryActionText: primaryActionTextMap[car.status] || "立即预约",
+    statusNoticeText: statusNoticeMap[status] || "",
+    primaryActionText: primaryActionTextMap[status] || "咨询车辆状态",
     actionHintText:
-      actionHintMap[car.status] || "提交意向后，由顾问确认档期、价格与服务规则",
+      actionHintMap[status] || "车辆状态待确认，请向顾问咨询。",
     transmissionText: transmissionMap[car.transmission] || car.transmission || "—",
     fuelTypeText: fuelTypeMap[car.fuelType] || car.fuelType || "—",
     seatsText: car.seatsText || (car.seats ? `${car.seats} 座` : "—"),
@@ -238,6 +231,7 @@ function formatCarViewModel(car) {
 }
 
 Page(themedPage({
+  handleDialogTap() {},
   data: {
     brandName: "爱迦租车",
     servicePhone: "",
@@ -266,17 +260,12 @@ Page(themedPage({
     loadError: false,
     loadErrorText: "车辆详情加载失败，请返回车库后重试",
     notFoundText: "未找到该车辆，请返回车库重新选择",
+    statusUnconfirmed: false,
     posterModalVisible: false,
     posterGenerating: false,
     posterImagePath: "",
     privilegeModalVisible: false,
-    vipPrivileges: [
-      { key: "real_car", icon: "👑", title: "100% 实车保真", desc: "车牌、配置与实拍图严格一致，杜绝任何虚假车源" },
-      { key: "inspection", icon: "🛡️", title: "36项交付整备", desc: "交付前完成全车36道安全性能点检与舱内深层无菌除味" },
-      { key: "full_energy", icon: "🚗", title: "满油/满电交付", desc: "专属交付中心满能量交付，支持同等返还或便捷代充" },
-      { key: "concierge", icon: "💎", title: "1对1管家陪同", desc: "尊享顾问交付教学、全程线路指引与24小时全国道路救援" },
-      { key: "deposit_free", icon: "⚡", title: "信用尊享免押", desc: "优质信用资质客户免收全额车辆押金，退款秒级对账" }
-    ]
+    termsPendingText: "交付与保障以顾问确认为准"
   },
 
   onLoad(options) {
@@ -590,7 +579,7 @@ Page(themedPage({
           if (typeof wx !== "undefined" && typeof wx.removeStorageSync === "function") {
             try { wx.removeStorageSync(`car_detail_${carId}`) } catch (e) {}
           }
-          this.applyCar(null)
+          this.applyCar(null, { statusUnconfirmed: result.details && result.details.reason === "UNKNOWN_STATUS" })
           return
         }
 
@@ -672,6 +661,7 @@ Page(themedPage({
     this.cancelPosterGeneration()
     this.setData({
       car: null,
+      statusUnconfirmed: false,
       detailVerified: false,
       serviceHub: null,
       canNavigate: false,
@@ -699,6 +689,7 @@ Page(themedPage({
     if (!targetCar) {
       this.setData({
         car: null,
+        statusUnconfirmed: Boolean(options && options.statusUnconfirmed),
         detailVerified: false,
         serviceHub: null,
         canNavigate: false,
@@ -723,6 +714,7 @@ Page(themedPage({
     const trialPricing = buildTrialPricing(baseDailyRate, this.data.trialDays || 1, targetCar.rentalDiscountTiers)
     this.setData({
       car: viewModel,
+      statusUnconfirmed: normalizeClientVehicleStatus(viewModel.status) === "unknown",
       detailVerified: Boolean(options && options.verified),
       pricingOverview: buildPricingOverview(targetCar, this.data.rentalTerms),
       trialPricing,
@@ -1025,7 +1017,7 @@ Page(themedPage({
   },
 
   handleBookingTap() {
-    if (!this.data.carId || !this.data.detailVerified || !this.data.car || String(this.data.car.id || "") !== this.data.carId) {
+    if (this.data.statusUnconfirmed || !this.data.carId || !this.data.detailVerified || !this.data.car || String(this.data.car.id || "") !== this.data.carId) {
       return
     }
 
@@ -1115,8 +1107,9 @@ Page(themedPage({
       vehicleId: this.data.carId,
       source: "car_detail",
       onLegacyFallback: (config) => {
-        this.setData({ wxKfReady: false, servicePhone: String(config && config.servicePhone || "").trim() })
-        wx.showToast({ title: "请使用电话咨询", icon: "none" })
+        const servicePhone = String(config && config.servicePhone || "").trim()
+        this.setData({ wxKfReady: false, servicePhone })
+        wx.showToast({ title: servicePhone && this.data.car ? "请再次点在线咨询或拨打电话" : "请再次点击客服入口", icon: "none" })
       }
     })
   },

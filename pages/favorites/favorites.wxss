@@ -183,3 +183,4 @@
 
 .compare-poster-canvas-wrap { position: fixed; left: -9999px; top: -9999px; width: 640px; height: 1020px; opacity: 0; pointer-events: none; }
 .compare-poster-canvas { width: 640px; height: 1020px; }
+.compare-car-placeholder { display: flex; align-items: center; justify-content: center; font-size: 24rpx; color: var(--day-muted,#929aa7); }

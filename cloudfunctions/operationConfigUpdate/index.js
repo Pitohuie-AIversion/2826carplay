@@ -32,7 +32,7 @@ const DEFAULT_RENTAL_TERMS = {
 const DEFAULT_CONFIG = {
   ...normalizeServiceConfig({}),
   brandName: "爱迦租车",
-  servicePhone: "",
+  servicePhone: "15715710090",
   mineUserDesc: "查看预约、个人信息申请与车库服务",
   garagePageTitle: "爱迦租车",
   garagePageSubtitle: "甄选座驾，为每一次出发预留专属席位",
@@ -100,7 +100,7 @@ function normalizeConfig(raw) {
   return {
     ...normalizeServiceConfig(input),
     brandName: normalizeBrandText(input.brandName, 20) || DEFAULT_CONFIG.brandName,
-    servicePhone: normalizeText(input.servicePhone, 20),
+    servicePhone: input.servicePhone === undefined ? DEFAULT_CONFIG.servicePhone : normalizeText(input.servicePhone, 20),
     mineUserDesc: normalizeBrandText(input.mineUserDesc, 80) || DEFAULT_CONFIG.mineUserDesc,
     garagePageTitle: normalizeBrandText(input.garagePageTitle, 20) || DEFAULT_CONFIG.garagePageTitle,
     garagePageSubtitle:

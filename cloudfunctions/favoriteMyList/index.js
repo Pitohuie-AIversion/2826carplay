@@ -18,6 +18,7 @@ const FAVORITE_CARD_FIELDS = {
   vehicleType: true,
   status: true,
   transmission: true,
+  fuelType: true,
   priceDay: true,
   coverImage: true,
   imageList: true
@@ -110,6 +111,9 @@ function buildVehicleCard(vehicle) {
     id: String(vehicle._id || vehicle.id || "").trim(),
     name: brandModel || maskPlateNumber(plateNumber) || "未命名车辆",
     nickname: plateNumber ? `车牌尾号 ${plateNumber.slice(-2)}` : vehicleTypeText,
+    vehicleType,
+    transmission: String(vehicle.transmission || "").trim(),
+    fuelType: String(vehicle.fuelType || "").trim(),
     brand,
     cover,
     coverPlaceholderText: brandModel || vehicleTypeText,

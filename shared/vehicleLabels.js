@@ -106,14 +106,14 @@ const CLIENT_VEHICLE_STATUS_CLASS_MAP = {
   reserved: "status-reserved"
 }
 
-function getClientVehicleStatusText(status, fallbackText = "可预约") {
+function getClientVehicleStatusText(status, fallbackText = "状态待确认") {
   const value = String(status || "").trim()
-  return CLIENT_VEHICLE_STATUS_TEXT_MAP[value] || fallbackText
+  return Object.prototype.hasOwnProperty.call(CLIENT_VEHICLE_STATUS_TEXT_MAP, value) ? CLIENT_VEHICLE_STATUS_TEXT_MAP[value] : fallbackText
 }
 
-function getClientVehicleStatusClass(status, fallbackClass = "status-idle") {
+function getClientVehicleStatusClass(status, fallbackClass = "status-pending") {
   const value = String(status || "").trim()
-  return CLIENT_VEHICLE_STATUS_CLASS_MAP[value] || fallbackClass
+  return Object.prototype.hasOwnProperty.call(CLIENT_VEHICLE_STATUS_CLASS_MAP, value) ? CLIENT_VEHICLE_STATUS_CLASS_MAP[value] : fallbackClass
 }
 
 function normalizeClientVehicleStatus(status) {
@@ -122,7 +122,7 @@ function normalizeClientVehicleStatus(status) {
   if (value === "active" || value === "rented") return "active"
   if (value === "maintenance") return "maintenance"
   if (value === "reserved") return "reserved"
-  return "idle"
+  return "unknown"
 }
 
 const FAVORITE_VEHICLE_STATUS_MAP = {

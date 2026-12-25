@@ -100,10 +100,12 @@ describe("首页查询与缓存一致性", () => {
 
   test("加载更多只返回车辆时保留首屏统计和分类数量", () => {
     const { page, requests } = setup()
-    page.applyCars([car], { page: 0, hasMore: true, total: 120, categoryTotal: 120, availableCount: 90, categoryCounts: { all: 120, supercar: 100 }, truncated: true })
+    page.applyCars([car], { page: 0, hasMore: true, total: 90, categoryTotal: 120, availableCount: 90, categoryCounts: { all: 120, supercar: 100 }, truncated: true }, { ...filters, availableOnly: true })
+    expect(page.data.searchResultCount).toBe(90)
     page.loadCars({ append: true })
     requests[0].success({ result: { ok: true, page: 1, hasMore: true, list: [{ ...car, id: "car2" }] } })
-    expect(page.data.total).toBe(120)
+    expect(page.data.total).toBe(90)
+    expect(page.data.searchResultCount).toBe(90)
     expect(page.data.categorySummary).toMatchObject({ total: 120, available: 90 })
     expect(page.data.categories.find((item) => item.id === "supercar").count).toBe(100)
     expect(page.data.truncated).toBe(true)

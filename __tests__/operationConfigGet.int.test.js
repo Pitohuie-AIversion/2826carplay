@@ -184,7 +184,7 @@ describe("cloudfunctions/operationConfigGet integration", () => {
     expect(res.ok).toBe(true)
     expect(res.config.brandName).toBe("爱迦租车")
     expect(res.config.garagePageTitle).toBe("爱迦租车")
-    expect(res.config.servicePhone).toBe("")
+    expect(res.config.servicePhone).toBe("15715710090")
     expect(res.config.garagePageSubtitle).toBe("甄选座驾，为每一次出发预留专属席位")
     expect(res.config.cityOptions).toEqual(["杭州", "上海"])
     expect(res.config.rentalTerms.protectionText).toBe("")

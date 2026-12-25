@@ -28,6 +28,38 @@ function createPage(definition) {
 }
 
 describe("我的预约旅程状态", () => {
+  test("预约合同离线可读，原件按原字节写入，失败可重试，收起或离页不弹窗", () => {
+    const writeFile = jest.fn()
+    global.wx = { env: { USER_DATA_PATH: "wxfile://usr" }, getFileSystemManager: () => ({ writeFile }), openDocument: jest.fn(), showToast: jest.fn() }
+    const page = createPage(loadPageDefinition("../pages/booking/booking"))
+    page.handlePreviewContract()
+    expect(page.data.contractBlocks.some(block => block.text && block.text.includes("承租"))).toBe(true)
+    const image = page.data.contractBlocks.find(block => block.image)
+    expect(fs.existsSync(path.join(__dirname, "..", image.image))).toBe(true)
+    expect(writeFile).not.toHaveBeenCalled()
+    page.handleOpenContractOriginal()
+    const asset = fs.readFileSync(path.join(__dirname, "../pages/booking/rental-contract.docx"))
+    const write = writeFile.mock.calls[0][0]
+    expect(write.encoding).toBe("base64")
+    expect(Buffer.from(write.data, write.encoding).equals(asset)).toBe(true)
+    write.fail()
+    page.handleOpenContractOriginal()
+    writeFile.mock.calls[1][0].success()
+    expect(wx.openDocument).toHaveBeenCalledWith(expect.objectContaining({ filePath: write.filePath, fileType: "docx" }))
+    wx.openDocument.mock.calls[0][0].fail()
+    expect(wx.showToast).toHaveBeenCalledTimes(2)
+    page.handleOpenContractOriginal()
+    page.handlePreviewContract()
+    page.handlePreviewContract()
+    writeFile.mock.calls[2][0].success()
+    page.handleOpenContractOriginal()
+    page._nativeActionsUnloaded = true
+    writeFile.mock.calls[3][0].success()
+    writeFile.mock.calls[3][0].fail()
+    expect(wx.openDocument).toHaveBeenCalledTimes(1)
+    expect(wx.showToast).toHaveBeenCalledTimes(2)
+  })
+
   test("详情返回后在缓存新鲜期内也刷新列表状态", () => {
     global.wx = { navigateTo: jest.fn() }
     const page = createPage(loadPageDefinition("../pages/bookings/bookings"))

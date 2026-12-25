@@ -150,6 +150,7 @@ function normalizeBooking(item) {
 const { reportDiagnostic } = require("../../shared/diagnostics")
 
 Page(themedPage({
+  handleDialogTap() {},
   data: {
     id: "",
     initialLoading: true,

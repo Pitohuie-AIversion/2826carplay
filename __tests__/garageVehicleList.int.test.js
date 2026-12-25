@@ -63,6 +63,15 @@ async function loadGarageVehicleListWith({ mockDb }) {
 }
 
 describe("cloudfunctions/garageVehicleList integration", () => {
+  test("缺失或未识别状态可以浏览，但不进入可预约计数或筛选", async () => {
+    const mocks = createMockDb({ vehiclesData: [{ _id: "pending", status: "pending_review" }, { _id: "missing" }, { _id: "ready", status: "idle" }] })
+    const mod = await loadGarageVehicleListWith({ mockDb: mocks.db })
+    const all = await mod.main({})
+    expect(all.availableCount).toBe(1)
+    expect(all.list.filter(car => car.statusText === "状态待确认").map(car => car.id).sort()).toEqual(["missing", "pending"])
+    expect((await mod.main({ availableOnly: true })).list.map(car => car.id)).toEqual(["ready"])
+  })
+
   test("返回首页可展示车辆并过滤 retired", async () => {
     const mocks = createMockDb({
       vehiclesData: [

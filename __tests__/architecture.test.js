@@ -177,7 +177,7 @@ describe("Date & Rental Span Utilities (dateUtils)", () => {
     expect(normalizeClientVehicleStatus("rented")).toBe("active")
     expect(normalizeClientVehicleStatus("maintenance")).toBe("maintenance")
     expect(normalizeClientVehicleStatus("reserved")).toBe("reserved")
-    expect(normalizeClientVehicleStatus("unknown_status")).toBe("idle")
+    expect(normalizeClientVehicleStatus("unknown_status")).toBe("unknown")
   })
 
   test("bookingStatus.showStatusUpdateFeedback 统一提醒反馈处理", () => {

@@ -79,11 +79,12 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       expect(page.data.pricingOverview.includedText).toBe(saved.includedText)
       expect(page.data.pricingOverview.feeItems).toHaveLength(1)
       expect(page.data.pricingOverview.ruleItems).toHaveLength(1)
+      expect(page.data.pricingOverview.deliveryTerms.map(item => item.text)).toEqual([saved.protectionText, saved.depositText])
       page.loadOperationConfig({ force: true })
       if (result) request.success({ result: { ok: true, config: result } })
       else request.fail({ errMsg: "network failed" })
       expect(Object.values(page.data.rentalTerms).every((value) => value === "")).toBe(true)
-      expect(page.data.pricingOverview).toMatchObject({ includedText: "", disclaimer: "", feeItems: [], ruleItems: [], baseDailyRateText: "￥500" })
+      expect(page.data.pricingOverview).toMatchObject({ includedText: "", disclaimer: "", feeItems: [], ruleItems: [], deliveryTerms: [], baseDailyRateText: "￥500" })
     }
     page.onUnload()
   })
@@ -230,6 +231,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       status: "available",
       images: []
     })
+
     expect(page.data.car).toMatchObject({
       statusText: "可预约",
       primaryActionText: "立即预约",
@@ -247,6 +249,35 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       primaryActionText: "咨询档期",
       actionHintText: "可先咨询后续档期，由顾问联系确认时间"
     })
+  })
+
+  test("收到状态待确认回执时移除缓存详情并保留咨询入口，停用不当作待确认", () => {
+    const responses = [
+      { ok: false, code: "NOT_AVAILABLE", details: { reason: "UNKNOWN_STATUS" } },
+      { ok: false, code: "NOT_AVAILABLE", message: "车辆已停用" }
+    ]
+    global.wx = { cloud: { callFunction: ({ success }) => success({ result: responses.shift() }) },
+      getStorageSync: () => ({ id: "pending", status: "available" }), removeStorageSync: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    page.loadCarDetail("pending")
+    expect(page.data).toMatchObject({ car: null, statusUnconfirmed: true, detailVerified: false })
+    expect(wx.removeStorageSync).toHaveBeenCalledWith("car_detail_pending")
+    page.loadCarDetail("retired")
+    expect(page.data).toMatchObject({ car: null, statusUnconfirmed: false })
+  })
+
+  test("未知状态不能沿用缓存的可预约文案，也不能跳预约；座舱仅显示有效资料", () => {
+    global.wx = { navigateTo: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    page.data.carId = "pending"
+    const car = { id: "pending", status: "pending_review", statusText: "可预约", performance: { cabinHighlights: [" ", null] } }
+    page.applyCar(car, { verified: true })
+    expect(page.data.car).toMatchObject({ statusText: "状态待确认", primaryActionText: "咨询车辆状态", performance: { cabinHighlights: [] } })
+    page.handleBookingTap()
+    expect(wx.navigateTo).not.toHaveBeenCalled()
+    page.applyCar({ ...car, status: "idle", performance: { cabinHighlights: [" 座椅通风 ", ""] } })
+    expect(page.data.car.performance.cabinHighlights).toEqual(["座椅通风"])
+    expect(page.data.car.primaryActionText).toBe("立即预约")
   })
 
   test("费用与租赁规则按需展开且每次访问只记录一次匿名查看", () => {
@@ -695,6 +726,20 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     expect(wxss).toContain(".hero-pagination-segment-active")
   })
 
+  test.each(["", "18800001111"])("企业客服配置撤销后切回原生入口，仅有电话 %p 时提示可拨号", (servicePhone) => {
+    global.wx = { showToast: jest.fn(), openCustomerServiceChat: jest.fn(), cloud: { callFunction: ({ success }) => success({ result: { ok: true, config: { servicePhone } } }) } }
+    const page = createPage(loadPageDefinition())
+    page.data.car = { id: "car" }
+    page.data.wxKfReady = true
+    page.handleOpenCustomerService()
+    expect(wx.openCustomerServiceChat).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({ wxKfReady: false, servicePhone })
+    const hint = wx.showToast.mock.calls[0][0].title
+    expect(hint.includes("电话")).toBe(Boolean(servicePhone))
+    const wxml = fs.readFileSync(path.resolve(__dirname, "../pages/car-detail/car-detail.wxml"), "utf8")
+    expect(wxml).toMatch(/<button wx:if="\{\{wxKfReady\}\}"[^>]*bindtap="handleOpenCustomerService"[^>]*>[\s\S]*?<\/button>\s*<button wx:else[^>]*open-type="contact"[^>]*aria-label="在线咨询爱迦租车顾问"/)
+  })
+
   test("支持车型海报、已保存网点导航与已保存微信客服", () => {
     global.wx = {
       setNavigationBarTitle: jest.fn(),
@@ -744,7 +789,8 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     const wxss = fs.readFileSync(path.join(pageDir, "car-detail.wxss"), "utf8")
     expect(wxml).toContain('bindtap="handleOpenPosterModal"')
     expect(wxml).toContain('bindtap="handleOpenLocation"')
-    expect(wxml.match(/bindtap="handleOpenCustomerService"/g)).toHaveLength(1)
+    expect(wxml).toContain('bindtap="handleOpenCustomerService"')
+    expect(wxml).toContain('open-type="contact">咨询车辆状态')
     expect(wxml).not.toContain('bindtap="handleWechatConsult"')
     expect(wxml).toContain('url="/pages/content-page/content-page?type=faq"')
     expect(wxml).toContain('id="posterCanvas"')

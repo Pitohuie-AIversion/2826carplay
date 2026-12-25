@@ -72,9 +72,10 @@ describe("pages/garage 首页车辆筛选", () => {
       "utf8"
     )
 
-    expect(wxml).toContain('class="empty-state" wx:if="{{loadError}}"')
+    expect(wxml).toContain('class="garage-skeleton" wx:if="{{initialLoading && !cars.length}}"')
+    expect(wxml).toContain('class="empty-state" wx:elif="{{loadError && !loadingCars && !searchDebouncing}}"')
     expect(wxml).toContain('class="car-list" wx:elif="{{filteredCars.length}}"')
-    expect(wxml).not.toContain('class="empty-state" wx:elif="{{loadError}}"')
+    expect(wxml).toMatch(/wx:elif="\{\{searchDebouncing \|\| loadingCars\}\}"[^\n]*<\/view>\s*<view class="empty-state" wx:else>/)
     expect(wxml).toContain('aria-pressed="{{currentCategory === item.id}}"')
     expect(wxml).toContain('scroll-into-view="garage-category-{{currentCategory}}"')
     expect(wxml).toContain('id="garage-category-{{item.id}}"')
@@ -173,6 +174,9 @@ describe("pages/garage 首页车辆筛选", () => {
 
     expect(page.data.availableOnly).toBe(true)
     expect(page.data.filteredCars.map((item) => item.id)).toEqual(["vehicle-idle"])
+    expect(page.data.searchResultCount).toBe(1)
+    const wxml = fs.readFileSync(path.resolve(__dirname, "../pages/garage/garage.wxml"), "utf8")
+    expect(wxml.match(/class="list-count">\{\{([^}]+)\}\}/)[1]).toBe("searchResultCount")
     expect(page.data.categorySummary).toMatchObject({
       total: 3,
       available: 1
@@ -182,6 +186,7 @@ describe("pages/garage 首页车辆筛选", () => {
 
     expect(page.data.availableOnly).toBe(false)
     expect(page.data.filteredCars).toHaveLength(3)
+    expect(page.data.searchResultCount).toBe(3)
   })
 
   test("车型搜索可与分类和可预约状态组合筛选", () => {

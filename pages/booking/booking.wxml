@@ -327,6 +327,20 @@
       />
     </view>
   </view>
+  <view class="booking-card">
+    <view class="section-title">租车合同</view>
+    <view class="privacy-copy">可先查阅租赁条款和验车附件。提交预约不代表签署合同。</view>
+    <button class="ui-btn ui-btn-ghost contract-preview" bindtap="handlePreviewContract" hover-class="booking-link-pressed" aria-expanded="{{contractExpanded}}">{{contractExpanded ? '收起合同' : '查看《汽车租赁合同》'}}</button>
+    <block wx:if="{{contractExpanded}}">
+      <scroll-view scroll-y class="contract-reader" aria-label="汽车租赁合同正文，可上下滚动">
+        <block wx:for="{{contractBlocks}}" wx:key="id">
+          <text wx:if="{{item.text}}" class="contract-paragraph" user-select>{{item.text}}</text>
+          <image wx:else class="contract-inspection" src="/pages/booking/rental-inspection.webp" webp="{{true}}" mode="widthFix" aria-label="车辆验车单" />
+        </block>
+      </scroll-view>
+      <button class="ui-btn ui-btn-ghost contract-preview" bindtap="handleOpenContractOriginal">查看 Word 原件</button>
+    </block>
+  </view>
   <view class="booking-card privacy-card">
     <view class="card-heading">
       <view>

@@ -316,7 +316,7 @@ function buildTrustArchive(vehicle) {
 function mapVehicle(vehicle) {
   const vehicleType = String((vehicle && vehicle.vehicleType) || "").trim()
   const vehicleTypeText = VEHICLE_TYPE_LABEL_MAP[vehicleType] || vehicleType || "其他"
-  const mappedStatus = STATUS_MAP[vehicle && vehicle.status] || STATUS_MAP.idle
+  const mappedStatus = STATUS_MAP[vehicle.status]
   const images = buildImages(vehicle)
   const cover = images[0] || ""
   const brandModel = String((vehicle && vehicle.brandModel) || "").trim()
@@ -335,6 +335,9 @@ function mapVehicle(vehicle) {
   performance.highlights = Array.isArray(rawPerformance.highlights)
     ? rawPerformance.highlights.filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean).slice(0, 8).map((item) => item.slice(0, 20))
     : []
+  if (Array.isArray(rawPerformance.cabinHighlights)) {
+    performance.cabinHighlights = rawPerformance.cabinHighlights.filter(item => typeof item === "string").map(item => item.trim()).filter(Boolean).slice(0, 8).map(item => item.slice(0, 20))
+  }
 
   return {
     id: String((vehicle && vehicle._id) || (vehicle && vehicle.id) || "").trim(),
@@ -404,7 +407,7 @@ exports.main = async (event) => {
       return createError("NOT_AVAILABLE", "车辆已停用")
     }
     if (!Object.prototype.hasOwnProperty.call(STATUS_MAP, status)) {
-      return createError("NOT_AVAILABLE", "车辆状态待确认")
+      return createError("NOT_AVAILABLE", "车辆状态待确认", { reason: "UNKNOWN_STATUS" })
     }
 
     const mapped = mapVehicle({

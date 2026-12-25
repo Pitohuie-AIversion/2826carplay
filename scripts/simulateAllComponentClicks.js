@@ -978,6 +978,16 @@ simulateClick("点击查看隐私与数据安全政策详情 (handleOpenPrivacyP
   bookingPage.handleOpenPrivacyPolicy()
 })
 
+simulateClick("展开租赁合同并看到正文和验车单，再收起返回预约", () => {
+  const savedForm = JSON.stringify(bookingPage.data.form)
+  bookingPage.handlePreviewContract()
+  assert.ok(bookingPage.data.contractExpanded && bookingPage.data.contractBlocks.some(block => block.text && block.text.includes("承租")))
+  assert.ok(bookingPage.data.contractBlocks.some(block => block.image))
+  bookingPage.handlePreviewContract()
+  assert.equal(bookingPage.data.contractExpanded, false)
+  assert.equal(JSON.stringify(bookingPage.data.form), savedForm)
+})
+
 simulateClick("点击提交预约订单 (handleSubmit)", () => {
   bookingPage.handleSubmit()
 })

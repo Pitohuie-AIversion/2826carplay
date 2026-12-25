@@ -52,7 +52,7 @@ describe("cloudfunctions/vehiclePublicDetail integration", () => {
     const mocks = createMockDb({ currentData: { status, priceDay: 800 } })
     const mod = await loadVehiclePublicDetailWith({ mockDb: mocks.db })
     const result = await mod.main({ id: "car_1" })
-    expect(result).toMatchObject({ ok: false, code: "NOT_AVAILABLE" })
+    expect(result).toMatchObject({ ok: false, code: "NOT_AVAILABLE", details: { reason: "UNKNOWN_STATUS" } })
     expect(result).not.toHaveProperty("car")
   })
 
@@ -63,7 +63,7 @@ describe("cloudfunctions/vehiclePublicDetail integration", () => {
   })
 
   test("公开详情仅输出保存的性能与人工提示，维保到期日和额外性能字段不公开", async () => {
-    const performance = { acceleration: "6.5s", horsepower: "300Ps", drivetrain: "后轮驱动", torque: "400N·m", highlights: ["全景天窗"] }
+    const performance = { acceleration: "6.5s", horsepower: "300Ps", drivetrain: "后轮驱动", torque: "400N·m", highlights: ["全景天窗"], cabinHighlights: ["座椅加热"] }
     const mocks = createMockDb({ currentData: { status: "idle", publicDrivingTips: "取车后先熟悉灯光操作", performance: { ...performance, internalMemo: "SECRET" }, archiveDate: "2027-01-01", archiveReview: "2027-06-01" } })
     const mod = await loadVehiclePublicDetailWith({ mockDb: mocks.db })
     const res = await mod.main({ id: "car_1" })

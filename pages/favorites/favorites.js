@@ -4,11 +4,12 @@ const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
+  isPageCurrent,
   isPageNativeActionActive
 } = require("../../shared/pageNativeAction")
 const { preloadImages, resolveImage } = require("../../shared/imageCache")
 const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const { normalizeFavoriteVehicleStatus } = require("../../shared/vehicleLabels")
+const { normalizeFavoriteVehicleStatus, getTransmissionLabel, getFuelTypeLabel, getVehicleTypeLabel } = require("../../shared/vehicleLabels")
 const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
 const { handleAlbumSaveError } = require("../../shared/albumPermission")
 const {
@@ -68,31 +69,26 @@ function saveFavoriteFilterPreference(availableOnly) {
   }
 }
 
+function comparisonSpecs(car) {
+  return {
+    price: car.priceText || (car.priceDay > 0 ? `￥${car.priceDay}/天` : "日租待确认"),
+    status: car.statusText || normalizeFavoriteVehicleStatus(car.status).statusText,
+    type: getVehicleTypeLabel(car.vehicleType, car.typeText || car.vehicleType || "待确认"),
+    transmission: getTransmissionLabel(car.transmission, car.transmission || "待确认"),
+    fuel: getFuelTypeLabel(car.fuelType, car.fuelType || "待确认")
+  }
+}
+
 function buildCompareState(car1, car2, diffOnly) {
   if (!car1 || !car2) {
     return { compareRows: [], compareHasNoDiff: false, compareDiffOnly: Boolean(diffOnly) }
   }
 
-  const price1 = car1.priceText || (car1.priceDay ? `￥${car1.priceDay}/天` : "日租待确认")
-  const price2 = car2.priceText || (car2.priceDay ? `￥${car2.priceDay}/天` : "日租待确认")
-
-  const status1 = car1.statusText || "可预约"
-  const status2 = car2.statusText || "可预约"
-
-  const type1 = car1.vehicleType || car1.category || car1.typeText || "甄选座驾"
-  const type2 = car2.vehicleType || car2.category || car2.typeText || "甄选座驾"
-
-  const trans1 = car1.transmission || car1.nickname || "自动挡"
-  const trans2 = car2.transmission || car2.nickname || "自动挡"
-
-  const fuel1 = car1.fuelType || "燃油动力"
-  const fuel2 = car2.fuelType || "燃油动力"
+  const { price: price1, status: status1, type: type1, transmission: trans1, fuel: fuel1 } = comparisonSpecs(car1)
+  const { price: price2, status: status2, type: type2, transmission: trans2, fuel: fuel2 } = comparisonSpecs(car2)
 
   const tags1 = Array.isArray(car1.tags) ? car1.tags : []
   const tags2 = Array.isArray(car2.tags) ? car2.tags : []
-
-  const service1 = "爱迦车损无忧 · 管家交付"
-  const service2 = "爱迦车损无忧 · 管家交付"
 
   const allRows = [
     {
@@ -108,8 +104,8 @@ function buildCompareState(car1, car2, diffOnly) {
       label: "当前排期状态",
       val1: status1,
       val2: status2,
-      val1Class: car1.statusClass || "status-available",
-      val2Class: car2.statusClass || "status-available",
+      val1Class: car1.statusClass || "status-pending",
+      val2Class: car2.statusClass || "status-pending",
       isDiff: status1 !== status2,
       type: "status"
     },
@@ -144,14 +140,6 @@ function buildCompareState(car1, car2, diffOnly) {
       tags2: tags2,
       isDiff: tags1.slice().sort().join(",") !== tags2.slice().sort().join(","),
       type: "tags"
-    },
-    {
-      key: "service",
-      label: "尊享服务保障",
-      val1: service1,
-      val2: service2,
-      isDiff: service1 !== service2,
-      type: "text"
     }
   ]
 
@@ -178,6 +166,8 @@ Page(themedPage({
     },
     compareModalVisible: false,
     compareCars: [],
+    inquiryCopyFallback: "",
+    comparisonCopyFallback: "",
     compareDiffOnly: false,
     compareRows: [],
     compareHasNoDiff: false,
@@ -208,7 +198,8 @@ Page(themedPage({
     if (servicePhone === this.data.servicePhone) return
     // A generated poster may still contain a contact number that was removed.
     if (this.data.comparePosterVisible) this.handleCloseComparePosterModal()
-    this.setData({ servicePhone })
+    beginPageNativeAction(this, { exclusiveKey: "copy-compare-list" })
+    this.setData({ servicePhone, comparisonCopyFallback: "" })
   },
 
   cancelOperationConfigRequest() {
@@ -411,12 +402,10 @@ Page(themedPage({
   },
 
   handleOpenCompareModal() {
-    const list = (this.data.visibleList && this.data.visibleList.length >= 2)
-      ? this.data.visibleList
-      : this.data.list
+    const list = this.data.visibleList
     if (!list || list.length < 2) {
       wx.showToast({
-        title: "请至少收藏2辆车",
+        title: this.data.availableOnly ? "可预约不足2辆，请切换全部收藏" : "请至少收藏2辆车",
         icon: "none"
       })
       return
@@ -426,13 +415,37 @@ Page(themedPage({
     const compareState = buildCompareState(compareCars[0], compareCars[1], false)
     this.setData({
       compareModalVisible: true,
+      comparisonCopyFallback: "",
+      inquiryCopyFallback: "",
       compareCars,
       ...compareState
     })
   },
 
   handleCloseCompareModal() {
+    beginPageNativeAction(this, { exclusiveKey: "copy-compare-list" })
+    beginPageNativeAction(this, { exclusiveKey: "copy-inquiry" })
     this.setData({ compareModalVisible: false })
+  },
+
+  handleDialogTap() {},
+
+  handleCompareCoverError(event) {
+    if (this._nativeActionsUnloaded || !isPageCurrent(this) || !this.data.compareModalVisible) return
+    const { id, src } = event.currentTarget.dataset
+    const cars = this.data.compareCars
+    const index = cars.findIndex(car => car.id === id && car.cover === src && !car.compareCoverFailed)
+    if (index < 0) return
+    const next = cars.slice()
+    next[index] = { ...next[index], compareCoverFailed: true }
+    this.setData({ compareCars: next })
+  },
+
+  handleComparePosterError(event) {
+    if (this._nativeActionsUnloaded || !isPageCurrent(this) || !this.data.comparePosterVisible ||
+        this.data.comparePosterImagePath !== event.currentTarget.dataset.src) return
+    this.cancelComparePosterGeneration()
+    this.fallbackRenderComparePoster()
   },
 
   handleToggleCompareDiffOnly() {
@@ -447,7 +460,7 @@ Page(themedPage({
   handleSwitchCompareCar(event) {
     const carId = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.carid) || "").trim()
     if (!carId) return
-    const list = this.data.list || []
+    const list = this.data.visibleList || []
     const selected = list.find((c) => c.id === carId)
     if (!selected) return
 
@@ -457,9 +470,13 @@ Page(themedPage({
     }
     triggerHapticFeedback("selection")
     compareCars[1] = selected
+    beginPageNativeAction(this, { exclusiveKey: "copy-compare-list" })
+    beginPageNativeAction(this, { exclusiveKey: "copy-inquiry" })
     const compareState = buildCompareState(compareCars[0], compareCars[1], this.data.compareDiffOnly)
     this.setData({
       compareCars,
+      inquiryCopyFallback: "",
+      comparisonCopyFallback: "",
       ...compareState
     })
   },
@@ -633,6 +650,8 @@ Page(themedPage({
         const cars = this.data.compareCars || []
         const car1 = cars[0] || {}
         const car2 = cars[1] || {}
+        const spec1 = comparisonSpecs(car1)
+        const spec2 = comparisonSpecs(car2)
 
         // Dual Car Cards
         const cardW = 266
@@ -665,13 +684,13 @@ Page(themedPage({
         ctx.fillText(String(car1.name || "车辆一").slice(0, 14), card1X + 16, cardY + 34)
         ctx.fillStyle = "#79D5A7"
         ctx.font = "11px sans-serif"
-        ctx.fillText(car1.statusText || "可预约", card1X + 16, cardY + 56)
+        ctx.fillText(spec1.status, card1X + 16, cardY + 56)
         ctx.fillStyle = "#38BDF8"
         ctx.font = "bold 15px sans-serif"
-        ctx.fillText(car1.priceText || (car1.priceDay ? `￥${car1.priceDay}/天` : "日租待确认"), card1X + 16, cardY + 84)
+        ctx.fillText(spec1.price, card1X + 16, cardY + 84)
         ctx.fillStyle = "#94A3B8"
         ctx.font = "11px sans-serif"
-        ctx.fillText(`${car1.vehicleType || "甄选车型"} · ${car1.transmission || car1.nickname || "自动挡"}`, card1X + 16, cardY + 108)
+        ctx.fillText(`${spec1.type} · ${spec1.transmission}`, card1X + 16, cardY + 108)
 
         // Car 2 Info
         ctx.fillStyle = "#FFFFFF"
@@ -679,13 +698,13 @@ Page(themedPage({
         ctx.fillText(String(car2.name || "车辆二").slice(0, 14), card2X + 16, cardY + 34)
         ctx.fillStyle = "#79D5A7"
         ctx.font = "11px sans-serif"
-        ctx.fillText(car2.statusText || "可预约", card2X + 16, cardY + 56)
+        ctx.fillText(spec2.status, card2X + 16, cardY + 56)
         ctx.fillStyle = "#38BDF8"
         ctx.font = "bold 15px sans-serif"
-        ctx.fillText(car2.priceText || (car2.priceDay ? `￥${car2.priceDay}/天` : "日租待确认"), card2X + 16, cardY + 84)
+        ctx.fillText(spec2.price, card2X + 16, cardY + 84)
         ctx.fillStyle = "#94A3B8"
         ctx.font = "11px sans-serif"
-        ctx.fillText(`${car2.vehicleType || "甄选车型"} · ${car2.transmission || car2.nickname || "自动挡"}`, card2X + 16, cardY + 108)
+        ctx.fillText(`${spec2.type} · ${spec2.transmission}`, card2X + 16, cardY + 108)
 
         // VS Badge
         const vsX = width / 2
@@ -732,13 +751,13 @@ Page(themedPage({
           ctx.fillText(row.label + (row.isDiff ? " [异]" : ""), 48, curRowY + 28)
 
           // Val 1
-          const v1 = row.type === "tags" ? (row.tags1 || []).slice(0, 2).join("、") || "尊享配置" : String(row.val1 || "—").slice(0, 16)
+          const v1 = row.type === "tags" ? row.tags1.slice(0, 2).join("、") || "待确认" : String(row.val1).slice(0, 16)
           ctx.fillStyle = row.isDiff ? "#FFFFFF" : "#CBD5E1"
           ctx.font = "12px sans-serif"
           ctx.fillText(v1, 226, curRowY + 28)
 
           // Val 2
-          const v2 = row.type === "tags" ? (row.tags2 || []).slice(0, 2).join("、") || "尊享配置" : String(row.val2 || "—").slice(0, 16)
+          const v2 = row.type === "tags" ? row.tags2.slice(0, 2).join("、") || "待确认" : String(row.val2).slice(0, 16)
           ctx.fillStyle = row.isDiff ? "#FFFFFF" : "#CBD5E1"
           ctx.font = "12px sans-serif"
           ctx.fillText(v2, 436, curRowY + 28)
@@ -838,32 +857,34 @@ Page(themedPage({
     const c2Name = car2.name || "车型二"
     const inquiryText = `【爱迦租车 · 心仪车型对比咨询】\n您好专属管家，我在小程序心仪对比中看中了：\n1. ${c1Name} (${car1.priceText || "待核价"})\n2. ${c2Name} (${car2.priceText || "待核价"})\n想了解这两款车近期的排期与尊享租赁方案。`
 
-    let action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "copy-inquiry" })
+    const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "copy-inquiry" })
+    const phone = String(this.data.servicePhone || "").trim()
+    const copyFailed = () => {
+      if (isPageNativeActionActive(this, action)) this.setData({ inquiryCopyFallback: inquiryText })
+    }
     if (typeof wx.setClipboardData === "function") {
       wx.setClipboardData({
         data: inquiryText,
         success: () => {
-          if (isPageNativeActionActive(this, action)) {
-            wx.showToast({ title: "已复制咨询详情", icon: "none" })
-          }
+          if (!isPageNativeActionActive(this, action)) return
+          this.setData({ inquiryCopyFallback: "" })
+          if (phone) wx.showToast({ title: "已复制咨询详情", icon: "none" })
+          else wx.showModal({
+            title: "已复制咨询详情",
+            content: "可将咨询内容粘贴发给微信客服或顾问。",
+            confirmText: "知道了",
+            confirmColor: "#528fff",
+            showCancel: false
+          })
         },
-        fail: () => {}
+        fail: copyFailed
       })
-    }
+    } else copyFailed()
+    if (phone) this.callConsultantPhone(phone)
+  },
 
-    const phone = String(this.data.servicePhone || "").trim()
-    if (!phone) {
-      wx.showModal({
-        title: "已复制对比咨询内容",
-        content: `对比车型已复制到剪贴板，暂未配置管家电话，您可直接粘贴发给微信客服或顾问：\n${c1Name} vs ${c2Name}`,
-        confirmText: "知道了",
-        confirmColor: "#528fff",
-        showCancel: false
-      })
-      return
-    }
-
-    action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "consultant-call" })
+  callConsultantPhone(phone) {
+    const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "consultant-call" })
     wx.makePhoneCall({
       phoneNumber: phone,
       fail: (error) => {
@@ -872,7 +893,7 @@ Page(themedPage({
         if (message && String(message).includes("cancel")) return
         wx.showModal({
           title: "拨号未完成",
-          content: `已复制咨询内容，请联系专属管家电话：${phone}`,
+          content: `请联系专属管家电话：${phone}`,
           confirmText: "知道了",
           confirmColor: "#528fff",
           showCancel: false
@@ -892,18 +913,20 @@ Page(themedPage({
 
     const lines = ["【爱迦租车 · 心仪车型深度对比】"]
     lines.push(`▶ 对比车型：${c1.name || "车型一"} VS ${c2.name || "车型二"}`)
-    lines.push(`1. ${c1.name}：${c1.priceText || "日租待确认"} | ${c1.statusText || "可预约"} | ${c1.transmission || c1.nickname || "自动挡"}`)
-    lines.push(`2. ${c2.name}：${c2.priceText || "日租待确认"} | ${c2.statusText || "可预约"} | ${c2.transmission || c2.nickname || "自动挡"}`)
+    cars.forEach((car, index) => {
+      const spec = comparisonSpecs(car)
+      lines.push(`${index + 1}. ${car.name}：${spec.price} | ${spec.status} | ${spec.type} | ${spec.transmission} | ${spec.fuel}`)
+    })
 
     if (diffRows.length > 0) {
       lines.push("\n【关键差异亮点】")
       diffRows.forEach((r) => {
-        const v1 = r.type === "tags" ? (r.tags1 || []).join("、") : r.val1
-        const v2 = r.type === "tags" ? (r.tags2 || []).join("、") : r.val2
+        const v1 = r.type === "tags" ? r.tags1.join("、") || "待确认" : r.val1
+        const v2 = r.type === "tags" ? r.tags2.join("、") || "待确认" : r.val2
         lines.push(`• ${r.label}：${c1.name}「${v1}」 vs ${c2.name}「${v2}」`)
       })
     } else {
-      lines.push("\n【参数对比】：两款车型在核心参数上高度一致，均为顶格甄选。")
+      lines.push("\n当前展示的资料未显示差异，未填写的参数仍待确认。")
     }
 
     const phone = String(this.data.servicePhone || "").trim()
@@ -914,17 +937,21 @@ Page(themedPage({
 
     const text = lines.join("\n")
     const action = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "copy-compare-list" })
+    const fail = () => {
+      if (isPageNativeActionActive(this, action)) this.setData({ comparisonCopyFallback: text })
+    }
     if (typeof wx.setClipboardData === "function") {
       wx.setClipboardData({
         data: text,
         success: () => {
           if (isPageNativeActionActive(this, action)) {
+            this.setData({ comparisonCopyFallback: "" })
             wx.showToast({ title: "对比清单已复制", icon: "none" })
           }
         },
-        fail: () => {}
+        fail: fail
       })
-    }
+    } else fail()
   },
 
   handleRemove(event) {

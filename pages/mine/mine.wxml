@@ -154,6 +154,10 @@
       </view>
       <view class="concierge-native-icon" aria-hidden="true"><view class="concierge-native-head"></view><view class="concierge-native-mic"></view></view>
     </view>
+    <view class="contact-details">
+      <text wx:if="{{servicePhone}}" user-select>客服电话：{{servicePhone}}</text>
+      <text user-select>客服微信：15715710090</text>
+    </view>
     <view class="contact-actions">
       <button wx:if="{{wxKfReady}}" class="action-button ui-btn ui-btn-ghost" bindtap="handleOpenCustomerService" hover-class="mine-button-pressed" aria-label="联系爱迦租车在线客服">
         <view class="contact-action-content"><view class="contact-action-native-icon contact-chat-native-icon" aria-hidden="true"></view><text>在线客服</text></view>
@@ -161,7 +165,7 @@
       <button wx:else class="action-button ui-btn ui-btn-ghost" open-type="contact" hover-class="mine-button-pressed" aria-label="联系爱迦租车在线客服">
         <view class="contact-action-content"><view class="contact-action-native-icon contact-chat-native-icon" aria-hidden="true"></view><text>在线客服</text></view>
       </button>
-      <button class="action-button ui-btn ui-btn-ghost action-button-offset" bindtap="handlePhoneCall" hover-class="mine-button-pressed" aria-label="拨打爱迦租车咨询电话">
+      <button wx:if="{{servicePhone}}" class="action-button ui-btn ui-btn-ghost action-button-offset" bindtap="handlePhoneCall" hover-class="mine-button-pressed" aria-label="拨打爱迦租车咨询电话">
         <view class="contact-action-content"><view class="contact-action-native-icon contact-phone-native-icon" aria-hidden="true"></view><text>电话咨询</text></view>
       </button>
     </view>

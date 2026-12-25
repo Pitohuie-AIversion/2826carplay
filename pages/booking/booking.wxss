@@ -257,3 +257,7 @@
 .concierge-desc { font-size: 20rpx; color: var(--day-ink,#b7c5d9); margin-top: 4rpx; line-height: 1.4; }
 .concierge-arrow { width: 13rpx; height: 13rpx; border-top: 2rpx solid var(--day-line,#e6c587); border-right: 2rpx solid var(--day-line,#e6c587); transform: rotate(45deg); flex-shrink: 0; margin-left: 12rpx; opacity: 0.8; }
 .success-concierge-btn { width: 100%; height: 86rpx; margin-top: 24rpx; border-radius: 18rpx; border-color: var(--day-line,rgba(230, 197, 135, 0.4)); color: var(--day-accent,#f5dfb8); font-size: 24rpx; font-weight: 600; background: rgba(230, 197, 135, 0.08); }
+.contract-preview { margin-top: 18rpx; }
+.contract-reader { height: 55vh; margin-top: 18rpx; }
+.contract-paragraph { display: block; padding-bottom: 14rpx; font-size: 28rpx; line-height: 1.7; white-space: pre-wrap; }
+.contract-inspection { width: 100%; }

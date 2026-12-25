@@ -242,7 +242,9 @@ function buildImages(vehicle) {
 function mapVehicle(vehicle) {
   const vehicleType = String((vehicle && vehicle.vehicleType) || "").trim()
   const vehicleTypeText = VEHICLE_TYPE_LABEL_MAP[vehicleType] || vehicleType || "其他"
-  const mappedStatus = STATUS_MAP[vehicle && vehicle.status] || STATUS_MAP.idle
+  const status = String((vehicle && vehicle.status) || "").trim()
+  const mappedStatus = Object.prototype.hasOwnProperty.call(STATUS_MAP, status)
+    ? STATUS_MAP[status] : { status: "unknown", statusText: "状态待确认" }
   const images = buildImages(vehicle)
   const cover = images[0] || ""
   const brandModel = String((vehicle && vehicle.brandModel) || "").trim()

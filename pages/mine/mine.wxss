@@ -189,6 +189,7 @@
 .concierge-native-head::after { right: -5rpx; }
 .concierge-native-mic { position: absolute; right: 12rpx; bottom: 12rpx; width: 13rpx; height: 2rpx; border-radius: 999rpx; background: currentColor; }
 .concierge-native-mic::after { position: absolute; right: -1rpx; top: -2rpx; width: 5rpx; height: 5rpx; border-radius: 50%; background: currentColor; content: ""; }
+.contact-details { display: flex; flex-direction: column; margin-top: 16rpx; font-size: 30rpx; line-height: 1.7; }
 .contact-actions { display: flex; margin-top: 22rpx; }
 .action-button { flex: 1; height: 82rpx; padding: 0 12rpx; border-radius: 18rpx; font-size: 23rpx; line-height: 82rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 120ms ease, transform 120ms ease; }
 .action-button-offset { margin-left: 12rpx; }
@@ -220,3 +221,6 @@
 .mine-version-action { color: var(--day-accent,#528fff); text-decoration: underline; text-decoration-color: rgba(82, 143, 255, 0.35); }
 .appearance-row { display: flex; align-items: center; justify-content: space-between; margin-top: 24rpx; padding: 24rpx; font-size: 26rpx; }
 .appearance-value { color: var(--day-accent,#8cb6fc); }
+.member-shortcut-title, .menu-desc { font-size: 24rpx; }
+.menu-title, .action-button { font-size: 28rpx; }
+.section-title { font-size: 32rpx; }

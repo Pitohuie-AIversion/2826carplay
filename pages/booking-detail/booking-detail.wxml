@@ -493,7 +493,7 @@
     <button class="cancel-btn ui-btn ui-btn-danger-ghost action-with-icon" loading="{{cancelling}}" disabled="{{loading || editing || saving || subscriptionRequesting || cancelling || quoteResponding || handoverResponding}}" bindtap="handleCancel"><view wx:if="{{!cancelling}}" class="cancel-booking-native-icon" aria-hidden="true"></view><text>{{cancelling ? '正在取消' : '取消本次预约'}}</text></button>
   </view>
   <view wx:if="{{showVoucherModal}}" class="voucher-modal-mask" hover-class="none" aria-role="button" aria-label="关闭出行凭证" bindtap="handleCloseVoucherCard" aria-modal="true">
-    <view class="voucher-modal-card ui-card" catchtap="true">
+    <view class="voucher-modal-card ui-card" catchtap="handleDialogTap">
       <view class="voucher-modal-header">
         <image class="voucher-brand-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
         <view class="voucher-modal-kicker">AIJIA MOBILITY VOUCHER</view>

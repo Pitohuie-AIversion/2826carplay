@@ -4,6 +4,7 @@
   "libVersion": "3.15.0",
   "packOptions": {
     "ignore": [
+      { "type": "file", "value": "pages/booking/rental-contract.docx" },
       { "type": "file", "value": "shared/index.js" },
       { "type": "file", "value": "shared/pageController.js" },
       { "type": "folder", "value": ".agents" },

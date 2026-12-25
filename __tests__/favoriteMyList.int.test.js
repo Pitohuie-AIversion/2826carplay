@@ -121,6 +121,7 @@ describe("cloudfunctions/favoriteMyList integration", () => {
           vehicleType: "sports",
           status: "idle",
           transmission: "automatic",
+          fuelType: "electric",
           priceDay: 1888,
           location: "杭州",
           coverImage: "cloud://cover",
@@ -144,6 +145,9 @@ describe("cloudfunctions/favoriteMyList integration", () => {
       expect.objectContaining({
         id: "vehicle_1",
         name: "BMW M4",
+        transmission: "automatic",
+        fuelType: "electric",
+        vehicleType: "sports",
         brand: "BMW",
         cover: "cloud://cover",
         status: "available",

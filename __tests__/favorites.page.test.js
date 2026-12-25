@@ -34,6 +34,106 @@ function createPage(definition) {
 }
 
 describe("pages/favorites 收藏车辆视图", () => {
+  test("筛选后不足两辆不补车，替换仅接受筛选内车辆", () => {
+    global.wx = { showToast: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    const cars = ['a', 'b', 'c'].map(id => ({ id }))
+    Object.assign(page.data, { list: cars, availableOnly: true, visibleList: cars.slice(0, 1) })
+    page.handleOpenCompareModal()
+    expect(page.data.compareModalVisible).toBe(false)
+    expect(wx.showToast).toHaveBeenCalled()
+    page.data.visibleList = cars.slice(0, 2)
+    page.handleOpenCompareModal()
+    page.handleSwitchCompareCar({ currentTarget: { dataset: { carid: 'c' } } })
+    expect(page.data.compareCars).toEqual(cars.slice(0, 2))
+  })
+
+  test("矩阵与复制清单不推测参数；复制失败保留原文，重试和过期回调互不干扰", () => {
+    global.wx = { showToast: jest.fn(), setClipboardData: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    page.data.visibleList = [{ id: 'a', name: 'A', nickname: 'Blue' }, { id: 'b', name: 'B', transmission: 'manual', fuelType: 'electric' }]
+    page.handleOpenCompareModal()
+    expect(page.data.compareRows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'transmission', val1: '待确认', val2: '手动挡' }),
+      expect.objectContaining({ key: 'fuel', val1: '待确认', val2: '纯电' })
+    ]))
+    expect(page.data.compareRows.some(row => row.key === 'service')).toBe(false)
+    page.handleCopyComparison()
+    const first = wx.setClipboardData.mock.calls[0][0]
+    first.fail()
+    expect(page.data.comparisonCopyFallback).toBe(first.data)
+    expect(first.data).not.toMatch(/Blue|自动挡|顶格|车损无忧/)
+    expect(first.data).toContain('手动挡 | 纯电')
+    page.handleCopyComparison()
+    wx.setClipboardData.mock.calls[1][0].success()
+    first.fail()
+    expect(page.data.comparisonCopyFallback).toBe('')
+    page.handleCopyComparison()
+    page.handleCloseCompareModal()
+    wx.setClipboardData.mock.calls[2][0].fail()
+    expect(page.data.comparisonCopyFallback).toBe('')
+  })
+
+  test("无电话时复制失败保留原文，重试成功才提示已复制，关闭后忽略迟到结果", () => {
+    global.wx = { setClipboardData: jest.fn(), showModal: jest.fn(), makePhoneCall: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    page.data.compareCars = [{ name: "测试车一" }, { name: "测试车二" }]
+    page.handleCallConsultant()
+    const first = wx.setClipboardData.mock.calls[0][0]
+    expect(wx.showModal).not.toHaveBeenCalled()
+    first.fail()
+    expect(page.data.inquiryCopyFallback).toBe(first.data)
+    expect(wx.showModal).not.toHaveBeenCalled()
+    page.handleCallConsultant()
+    wx.setClipboardData.mock.calls[1][0].success()
+    expect(page.data.inquiryCopyFallback).toBe("")
+    expect(wx.showModal).toHaveBeenCalledTimes(1)
+    page.handleCallConsultant()
+    page.handleCloseCompareModal()
+    wx.setClipboardData.mock.calls[2][0].fail()
+    expect(page.data.inquiryCopyFallback).toBe("")
+    expect(wx.makePhoneCall).not.toHaveBeenCalled()
+  })
+
+  test("有电话时剪贴板不可用不阻塞拨号，拨号失败不声称已复制", () => {
+    global.wx = { makePhoneCall: jest.fn(), showModal: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    page.data.compareCars = [{ name: "测试车" }]
+    page.data.servicePhone = "18800000000"
+    page.handleCallConsultant()
+    const call = wx.makePhoneCall.mock.calls[0][0]
+    expect(call.phoneNumber).toBe(page.data.servicePhone)
+    call.fail({ errMsg: "failed" })
+    expect(wx.showModal.mock.calls[0][0].content).not.toContain("已复制")
+    expect(page.data.inquiryCopyFallback).toContain("测试车")
+  })
+
+  test("缩略图失败只影响当前比较车辆，不污染收藏或覆盖换车结果", () => {
+    const page = createPage(loadPageDefinition())
+    page.data.list = [{ id: 'a', cover: 'a.jpg' }, { id: 'b', cover: 'b.jpg' }]
+    page.data.compareCars = page.data.list.slice()
+    page.data.compareModalVisible = true
+    const fail = (id, src) => page.handleCompareCoverError({ currentTarget: { dataset: { id, src } } })
+    fail('b', 'old.jpg')
+    fail('old', 'b.jpg')
+    expect(page.setData).not.toHaveBeenCalled()
+    fail('b', 'b.jpg')
+    expect(page.data.compareCars[1].compareCoverFailed).toBe(true)
+    expect(page.data.compareCars[0].compareCoverFailed).toBeUndefined()
+    expect(page.data.list[1].compareCoverFailed).toBeUndefined()
+  })
+
+  test("忽略旧海报错误，当前预览失败才切换到重新生成", () => {
+    const page = createPage(loadPageDefinition())
+    page.data.comparePosterVisible = true
+    page.data.comparePosterImagePath = 'new.png'
+    const fail = src => page.handleComparePosterError({ currentTarget: { dataset: { src } } })
+    fail('old.png')
+    expect(page.data.comparePosterImagePath).toBe('new.png')
+    fail('new.png')
+    expect(page.data).toMatchObject({ comparePosterVisible: true, comparePosterGenerating: false, comparePosterImagePath: '' })
+  })
+
   test.each(["empty", "missing", "network", "timeout", "invalidated"])("配置 %s 后不再拨打或复制旧客服电话", (outcome) => {
     jest.useFakeTimers()
     const requests = []

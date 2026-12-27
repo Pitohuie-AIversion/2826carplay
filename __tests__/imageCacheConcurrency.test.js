@@ -28,6 +28,38 @@ describe("图片下载与重试并发", () => {
     delete global.Component
   })
 
+  test("批量过期只写一次各索引，保留在用文件并清理跨会话确认状态", () => {
+    const urls = Array.from({ length: 120 }, (_, i) => "https://example.com/" + i)
+    const now = Date.now()
+    const { cache, storage } = setup({
+      image_cache_url_map_v1: Object.fromEntries(urls.map((url, i) => [url, "wxfile://" + (i % 60)])),
+      image_cache_meta_v1: Object.fromEntries(urls.map((url, i) => [url, { lastAccessedAt: i ? now - 5000 : now }])),
+      image_cache_confirmed_v1: [urls[0], urls[1], "wxfile://0", "wxfile://1"]
+    })
+    cache.clearExpiredCache(1000)
+    expect(storage.image_cache_url_map_v1).toEqual({ [urls[0]]: "wxfile://0" })
+    expect(storage.image_cache_meta_v1).toEqual({ [urls[0]]: { lastAccessedAt: now } })
+    expect(storage.image_cache_confirmed_v1).toEqual([urls[0], "wxfile://0"])
+    expect(wx.setStorageSync).toHaveBeenCalledTimes(3)
+    expect(wx.removeSavedFile).toHaveBeenCalledTimes(59)
+    expect(wx.removeSavedFile).not.toHaveBeenCalledWith(expect.objectContaining({ filePath: "wxfile://0" }))
+    expect(cache.isImageLoaded(urls[1])).toBe(false)
+  })
+
+  test("清空缓存时合并同步索引写入和重复文件删除", () => {
+    const { cache, storage } = setup({
+      image_cache_url_map_v1: { a: "wxfile://1", b: "wxfile://1", c: "wxfile://2" },
+      image_cache_meta_v1: { a: {}, b: {}, c: {}, orphan: {} },
+      image_cache_confirmed_v1: ["a", "b", "c", "orphan"]
+    })
+    cache.clearAllCache()
+    expect(storage.image_cache_url_map_v1).toEqual({})
+    expect(storage.image_cache_meta_v1).toEqual({})
+    expect(storage.image_cache_confirmed_v1).toEqual([])
+    expect(wx.removeSavedFile).toHaveBeenCalledTimes(2)
+    expect(wx.setStorageSync).toHaveBeenCalledTimes(3)
+  })
+
   test("原生下载同步抛错后可重新下载，不保留失败Promise", async () => {
     const { cache, downloads, saves } = setup()
     wx.downloadFile.mockImplementationOnce(() => { throw new Error("not ready") })

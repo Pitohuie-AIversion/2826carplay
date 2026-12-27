@@ -18,7 +18,7 @@ describe.each(routes)("%s handover CSV deletion", (route) => {
       page.setData = jest.fn((patch) => Object.assign(page.data, patch))
       page.applyState = (patch) => page.setData(patch)
     }
-    require(`../pages/${route}/${route}`)
+    require(`../${["booking-manage", "booking-manage-detail", "booking-workbench"].includes(route) ? "pages-admin" : "pages"}/${route}/${route}`)
     pages = [page]
     global.getCurrentPages = () => pages
     page.loadDetail = jest.fn()

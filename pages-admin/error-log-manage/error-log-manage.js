@@ -1,8 +1,8 @@
-const { themedPage } = require("../../shared/appearance")
-const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/pageCsvFileActions")
-const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive } = require("../../shared/pageNativeAction")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle, buildSummaryRows } = require("../../shared/uiFeedback")
+const { themedPage } = require("../../shared/core/appearance")
+const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/core/pageCsvFileActions")
+const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive } = require("../../shared/core/pageNativeAction")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle, buildSummaryRows } = require("../../shared/core/uiFeedback")
 const {
   activatePageCsvFileActions,
   applyPageCsvFileRemoval,
@@ -12,15 +12,15 @@ const {
   savePageCsvFile,
   isPageCsvFileActionActive,
   markPageCsvFileRemoved
-} = require("../../shared/pageCsvFileActions")
-const { formatDisplayTime } = require("../../shared/formatTime")
+} = require("../../shared/core/pageCsvFileActions")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
 const {
   canShareCsvFile,
   isUserCancelError,
 
   removeCsvFile,
   shareCsvFile
-} = require("../../shared/csvFile")
+} = require("../../shared/core/csvFile")
 const ERROR_LIST_TIMEOUT_MS = 15 * 1000
 const ERROR_EXPORT_TIMEOUT_MS = 20 * 1000
 const FUNC_OPTIONS = [

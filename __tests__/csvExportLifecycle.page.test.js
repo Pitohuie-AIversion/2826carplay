@@ -1,7 +1,7 @@
 const EXPORT_PAGES = [
   ["audit", "../pages-admin/audit-log-manage/audit-log-manage", "exporting"],
   ["error", "../pages-admin/error-log-manage/error-log-manage", "exporting"],
-  ["booking", "../pages/booking-manage/booking-manage", "loading"]
+  ["booking", "../pages-admin/booking-manage/booking-manage", "loading"]
 ]
 
 async function flushPromises() {

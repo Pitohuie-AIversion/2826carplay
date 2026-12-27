@@ -1,6 +1,6 @@
 const fs = require("fs")
 const path = require("path")
-const routes = ["pages/booking-manage", "pages/booking-detail", "pages/booking-manage-detail", "pages-admin/audit-log-manage", "pages-admin/error-log-manage", "pages-admin/privacy-data-inventory"]
+const routes = ["pages-admin/booking-manage", "pages/booking-detail", "pages-admin/booking-manage-detail", "pages-admin/audit-log-manage", "pages-admin/error-log-manage", "pages-admin/privacy-data-inventory"]
 
 function loadPage(route) {
   let definition
@@ -60,7 +60,7 @@ describe("CSV preview page integration", () => {
     if (action !== "unload") page.onUnload()
   })
 
-  test.each(["pages/booking-detail", "pages/booking-manage-detail"])("%s explains unavailable file sharing", (route) => {
+  test.each(["pages/booking-detail", "pages-admin/booking-manage-detail"])("%s explains unavailable file sharing", (route) => {
     const page = loadPage(route)
     page.data.exportedHandoverPath = "/data/export.csv"
     page.handleShareExportedHandover()

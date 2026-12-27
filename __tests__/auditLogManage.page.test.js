@@ -1,4 +1,4 @@
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
@@ -6,7 +6,7 @@ jest.mock("../shared/pageAuth", () => ({
 const fs = require("fs")
 const path = require("path")
 
-jest.mock("../shared/csvFile", () => ({
+jest.mock("../shared/core/csvFile", () => ({
   canShareCsvFile: jest.fn(() => true),
   getErrorMessage: jest.fn(() => ""),
   isUserCancelError: jest.fn(() => false),
@@ -149,7 +149,7 @@ describe("pages/audit-log-manage 安全摘要展示", () => {
       }
     }
     const definition = loadPageDefinition()
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
     csvFile.saveCsvFile.mockReturnValue(
       new Promise((resolve) => {
         resolveSave = resolve

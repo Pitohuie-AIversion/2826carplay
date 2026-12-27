@@ -1,4 +1,4 @@
-const { triggerHapticFeedback } = require("../shared/hapticFeedback")
+const { triggerHapticFeedback } = require("../shared/core/hapticFeedback")
 
 function createMockPage(definition, extraData = {}) {
   const page = {
@@ -28,7 +28,7 @@ function createMockPage(definition, extraData = {}) {
 describe("网络重连与触感反馈全链路体验优化", () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    const { resetNetworkStatusForTest } = require("../shared/networkStatus")
+    const { resetNetworkStatusForTest } = require("../shared/core/networkStatus")
     resetNetworkStatusForTest()
   })
 
@@ -39,12 +39,12 @@ describe("网络重连与触感反馈全链路体验优化", () => {
     delete global.getApp
   })
 
-  describe("1. shared/networkStatus 弱网感知与自愈底座", () => {
+  describe("1. shared/core/networkStatus 弱网感知与自愈底座", () => {
     test("监听网络状态并在从断网恢复时触发重连回调", () => {
       const {
         onNetworkReconnect,
         getNetworkState
-      } = require("../shared/networkStatus")
+      } = require("../shared/core/networkStatus")
 
       let networkChangeCallback
       global.wx = {
@@ -82,7 +82,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
       const {
         onNetworkReconnect,
         notifyNetworkReconnectForTest
-      } = require("../shared/networkStatus")
+      } = require("../shared/core/networkStatus")
 
       const fn1 = jest.fn()
       const fn2 = jest.fn()
@@ -100,7 +100,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
     })
   })
 
-  describe("2. shared/hapticFeedback 豪车触感震动反馈", () => {
+  describe("2. shared/core/hapticFeedback 豪车触感震动反馈", () => {
     test("支持 light, medium, heavy, selection 震动模式", () => {
       const vibrateMock = jest.fn(({ success }) => success && success())
       global.wx = {
@@ -177,7 +177,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         expect(page.loadCars).not.toHaveBeenCalled()
 
         // 触发重连自愈
-        const { notifyNetworkReconnectForTest } = require("../shared/networkStatus")
+        const { notifyNetworkReconnectForTest } = require("../shared/core/networkStatus")
         notifyNetworkReconnectForTest()
         expect(page.loadCars).toHaveBeenCalledTimes(1)
 
@@ -210,7 +210,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         page.onLoad({ carId: "car_001" })
 
         // 模拟断网自愈
-        const { notifyNetworkReconnectForTest } = require("../shared/networkStatus")
+        const { notifyNetworkReconnectForTest } = require("../shared/core/networkStatus")
         notifyNetworkReconnectForTest()
         expect(page.loadCarDetail).toHaveBeenCalledWith("car_001")
         expect(page.loadFavoriteStatus).toHaveBeenCalledWith("car_001")
@@ -239,7 +239,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         page.loadList = jest.fn()
 
         page.onLoad()
-        const { notifyNetworkReconnectForTest } = require("../shared/networkStatus")
+        const { notifyNetworkReconnectForTest } = require("../shared/core/networkStatus")
         notifyNetworkReconnectForTest()
         expect(page.loadList).toHaveBeenCalledTimes(1)
 
@@ -327,7 +327,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         })
 
         const summary = page.data.bookingSummary
-        expect(summary.durationText).toBe("2 天跨度")
+        expect(summary.durationText).toBe("共 3 天（含首尾）")
         const estimate = page.data.rentalEstimate
         // 兜底预估与服务端价格卡一致：安排 3 天行程为 3 个租赁日期
         expect(estimate.rentalDays).toBe(3)
@@ -389,7 +389,7 @@ describe("网络重连与触感反馈全链路体验优化", () => {
         const vibrateMock = jest.fn()
         const setClipboardMock = jest.fn(({ success }) => success && success())
         const saveImageMock = jest.fn(({ success }) => success && success())
-        const openCustomerServiceMock = jest.fn()
+        const openCustomerServiceMock = jest.fn(({ success }) => success())
         const serviceConfig = { wxKfCorpId: "ww_saved_corp", wxKfExtInfo: "https://work.weixin.qq.com/kfid/saved_service" }
         global.wx = {
           cloud: {

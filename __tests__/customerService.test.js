@@ -1,4 +1,4 @@
-jest.mock("../shared/analytics", () => ({ trackEvent: jest.fn() }))
+jest.mock("../shared/services/analytics", () => ({ trackEvent: jest.fn() }))
 
 describe("saved customer service configuration", () => {
   afterEach(() => {
@@ -9,10 +9,11 @@ describe("saved customer service configuration", () => {
 
   function setup() {
     jest.resetModules()
-    return require("../shared/customerService")
+    return require("../shared/services/customerService")
   }
 
   test("passes the saved URL as extInfo.url without rewriting it as attribution", () => {
+    jest.useFakeTimers()
     const { openWxKfChat, hasWxKfConfig } = setup()
     const config = { wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/sample?enc_scene=a%2Bb" }
     global.wx = { openCustomerServiceChat: jest.fn(), showToast: jest.fn() }
@@ -24,6 +25,111 @@ describe("saved customer service configuration", () => {
     expect(hasWxKfConfig({ ...config, wxKfExtInfo: "base64-placeholder" })).toBe(false)
     expect(hasWxKfConfig({ ...config, wxKfCorpId: "bad" })).toBe(false)
     expect(openWxKfChat({})).toBe(false)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  function chatSession() {
+    jest.useFakeTimers()
+    const service = setup()
+    const page = {}
+    const config = { wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/sample", servicePhone: "18800001111" }
+    const requests = []
+    const native = []
+    global.getCurrentPages = () => [page]
+    global.wx = {
+      nextTick: callback => callback(),
+      cloud: { callFunction: options => requests.push(options) },
+      openCustomerServiceChat: jest.fn(options => native.push(options)),
+      showToast: jest.fn()
+    }
+    const deliver = (index, value = config) => requests[index].success({ result: { ok: true, revision: index, config: value } })
+    const context = { page, force: true, onConfig: jest.fn(), onLegacyFallback: jest.fn() }
+    return { ...service, context, requests, config, native, deliver }
+  }
+
+  test("a forced click checks for revocation even with a warm chat configuration", () => {
+    const { openCustomerService, context, requests, native, deliver } = chatSession()
+    const { requestOperationConfig } = require("../shared/services/operationConfigRequest")
+    requestOperationConfig({})
+    deliver(0)
+    openCustomerService(context)
+    expect(requests).toHaveLength(2)
+    expect(context.onConfig).not.toHaveBeenCalled()
+    const cleared = { servicePhone: "", wxKfCorpId: "", wxKfExtInfo: "" }
+    deliver(1, cleared)
+    expect(native).toHaveLength(0)
+    expect(context.onConfig).toHaveBeenCalledTimes(1)
+    expect(context.onConfig).toHaveBeenCalledWith(cleared)
+    expect(context.onLegacyFallback).toHaveBeenCalledWith(cleared)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test.each(["failure", "timeout"])("forced chat %s verifies the fallback phone once and ignores late callbacks", (reason) => {
+    const { openCustomerService, CUSTOMER_SERVICE_CHAT_TIMEOUT_MS, context, requests, native, config, deliver } = chatSession()
+    openCustomerService(context)
+    deliver(0)
+    expect(context.onConfig).toHaveBeenCalledWith(config)
+    expect(context.onConfig.mock.invocationCallOrder[0]).toBeLessThan(wx.openCustomerServiceChat.mock.invocationCallOrder[0])
+    expect(jest.getTimerCount()).toBe(1)
+    if (reason === "failure") native[0].fail({ errMsg: "connection failed" })
+    else jest.advanceTimersByTime(CUSTOMER_SERVICE_CHAT_TIMEOUT_MS)
+    native[0].success()
+    native[0].fail({ errMsg: "duplicate" })
+    expect(requests).toHaveLength(2)
+    expect(context.onLegacyFallback).not.toHaveBeenCalled()
+    expect(jest.getTimerCount()).toBe(1)
+    const latest = { ...config, servicePhone: "" }
+    deliver(1, latest)
+    expect(context.onConfig).toHaveBeenCalledTimes(1)
+    expect(context.onLegacyFallback).toHaveBeenCalledTimes(1)
+    expect(context.onLegacyFallback).toHaveBeenCalledWith(latest)
+    expect(native).toHaveLength(1)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test.each(["success", "cancel", "unload", "replace", "background"])("a native request ending in %s cannot fall back later", (reason) => {
+    const { openCustomerService, cancelCustomerServiceRequest, context, requests, native, deliver } = chatSession()
+    openCustomerService(context)
+    deliver(0)
+    if (reason === "success") native[0].success()
+    if (reason === "cancel") native[0].fail({ errMsg: "openCustomerServiceChat:fail cancel" })
+    if (reason === "unload") cancelCustomerServiceRequest(context.page)
+    if (reason === "replace") {
+      const cancel = openCustomerService(context)
+      expect(jest.getTimerCount()).toBe(1)
+      cancel()
+    }
+    if (reason === "background") {
+      global.getCurrentPages = () => [{}]
+      jest.runOnlyPendingTimers()
+      global.getCurrentPages = () => [context.page]
+    }
+    expect(jest.getTimerCount()).toBe(0)
+    native[0].fail({ errMsg: "late" })
+    expect(requests).toHaveLength(reason === "replace" ? 2 : 1)
+    expect(context.onLegacyFallback).not.toHaveBeenCalled()
+    expect(wx.showToast).not.toHaveBeenCalled()
+  })
+
+  test("cancelling during onConfig prevents native chat and fallback", () => {
+    const { openCustomerService, cancelCustomerServiceRequest, context, native, deliver } = chatSession()
+    context.onConfig.mockImplementation(() => cancelCustomerServiceRequest(context.page))
+    openCustomerService(context)
+    deliver(0)
+    expect(native).toHaveLength(0)
+    expect(context.onLegacyFallback).not.toHaveBeenCalled()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("the default path still uses a warm configuration and has no timer without a fallback", () => {
+    const { openCustomerService, context, requests, native, deliver } = chatSession()
+    const { requestOperationConfig } = require("../shared/services/operationConfigRequest")
+    requestOperationConfig({})
+    deliver(0)
+    openCustomerService({ page: context.page })
+    expect(requests).toHaveLength(1)
+    expect(native).toHaveLength(1)
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test.each(["callback", "throw"])("native chat %s failure falls back once using the saved phone", (failure) => {
@@ -47,7 +153,7 @@ describe("saved customer service configuration", () => {
 
   test.each(["", "18800002222"])("native failure uses the refreshed phone %s without reopening chat", (phone) => {
     const { openCustomerService, cancelCustomerServiceRequest } = setup()
-    const { requestOperationConfig } = require("../shared/operationConfigRequest")
+    const { requestOperationConfig } = require("../shared/services/operationConfigRequest")
     const requests = []
     let nativeRequest
     global.wx = {
@@ -74,7 +180,7 @@ describe("saved customer service configuration", () => {
   test.each(["network", "timeout", "invalidated"])("fallback config %s failure does not restore the original phone", (reason) => {
     jest.useFakeTimers()
     const { openCustomerService, cancelCustomerServiceRequest } = setup()
-    const { clearOperationConfigCache, OPERATION_CONFIG_TIMEOUT_MS } = require("../shared/operationConfigRequest")
+    const { clearOperationConfigCache, OPERATION_CONFIG_TIMEOUT_MS } = require("../shared/services/operationConfigRequest")
     const requests = []
     let nativeRequest
     global.wx = {
@@ -106,7 +212,7 @@ describe("saved customer service configuration", () => {
   test.each(["page_changed", "request_cancelled", "unload", "superseded"])("fallback reread after %s cannot update the page", (reason) => {
     jest.useFakeTimers()
     const { openCustomerService, cancelCustomerServiceRequest } = setup()
-    const { clearOperationConfigCache } = require("../shared/operationConfigRequest")
+    const { clearOperationConfigCache } = require("../shared/services/operationConfigRequest")
     const requests = []
     let nativeRequest
     global.wx = {
@@ -161,7 +267,7 @@ describe("saved customer service configuration", () => {
   })
 
   test.each(["cancel", "page_changed", "request_cancelled", "superseded"])("native failure after %s does not trigger fallback", (reason) => {
-    const { openCustomerService } = setup()
+    const { openCustomerService, cancelCustomerServiceRequest } = setup()
     const config = { wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/sample" }
     const nativeRequests = []
     global.wx = { nextTick: (callback) => callback(),
@@ -177,6 +283,7 @@ describe("saved customer service configuration", () => {
     nativeRequests[0].fail({ errMsg: reason === "cancel" ? "openCustomerServiceChat:fail cancel" : "openCustomerServiceChat:fail" })
     expect(fallback).not.toHaveBeenCalled()
     expect(wx.showToast).not.toHaveBeenCalled()
+    cancelCustomerServiceRequest(page)
   })
 
   test("late config cannot open chat or fallback on another page", () => {

@@ -1,3 +1,4 @@
+const { reportDiagnostic } = require("./core/diagnostics")
 /**
  * 爱迦租车 - 页面架构控制器与生命周期守卫 (Page Controller & Lifecycle Guard)
  *
@@ -8,16 +9,17 @@
  * 4. 声明式权限防护 (可选注入所需管理权限并自动重定向)
  */
 
-const { createPerformanceHelpers } = require("./performance")
+const { requestCloudRead } = require("./services/cloudReadRequest")
+const { createPerformanceHelpers } = require("./core/performance")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("./pageNativeAction")
-const { onNetworkReconnect } = require("./networkStatus")
-const { requirePagePermission, cancelPagePermissionCheck } = require("./pageAuth")
-const { formatToastTitle } = require("./uiFeedback")
+} = require("./core/pageNativeAction")
+const { onNetworkReconnect } = require("./core/networkStatus")
+const { requirePagePermission, cancelPagePermissionCheck } = require("./services/pageAuth")
+const { formatToastTitle } = require("./core/uiFeedback")
 
 /**
  * 为页面实例创建统一架构控制器
@@ -67,6 +69,33 @@ function createPageController(pageInstance, config = {}) {
   }
 
   let disposed = false
+  const reads = new Map()
+  const cancelRead = (key) => {
+    const active = reads.get(key)
+    if (!active) return
+    reads.delete(key)
+    if (active.cancel) active.cancel()
+  }
+  const read = (key, options) => {
+    if (disposed) return () => {}
+    cancelRead(key)
+    // Register before dispatch: a synchronous callback can start a replacement.
+    const active = {}
+    reads.set(key, active)
+    const deliver = (callback) => (value) => {
+      if (disposed || reads.get(key) !== active) return
+      reads.delete(key)
+      if (typeof callback === "function") callback(value)
+    }
+    active.cancel = requestCloudRead({
+      ...options,
+      onSuccess: deliver(options.onSuccess),
+      onFailure: deliver(options.onFailure)
+    })
+    return () => {
+      if (reads.get(key) === active) cancelRead(key)
+    }
+  }
 
   /**
    * 发起原生动作 (如弹窗、拨号、选择相册)
@@ -107,13 +136,14 @@ function createPageController(pageInstance, config = {}) {
   const dispose = () => {
     if (disposed) return
     disposed = true
+    for (const key of reads.keys()) cancelRead(key)
 
     // 取消原生交互状态
     cancelPageNativeActions(pageInstance)
 
     // 释放所有防抖定时器与批量渲染定时器
     if (perf && typeof perf.dispose === "function") {
-      perf.dispose()
+      try { perf.dispose() } catch (error) { reportDiagnostic("[pageController] perf dispose failed") }
     }
     if (pageInstance._perf === perf) pageInstance._perf = null
 
@@ -128,6 +158,9 @@ function createPageController(pageInstance, config = {}) {
 
   return {
     perf,
+    read,
+    cancelRead,
+    isReading: key => reads.has(key),
     applyState: perf.applyState,
     flushStateNow: perf.flushStateNow,
     debounce: perf.debounce,
@@ -176,7 +209,22 @@ function definePage(pageDef, controllerConfig = {}) {
   return pageDef
 }
 
+function getPageController(page, options) {
+  if (!page.controller) page.controller = createPageController(page, options)
+  return page.controller
+}
+
+function disposePageController(page, label = "page") {
+  if (page.controller) return page.controller.dispose()
+  cancelPageNativeActions(page)
+  if (page._perf && typeof page._perf.dispose === "function") {
+    try { page._perf.dispose() } catch (error) { reportDiagnostic("[" + label + "] perf dispose failed") }
+  }
+}
+
 module.exports = {
+  getPageController,
+  disposePageController,
   createPageController,
   definePage
 }

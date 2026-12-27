@@ -139,28 +139,7 @@
           <view class="month-chevron month-chevron-right" aria-hidden="true"></view>
         </view>
       </view>
-      <view class="weekday-row">
-        <view class="weekday-item" wx:for="{{weekdayLabels}}" wx:key="*this">{{item}}</view>
-      </view>
-      <view class="date-grid">
-        <view
-          wx:for="{{calendarCells}}"
-          wx:key="key"
-          class="date-cell {{item.empty ? 'date-cell-empty' : ''}} {{item.isSelected ? 'date-cell-selected' : ''}} {{item.isToday ? 'date-cell-today' : ''}} {{item.hasConflict ? 'date-cell-conflict' : ''}} {{item.hasBlocked ? 'date-cell-blocked' : ''}}"
-          data-date="{{item.date}}"
-          bindtap="handleDateTap"
-          hover-class="{{item.empty ? 'none' : 'date-cell-pressed'}}"
-          aria-role="button"
-          aria-disabled="{{item.empty}}"
-          aria-pressed="{{item.isSelected}}"
-          aria-label="{{item.empty ? '空白日期' : item.ariaLabel}}"
-        >
-          <view wx:if="{{!item.empty}}" class="date-number">{{item.day}}</view>
-          <view wx:if="{{item.hasBookings}}" class="date-count">{{item.bookingCount}}</view>
-          <view wx:if="{{item.pendingCount}}" class="pending-dot"></view>
-          <view wx:if="{{item.hasBlocked}}" class="blocked-dot"></view>
-        </view>
-      </view>
+      <date-calendar cells="{{calendarCells}}" bind:select="handleDateTap" />
       <view class="calendar-legend">
         <view><text class="legend-swatch legend-today"></text>今天</view>
         <view><text class="legend-swatch legend-selected"></text>已选</view>

@@ -1,6 +1,6 @@
-const canvasPoster = require("../shared/canvasPoster")
+const canvasPoster = require("../shared/core/canvasPoster")
 
-describe("shared/canvasPoster", () => {
+describe("shared/core/canvasPoster", () => {
   let mockCtx
 
   beforeEach(() => {

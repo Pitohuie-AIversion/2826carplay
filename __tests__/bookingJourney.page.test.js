@@ -853,12 +853,13 @@ describe("我的预约旅程状态", () => {
       cloud: { callFunction: jest.fn() }
     }
     const page2 = createPage(loadPageDefinition("../pages/bookings/bookings"))
+    require("../shared/services/cloudDataCache").setCache("booking:myList", mockSnapshot)
     page2.applyBookingList = jest.fn()
     page2.onLoad()
     expect(page2.applyBookingList).toHaveBeenCalledWith(mockSnapshot, expect.objectContaining({ initialLoading: false }))
   })
 
-  test("pages/booking-detail 支持冷启动从 storage 快照提取 SWR 数据秒开", () => {
+  test("pages/booking-detail 支持重开从内存 快照提取 SWR 数据秒开", () => {
     const cachedDetail = {
       booking: { id: "b-swr-1", vehicleName: "法拉利 F8", status: "confirmed" },
       latestQuote: { status: "confirmed" },
@@ -873,8 +874,9 @@ describe("我的预约旅程状态", () => {
     }
     const page = createPage(loadPageDefinition("../pages/booking-detail/booking-detail"))
     page.applyBooking = jest.fn()
+    require("../shared/services/cloudDataCache").setCache("booking:detail:b-swr-1", cachedDetail)
     page.onLoad({ id: "b-swr-1" })
-    expect(page.applyBooking).toHaveBeenCalledWith(cachedDetail.booking, cachedDetail.latestQuote, cachedDetail.handovers)
+    expect(page.applyBooking).toHaveBeenCalledWith(cachedDetail.booking, cachedDetail.latestQuote, cachedDetail.handovers, false)
     page.onUnload()
   })
 
@@ -932,8 +934,8 @@ describe("我的预约旅程状态", () => {
       page.onLoad({ id: "booking_error_test_2" })
     }).not.toThrow()
 
-    // 验证 getStorageSync 确实被调用了
-    expect(getStorageSyncMock).toHaveBeenCalledWith("booking_detail_booking_error_test_2")
+    // 不读取历史明文详情快照
+    expect(getStorageSyncMock).not.toHaveBeenCalledWith("booking_detail_booking_error_test_2")
 
     // 验证不影响其他逻辑执行
     expect(page.applyBooking).not.toHaveBeenCalled()

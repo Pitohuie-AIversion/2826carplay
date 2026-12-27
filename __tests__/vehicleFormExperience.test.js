@@ -100,9 +100,9 @@ describe("车辆新增与编辑表单体验", () => {
     page.handleSubmit()
     expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1)
     expect(page.data.isSubmitting).toBe(false)
-    expect(require("../shared/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(false)
+    expect(require("../shared/domains/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(false)
     page.handleRemoveDiscountTier({ currentTarget: { dataset: { index: 0 } } })
-    expect(require("../shared/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(true)
+    expect(require("../shared/domains/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(true)
     page.onUnload()
   })
 
@@ -117,7 +117,7 @@ describe("车辆新增与编辑表单体验", () => {
     expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1)
     page.handleVehicleTypeChange({ detail: { value: 0 } })
     page.handleStatusChange({ detail: { value: 0 } })
-    expect(require("../shared/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(true)
+    expect(require("../shared/domains/vehicle").validateVehicle(page.buildSubmitPayload()).ok).toBe(true)
     page.onUnload()
   })
 

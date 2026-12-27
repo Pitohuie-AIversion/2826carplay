@@ -1,8 +1,8 @@
-const { themedPage } = require("../../shared/appearance")
-const { requirePagePermission, cancelPagePermissionCheck } = require("../../shared/pageAuth")
-const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive, isPageCurrent } = require("../../shared/pageNativeAction")
-const { setUnsavedChanges, syncUnsavedChanges, disposeUnsavedChanges } = require("../../shared/unsavedChanges")
-const { callCloud } = require("../cloudClient")
+const { themedPage } = require("../../shared/core/appearance")
+const { requirePagePermission, cancelPagePermissionCheck } = require("../../shared/services/pageAuth")
+const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive, isPageCurrent } = require("../../shared/core/pageNativeAction")
+const { setUnsavedChanges, syncUnsavedChanges, disposeUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { callCloud } = require("../index")
 
 const types = { route: "自驾路线", guide: "用车攻略", vehicle_advice: "选车建议", handover_guide: "交接指南", vehicle_tip: "用车贴士" }
 const scenarios = { weekend_trip: "周末出游", business_reception: "商务接待", group_travel: "多人出行", ev_experience: "新能源体验", handover_tips: "交接须知" }

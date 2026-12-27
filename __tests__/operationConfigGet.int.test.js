@@ -83,8 +83,25 @@ describe("cloudfunctions/operationConfigGet integration", () => {
     const mocks = createMockDb({ configData })
     const mod = await loadOperationConfigGetWith({ mockDb: mocks.db })
     const result = await mod.main({ requireStoredConfig: true })
-    expect(result).toMatchObject({ ok: true, config: { faqContent: "", rulesContent: "" } })
+    expect(result).toMatchObject({ ok: true, config: { servicePhone: "", faqContent: "", rulesContent: "" } })
     expect(Object.values(result.config.rentalTerms)).toEqual(Array(9).fill(""))
+  })
+
+  test("未配置电话时仅兼容旧接口的默认号码，不把非文本条款转换为承诺", async () => {
+    const rentalTerms = {
+      protectionText: ["免费保障"], deliveryFeeText: { text: "免费取送" }, depositText: 900,
+      serviceFeeText: true, energyText: null, includedText: " 已保存的计费说明 "
+    }
+    const mocks = createMockDb({ configData: [{ value: { rentalTerms } }] })
+    const mod = await loadOperationConfigGetWith({ mockDb: mocks.db })
+    for (const requireStoredConfig of [true, false]) {
+      const result = await mod.main({ requireStoredConfig })
+      expect(result).toMatchObject({
+        ok: true,
+        config: { servicePhone: requireStoredConfig ? "" : "15715710090" }
+      })
+      expect(Object.values(result.config.rentalTerms).filter(Boolean)).toEqual(["已保存的计费说明"])
+    }
   })
 
   test("损坏网点不能静默变成可保存的空配置，管理员读取明确失败", async () => {

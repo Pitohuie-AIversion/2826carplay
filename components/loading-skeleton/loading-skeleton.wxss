@@ -1,0 +1,37 @@
+.garage-skeleton { position: relative; z-index: 1; }
+.garage-skeleton-pills { display: flex; margin: 18rpx 0 24rpx; overflow: hidden; }
+.garage-skeleton-pill { flex: 0 0 124rpx; height: 64rpx; margin-right: 14rpx; border-radius: 999rpx; }
+.garage-skeleton-pill-wide { flex-basis: 166rpx; }
+.garage-skeleton-kicker { width: 190rpx; height: 18rpx; border-radius: 9rpx; }
+.garage-skeleton-heading { display: flex; align-items: flex-end; justify-content: space-between; margin: 38rpx 8rpx 20rpx; }
+.garage-skeleton-list-title { width: 150rpx; height: 34rpx; margin-top: 13rpx; border-radius: 9rpx; }
+.garage-skeleton-count { width: 116rpx; height: 20rpx; border-radius: 9rpx; }
+.garage-skeleton-card { overflow: hidden; margin-bottom: 26rpx; }
+.garage-skeleton-cover { height: 336rpx; }
+.garage-skeleton-card-body { display: flex; align-items: center; justify-content: space-between; min-height: 114rpx; padding: 20rpx 24rpx; }
+.garage-skeleton-card-title { width: 38%; height: 34rpx; border-radius: 9rpx; }
+.garage-skeleton-card-line { width: 23%; height: 28rpx; margin-left: auto; border-radius: 8rpx; }
+.garage-skeleton-card-meta { width: 56rpx; height: 56rpx; margin-left: 20rpx; border-radius: 50%; }
+.detail-loading-page { min-height: 100vh; padding-bottom: 70rpx; background: linear-gradient(180deg, var(--bg-canvas,#121722) 0%, var(--bg-canvas,#0b0d10) 620rpx); }
+.detail-loading-hero { height: 480rpx; }
+.detail-loading-card { margin: -42rpx 24rpx 0; padding: 34rpx 30rpx; }
+.detail-loading-info { margin-top: 22rpx; }
+.detail-loading-kicker,
+.detail-loading-subtitle,
+.detail-loading-section-title,
+.detail-loading-line,
+.detail-loading-price { border-radius: 9rpx; }
+.detail-loading-kicker { width: 230rpx; height: 18rpx; }
+.detail-loading-title { width: 72%; height: 48rpx; margin-top: 20rpx; border-radius: 12rpx; }
+.detail-loading-subtitle { width: 46%; height: 22rpx; margin-top: 18rpx; }
+.detail-loading-divider { height: 1rpx; margin: 30rpx 0; background: var(--surface-soft,rgba(255, 255, 255, 0.07)); }
+.detail-loading-row { display: flex; align-items: center; justify-content: space-between; }
+.detail-loading-price { width: 190rpx; height: 38rpx; }
+.detail-loading-status { width: 108rpx; height: 52rpx; border-radius: 999rpx; }
+.detail-loading-section-title { width: 150rpx; height: 28rpx; }
+.detail-loading-line { width: 100%; height: 20rpx; margin-top: 28rpx; }
+.detail-loading-line-short { width: 68%; margin-top: 16rpx; }
+.skeleton-pulse { background: linear-gradient(105deg, var(--surface-soft,#181c22) 12%, var(--surface-card,#262d37) 34%, var(--surface-soft,#181c22) 56%); background-size: 220% 100%; animation: detailSkeletonPulse 1.6s ease-in-out infinite; }
+@keyframes detailSkeletonPulse { 0% { background-position: 160% 0; }
+  100% { background-position: -70% 0; }
+}

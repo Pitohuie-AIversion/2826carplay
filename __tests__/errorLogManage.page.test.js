@@ -1,9 +1,9 @@
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
 
-jest.mock("../shared/csvFile", () => ({
+jest.mock("../shared/core/csvFile", () => ({
   canShareCsvFile: jest.fn(() => true),
   getErrorMessage: jest.fn(() => ""),
   isUserCancelError: jest.fn(() => false),
@@ -149,7 +149,7 @@ describe("pages/error-log-manage 诊断时间线", () => {
       }
     }
     const definition = loadPageDefinition()
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
     csvFile.saveCsvFile.mockReturnValue(
       new Promise((resolve) => {
         resolveSave = resolve

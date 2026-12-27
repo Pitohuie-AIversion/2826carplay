@@ -1,8 +1,8 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, clearPagePermissionCache, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle, normalizeStringArray } = require("../../shared/uiFeedback")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
-const { isPageCurrent } = require("../../shared/pageNativeAction")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, clearPagePermissionCache, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle, normalizeStringArray } = require("../../shared/core/uiFeedback")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { isPageCurrent } = require("../../shared/core/pageNativeAction")
 const PERMISSION_OPTIONS = [
   {
     value: "vehicle_manage",

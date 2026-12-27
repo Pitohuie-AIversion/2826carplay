@@ -1,21 +1,24 @@
-const { themedPage } = require("../../shared/appearance")
-const { closePageCsvPreview, openPageCsvPreview, beginPageCsvFileAction, isPageCsvFileActionActive, markPageCsvFileRemoved, applyPageCsvFileRemoval } = require("../../shared/pageCsvFileActions")
-const { removeCsvFile, isUserCancelError } = require("../../shared/csvFile")
-const { createPerformanceHelpers } = require('../../shared/performance');
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { buildVehicleDisplayIdentity } = require("../../shared/vehicle")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
+const { themedPage } = require("../../shared/core/appearance")
+const {
+  invalidateBookingData, getCached, setCache, invalidateCache, getCacheRevision,
+  invalidateCachePrefix, onCacheInvalidation
+} = require("../../shared/services/cloudDataCache")
+const { closePageCsvPreview, openPageCsvPreview, beginPageCsvFileAction, isPageCsvFileActionActive, markPageCsvFileRemoved, applyPageCsvFileRemoval } = require("../../shared/core/pageCsvFileActions")
+const { removeCsvFile, isUserCancelError } = require("../../shared/core/csvFile")
+const { getPageController, disposePageController } = require("../../shared/pageController")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { buildVehicleDisplayIdentity } = require("../../shared/domains/vehicle")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
   isPageNativeActionActive,
   isPageCurrent
-} = require("../../shared/pageNativeAction")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { getVehicleReadinessCard } = require("../../shared/vehicleChecklist")
-const { formatLocationDisplay, resolveServiceHub, hasHubCoordinates, normalizeCity } = require("../../shared/locations")
-const { normalizeServiceConfig } = require("../../shared/serviceConfig")
+} = require("../../shared/core/pageNativeAction")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { getVehicleReadinessCard } = require("../../shared/domains/vehicleChecklist")
+const { formatLocationDisplay, resolveServiceHub, hasHubCoordinates, normalizeCity } = require("../../shared/domains/locations")
+const { normalizeServiceConfig } = require("../../shared/domains/serviceConfig")
 const {
   mapStatusText,
   mapStatusClass,
@@ -23,15 +26,15 @@ const {
   canEditBooking,
   buildProgressSteps,
   buildStatusGuidance: getSharedStatusGuidance
-} = require("../../shared/bookingStatus")
-const { formatDisplayTime } = require("../../shared/formatTime")
-const { getDateSpanText } = require("../../shared/dateUtils")
-const { formatYuan } = require("../../shared/rentalPricing")
+} = require("../../shared/domains/bookingStatus")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
+const { getDateSpanText } = require("../../shared/core/dateUtils")
+const { formatYuan } = require("../../shared/domains/rentalPricing")
 const {
   buildHandoverReport,
   formatHandoverCsvContent,
   getHandoverFileName
-} = require("../../shared/handoverReport")
+} = require("../../shared/domains/handoverReport")
 
 const BOOKING_DETAIL_LOAD_TIMEOUT_MS = 15 * 1000
 const BOOKING_DETAIL_MUTATION_TIMEOUT_MS = 12 * 1000
@@ -147,13 +150,10 @@ function normalizeBooking(item) {
     updatedAt: booking.updatedAt || ""
   }
 }
-const { reportDiagnostic } = require("../../shared/diagnostics")
 
-Page(themedPage({
-  handleDialogTap() {},
-  data: {
-    id: "",
-    initialLoading: true,
+function emptyBookingState() {
+  return {
+    initialLoading: false,
     loading: false,
     loadFailed: false,
     loadErrorText: "预约详情加载失败，请稍后重试",
@@ -172,8 +172,6 @@ Page(themedPage({
     contactSaveError: "",
     saving: false,
     cancelling: false,
-    bookingStatusTemplateId: "",
-    subscriptionEnabled: false,
     subscriptionRequesting: false,
     quoteResponding: false,
     handoverResponding: false,
@@ -183,10 +181,6 @@ Page(themedPage({
     exportedHandoverStage: "",
     exportedHandoverPath: "",
     exportedHandoverFileName: "",
-    servicePhone: "",
-    emergencyPhone: "",
-    serviceHubs: [],
-    operationConfigFailed: false,
     pickupHub: null,
     canNavigatePickup: false,
     bookingOccupancyTooLong: false,
@@ -209,16 +203,39 @@ Page(themedPage({
       city: "",
       note: ""
     }
+  }
+}
+
+Page(themedPage({
+  handleDialogTap() {},
+  data: {
+    ...emptyBookingState(),
+    id: "",
+    initialLoading: true,
+    bookingStatusTemplateId: "",
+    subscriptionEnabled: false,
+    servicePhone: "",
+    emergencyPhone: "",
+    serviceHubs: [],
+    operationConfigFailed: false
   },
   applyState(patch) { this.setData(patch) },
   onLoad(options) {
-    activatePageNativeActions(this)
-    const perf = createPerformanceHelpers(this); this._perf = perf; this.applyState = perf.applyState; this.flushStateNow = perf.flushStateNow;
+    getPageController(this, {
+      onNetworkReconnect() {
+        if (this.data.loadFailed && !this.data.loading && !this.data.quoteResponding && !this.data.handoverResponding) this.loadDetail()
+      }
+    })
     this._bookingDetailUnloaded = false
     const id = String((options && options.id) || "").trim()
     this.setData({
       id,
       initialLoading: Boolean(id)
+    })
+    this._stopBookingObserver = onCacheInvalidation("booking:detail:" + id, context => {
+      if (context && context.accessLost && (!context.bookingId || context.bookingId === id)) {
+        this.clearPrivateBooking()
+      }
     })
     const app = typeof getApp === "function" ? getApp() : null
     const env = app && app.globalData && app.globalData.cloudEnvId ? app.globalData.cloudEnvId : undefined
@@ -230,19 +247,17 @@ Page(themedPage({
         })
       } catch (error) {}
     }
-    try {
-      if (id && typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
-        const cached = wx.getStorageSync(`booking_detail_${id}`)
-        if (cached && cached.booking && cached.booking.id) {
-          this.applyBooking(cached.booking, cached.latestQuote, cached.handovers)
-        }
-      }
-    } catch (e) {}
+    const cached = id && getCached("booking:detail:" + id, 30000)
+    if (cached && cached.booking && cached.booking.id === id) {
+      this.applyBooking(cached.booking, cached.latestQuote, cached.handovers, false)
+    }
     const eventChannel = this.getOpenerEventChannel && this.getOpenerEventChannel()
     if (eventChannel && typeof eventChannel.on === "function") {
       const handleBookingDetail = (payload) => {
         if (
           this._bookingDetailUnloaded ||
+          this._bookingDetailEventHandler !== handleBookingDetail ||
+          this.data.loading ||
           this.data.editing ||
           this.data.saving ||
           this.data.subscriptionRequesting ||
@@ -251,8 +266,8 @@ Page(themedPage({
           return
         }
         const booking = normalizeBooking(payload && payload.booking)
-        if (booking.id && this.data.booking.id !== booking.id) {
-          this.applyBooking(booking)
+        if (id && booking.id === id && !this.data.booking.id) {
+          this.applyBooking(booking, null, null, false)
         }
       }
       this._bookingDetailEventChannel = eventChannel
@@ -338,24 +353,27 @@ Page(themedPage({
   },
   handleCloseCsvPreview() { closePageCsvPreview(this) },
   onUnload() {
-    this._detailConfirmationAction = null
-    closePageCsvPreview(this, { unload: true })
-    cancelPageNativeActions(this)
     this._bookingDetailUnloaded = true
+    if (this._stopBookingObserver) this._stopBookingObserver()
+    this._stopBookingObserver = null
+    closePageCsvPreview(this, { unload: true })
+    disposePageController(this, "booking-detail")
+    this.cancelOperationConfigRequest()
+    this.cancelBookingEffects()
+  },
+  cancelBookingEffects() {
+    this._detailConfirmationAction = null
     this._cancelConfirmationSerial = Number(this._cancelConfirmationSerial || 0) + 1
-    if (
-      this._bookingDetailEventChannel &&
-      typeof this._bookingDetailEventChannel.off === "function" &&
-      this._bookingDetailEventHandler
-    ) {
-      this._bookingDetailEventChannel.off(
-        "acceptBookingDetail",
-        this._bookingDetailEventHandler
-      )
-    }
+    const channel = this._bookingDetailEventChannel
+    const handler = this._bookingDetailEventHandler
     this._bookingDetailEventChannel = null
     this._bookingDetailEventHandler = null
-    this._detailRequestId = Number(this._detailRequestId || 0) + 1
+    if (channel && typeof channel.off === "function" && handler) {
+      try { channel.off(
+        "acceptBookingDetail",
+        handler
+      ) } catch (error) { /* The detached handler also checks its identity. */ }
+    }
     this._saveRequestSerial = Number(this._saveRequestSerial || 0) + 1
     this._cancelRequestSerial = Number(this._cancelRequestSerial || 0) + 1
     this._subscriptionRequestId = Number(this._subscriptionRequestId || 0) + 1
@@ -364,9 +382,7 @@ Page(themedPage({
     this._quoteResponseConflictPending = ""
     this._pendingDetailMutationFeedback = null
     this._handoverResponseRequestId = Number(this._handoverResponseRequestId || 0) + 1
-    this.cancelOperationConfigRequest()
     this.finishDetailLoadEffects()
-    this.clearDetailLoadTimer()
     this.clearSaveRequestTimer()
     this.clearCancelRequestTimer()
     this.clearSubscriptionRequestTimer()
@@ -376,16 +392,41 @@ Page(themedPage({
       clearTimeout(this._handoverExportTimer)
       this._handoverExportTimer = null
     }
-    if (this._perf && typeof this._perf.dispose === 'function') {
-      try {
-        this._perf.dispose();
-      } catch (e) {
-        reportDiagnostic("[booking-detail] perf dispose failed")
-      }
+  },
+  clearPrivateBooking() {
+    // Rotate the native action serial so a late export or confirmation cannot
+    // repopulate the page. Keep the route ID for a fresh, authorized retry.
+    activatePageNativeActions(this)
+    this.cancelBookingEffects()
+    closePageCsvPreview(this)
+    const filePath = this.data.exportedHandoverPath
+    if (filePath) removeCsvFile(filePath).catch(() => {})
+    this._removedCsvFileAction = null
+    this._contactEditBaseline = null
+    this._adjustmentDraftQuoteKey = ""
+    this._satisfactionDraftBookingId = ""
+    this._handoverExportNeedsReset = false
+    this._cancelModalNeedsReset = false
+    this.setData({ ...emptyBookingState(), loadFailed: true, loadErrorText: "请重新加载预约信息" })
+  },
+  handleBookingAccessError(result, childResource = false) {
+    if (!result || result.ok !== false || !["NOT_FOUND", "FORBIDDEN", "UNAUTHORIZED"].includes(result.code)) return false
+    const missing = result.code === "NOT_FOUND"
+    const context = missing ? { accessLost: true, bookingId: this.data.id } : { accessLost: true }
+    invalidateCachePrefix("booking:", context)
+    if (!this._stopBookingObserver) this.clearPrivateBooking()
+    if (missing && childResource) {
+      // A missing quote or handover does not establish that the booking is gone.
+      if (isPageCurrent(this)) this.loadDetail()
+      return true
     }
+    const message = result.message || (missing ? "预约不存在" : "无法读取该预约，请核对当前身份")
+    this.setData({ loadFailed: !missing, loadErrorText: message })
+    if (isPageCurrent(this)) wx.showToast({ title: formatToastTitle(message, "预约访问受限"), icon: "none" })
+    return true
   },
   finishDetailLoadEffects() {
-    this.clearDetailLoadTimer()
+    if (this.controller) this.controller.cancelRead("detail")
     if (typeof this._detailLoadDone === "function") {
       const done = this._detailLoadDone
       this._detailLoadDone = null
@@ -394,7 +435,7 @@ Page(themedPage({
       } catch (error) {}
     }
   },
-  applyBooking(booking, latestQuote, handovers) {
+  applyBooking(booking, latestQuote, handovers, cache = true) {
     const quote = normalizeQuote(latestQuote)
     this._quoteResponseConflictPending = ""
     const adjustmentDraftKey = getAdjustmentDraftKey(booking.id, quote)
@@ -465,14 +506,11 @@ Page(themedPage({
       }
     })
     this.syncPickupHub()
-    if (booking && booking.id && typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
-      try {
-        wx.setStorageSync(`booking_detail_${booking.id}`, {
-          booking,
-          latestQuote: quote,
-          handovers: { pickup: pickupHandover, return: returnHandover }
-        })
-      } catch (e) {}
+    if (cache && booking && booking.id) {
+      setCache("booking:detail:" + booking.id, {
+        booking: { ...booking }, latestQuote: quote,
+        handovers: { pickup: pickupHandover, return: returnHandover }
+      })
     }
   },
   loadNotificationConfig(options) {
@@ -625,8 +663,6 @@ Page(themedPage({
       }
       return
     }
-    const requestId = Number(this._detailRequestId || 0) + 1
-    this._detailRequestId = requestId
     this.finishDetailLoadEffects()
     if (!this.data.id) {
       this.applyState({
@@ -657,23 +693,12 @@ Page(themedPage({
       loading: true,
       loadFailed: false
     })
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestId !== this._detailRequestId) {
-        return false
-      }
-      settled = true
-      this.finishDetailLoadEffects()
-      return true
-    }
+    const controller = getPageController(this)
+    const revision = getCacheRevision("booking:")
+    const bookingId = String(this.data.id || "").trim()
     const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
-      if (isPageCurrent(this)) wx.showToast({
-        title: "加载失败",
-        icon: "none"
-      })
+      this.finishDetailLoadEffects()
+      controller.showToast("加载失败")
       this.applyState({
         initialLoading: false,
         loading: false,
@@ -682,57 +707,45 @@ Page(themedPage({
         loadErrorText: String(message || "预约详情加载失败，请稍后重试")
       })
     }
-    this._detailLoadTimer = setTimeout(() => {
-      handleFailure("预约详情加载超时，请检查网络后重试")
-    }, BOOKING_DETAIL_LOAD_TIMEOUT_MS)
-    const bookingId = String(this.data.id || "").trim()
-    const requestOptions = {
+    const accept = result => {
+      this.finishDetailLoadEffects()
+      if (this.handleBookingAccessError(result)) return
+      if (revision !== getCacheRevision("booking:")) {
+        this.applyState({ loading: false })
+        if (isPageCurrent(this)) this.loadDetail()
+        return
+      }
+      const current = result && result.ok ? result.detail : null
+      if (!current || current.id !== bookingId) {
+        invalidateCache("booking:detail:" + bookingId)
+        if (isPageCurrent(this)) wx.showToast({
+        title: formatToastTitle(result && result.message, "预约不存在"),
+          icon: "none"
+        })
+        this.applyState({
+          initialLoading: false,
+          loading: false,
+          cancelling: false,
+          loadFailed: result && result.code !== "NOT_FOUND",
+          loadErrorText: (result && result.message) || "预约详情加载失败，请稍后重试"
+        })
+        return
+      }
+      this.applyBooking(normalizeBooking(current), result.latestQuote, result.handovers)
+    }
+    controller.read("detail", {
       name: "bookingMyDetail",
       data: { id: bookingId },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
-        }
-        const result = res && res.result ? res.result : null
-        const current = result && result.ok ? result.detail : null
-        if (!current) {
-          if (typeof wx !== "undefined" && typeof wx.removeStorageSync === "function") {
-            try { wx.removeStorageSync(`booking_detail_${bookingId}`) } catch (e) {}
-          }
-          if (isPageCurrent(this)) wx.showToast({
-          title: formatToastTitle(result && result.message, "预约不存在"),
-            icon: "none"
-          })
-          this.applyState({
-            initialLoading: false,
-            loading: false,
-            cancelling: false,
-            loadFailed: result && result.code !== "NOT_FOUND",
-            loadErrorText: (result && result.message) || "预约详情加载失败，请稍后重试"
-          })
-          return
-        }
-        this.applyBooking(normalizeBooking(current), result.latestQuote, result.handovers)
-      },
-      fail: (error) => {
-        handleFailure((error && (error.errMsg || error.message)) || "预约详情加载失败，请稍后重试")
+      timeoutMs: BOOKING_DETAIL_LOAD_TIMEOUT_MS,
+      onSuccess: accept,
+      onFailure: (error = {}) => {
+        if (error.ok === false) return accept(error)
+        handleFailure(error.code === "TIMEOUT" ? "预约详情加载超时，请检查网络后重试" : error.errMsg || error.message)
       }
-    }
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure((error && (error.errMsg || error.message)) || "预约详情加载失败，请稍后重试")
-    }
-  },
-  clearDetailLoadTimer() {
-    if (!this._detailLoadTimer) {
-      return
-    }
-    clearTimeout(this._detailLoadTimer)
-    this._detailLoadTimer = null
+    })
   },
   handleAdjustmentInput(event) {
-    if (this.data.quoteResponding || this.data.loading) return
+    if (!this.data.latestQuote.id || this.data.quoteResponding || this.data.loading) return
     this._adjustmentDraftQuoteKey = getAdjustmentDraftKey(this.data.id, this.data.latestQuote)
     this.setData({ adjustmentNote: String(event.detail && event.detail.value || "").slice(0, 200) })
   },
@@ -833,9 +846,11 @@ Page(themedPage({
           adjustmentNote
         },
         success: (res) => {
+          if (res && res.result && res.result.ok) invalidateBookingData()
           if (!finish()) return
           if (this.data.id !== bookingId || this.data.latestQuote.id !== quoteId) { this.applyState({ quoteResponding: false }); return }
           const result = res && res.result
+          if (this.handleBookingAccessError(result, true)) return
           if (!result || !result.ok) {
             this.applyState({ quoteResponding: false })
             if (result && result.code === "VERSION_CONFLICT" && !isPageCurrent(this)) {
@@ -1104,10 +1119,12 @@ Page(themedPage({
         expectedValues: { ...baseline }
       },
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }
         const result = res && res.result ? res.result : null
+        if (this.handleBookingAccessError(result)) return
         if (!result || !result.ok) {
           this.applyState({ saving: false, contactSaveError: (result && result.message) || "保存失败，请重试" })
           if (isPageCurrent(this)) wx.showToast({
@@ -1208,11 +1225,13 @@ Page(themedPage({
       name: "bookingCancel",
       data: { id: bookingId },
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }
         if (String(this.data.id || "").trim() !== bookingId) { this.applyState({ loading: false, cancelling: false }); return }
         const result = res && res.result ? res.result : null
+        if (this.handleBookingAccessError(result)) return
         if (!result || !result.ok) {
           if (isPageCurrent(this)) wx.showToast({
           title: formatToastTitle(result && result.message, "取消失败"),
@@ -1292,8 +1311,10 @@ Page(themedPage({
           name: "bookingHandover",
           data: { action: "confirm", bookingId, handoverId, stage },
           success: (res) => {
+            if (res && res.result && res.result.ok) invalidateBookingData()
             if (!finish()) return
             const result = res && res.result
+            if (this.handleBookingAccessError(result, true)) return
             if (!result || !result.ok) {
               if (isPageCurrent(this)) wx.showToast({ title: formatToastTitle(result && result.message, "核对失败"), icon: "none" })
               if (result && ["VERSION_CONFLICT", "STATUS_NOT_ALLOWED"].includes(result.code)) this.loadDetail()
@@ -1315,19 +1336,18 @@ Page(themedPage({
   },
   handlePreviewHandoverPhoto(event) {
     const stage = String(event.currentTarget.dataset.stage || "")
-    const current = String(event.currentTarget.dataset.url || "")
+    const current = String((event.detail && event.detail.url) || event.currentTarget.dataset.url || "")
     const record = this.data.handovers && this.data.handovers[stage]
     const urls = record && Array.isArray(record.photos) ? record.photos.map((photo) => photo.url).filter(Boolean) : []
     const action = beginPageNativeAction(this, { requireCurrent: true })
-    if (current && wx.previewImage) wx.previewImage({
+    if (current && urls.includes(current) && wx.previewImage) wx.previewImage({
       current,
-      urls: urls.length ? urls : [current],
+      urls,
       fail: () => {
         if (isPageNativeActionActive(this, action)) wx.showToast({ title: "图片预览失败", icon: "none" })
       }
     })
   },
-  handleHandoverImageError() {},
   handleExportHandoverReport(event) {
     if (this.data.exportingHandover) return
     const action = beginPageNativeAction(this, { exclusiveKey: "handover-export", requireCurrent: true })
@@ -1355,7 +1375,7 @@ Page(themedPage({
     let settled = false
     let writeSuccessHandled = false
     const finish = () => {
-      if (settled) return false
+      if (settled || this._handoverExportTimer !== timer) return false
       settled = true
       if (this._handoverExportTimer) clearTimeout(this._handoverExportTimer)
       this._handoverExportTimer = null
@@ -1369,7 +1389,8 @@ Page(themedPage({
       this.setData({ exportingHandover: false })
       wx.showToast({ title: "留证单导出失败", icon: "none" })
     }
-    this._handoverExportTimer = setTimeout(fail, HANDOVER_EXPORT_TIMEOUT_MS)
+    const timer = setTimeout(fail, HANDOVER_EXPORT_TIMEOUT_MS)
+    this._handoverExportTimer = timer
     const writeOptions = {
       filePath,
       data: csvContent,
@@ -1743,6 +1764,7 @@ Page(themedPage({
     })
   },
   handleViewVoucherCard() {
+    if (this.data.booking.status !== "confirmed") return
     this.setData({ showVoucherModal: true })
   },
   handleCloseVoucherCard() {
@@ -1774,7 +1796,7 @@ Page(themedPage({
     })
   },
   handleSatisfactionNoteInput(event) {
-    if (this.data.reviewSubmitted) return
+    if (!this.data.booking.id || this.data.reviewSubmitted) return
     this.markSatisfactionDraft()
     this.setData({ satisfactionNote: String((event && event.detail && event.detail.value) || "").slice(0, 150) })
   },
@@ -1783,9 +1805,9 @@ Page(themedPage({
   },
   handleSubmitSatisfactionReview() {
     if (!this.isBookingDetailActive() || !isPageCurrent(this) || this.data.reviewSubmitted || this.data.reviewSubmitting) return
+    const id = this.data.booking.id
+    if (!id || id !== this.data.id) return
     triggerHapticFeedback("medium")
-    const id = this.data.id || (this.data.booking && this.data.booking.id)
-    if (!id) return
     this.setData({ reviewSubmitting: true })
     const reviewPayload = {
       rating: this.data.satisfactionRating,

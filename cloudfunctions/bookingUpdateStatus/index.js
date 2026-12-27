@@ -55,6 +55,33 @@ const STATUS_TRANSITIONS = {
   cancelled: []
 }
 
+function invalidRead(result) {
+  return !result || typeof result !== "object" || Array.isArray(result) ||
+    result.ok === false || result.success === false ||
+    Boolean(result.code && result.code !== "0") || Boolean(result.errCode && result.errCode !== "0")
+}
+
+function occupancyReadError() {
+  return createError("OCCUPANCY_REQUIRES_REVIEW", "预约档期数据异常，请联系顾问核对档期后重试")
+}
+
+function candidateDayIds(result) {
+  if (invalidRead(result) || !Array.isArray(result.data)) return null
+  const ids = new Set()
+  for (const day of result.data) {
+    const id = day && day._id
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || ids.has(id)) return null
+    ids.add(id)
+  }
+  return Array.from(ids)
+}
+
+function invalidOccupancy(doc, id) {
+  return doc !== null && (!doc || typeof doc !== "object" || Array.isArray(doc) ||
+    (doc._id !== undefined && doc._id !== id) ||
+    typeof doc.bookingId !== "string" || doc.bookingId.trim() !== doc.bookingId)
+}
+
 function bookingBlockId(bookingId) {
   const digest = crypto.createHash("sha256").update(String(bookingId || "")).digest("hex").slice(0, 24)
   return `booking_${digest}`
@@ -63,17 +90,20 @@ function bookingBlockId(bookingId) {
 async function finishConfirmedBooking(bookingId, openid, targetStatus, expectedCalendarVersion) {
   // Transactions support document operations only. Discover candidate IDs first,
   // then recheck their ownership inside the same transaction as the status write.
-  // 1 booking read + 2 operations per day + 1 block update + 1 booking update.
+  // A legacy 48-day booking takes at most 100 operations: read and write
+  // the booking, its block, and each day. New bookings still stop at 47 days.
   const maxReleaseDays = 48
   const dayRes = await db.collection("vehicle_calendar_days").where({ bookingId }).field({ _id: true }).limit(maxReleaseDays + 1).get()
-  const days = dayRes && Array.isArray(dayRes.data) ? dayRes.data : []
-  if (days.length > maxReleaseDays) {
+  const dayIds = candidateDayIds(dayRes)
+  if (!dayIds) return { error: occupancyReadError() }
+  if (dayIds.length > maxReleaseDays) {
     return { error: createError("OCCUPANCY_REQUIRES_REVIEW", "该预约历史占用超过可自动处理范围，请联系管理员核对档期后处理") }
   }
   return db.runTransaction(async (transaction) => {
     const currentRes = await transaction.collection("bookings").doc(bookingId).field(BOOKING_STATUS_UPDATE_FIELDS).get()
     const current = currentRes && currentRes.data
-    if (!current || current.status !== "confirmed") {
+    if (invalidRead(currentRes) || !current || current.status !== "confirmed" ||
+        (current._id !== undefined && current._id !== bookingId)) {
       return { error: createError("STATUS_CONFLICT", "预约状态已发生变化，请刷新后重试") }
     }
     if ((Number(current.calendarSyncVersion) || 0) !== (Number(expectedCalendarVersion) || 0)) {
@@ -82,23 +112,28 @@ async function finishConfirmedBooking(bookingId, openid, targetStatus, expectedC
     if (targetStatus === "completed" && !isHandoverComplete(current)) {
       return { error: createError("HANDOVER_NOT_CONFIRMED", "请先完成取车和还车交接记录，并由用户核对后再结束预约") }
     }
-    for (const day of days) {
-      if (!day || !day._id) continue
-      const ref = transaction.collection("vehicle_calendar_days").doc(day._id)
-      const stored = await getDocumentOrNull(ref)
-      if (stored && stored.bookingId === bookingId) await ref.remove()
+    // Returning a business error commits prior writes. Check every receipt
+    // and owner first so a malformed late read cannot release a partial range.
+    const ownedDays = []
+    for (const id of dayIds) {
+      const ref = transaction.collection("vehicle_calendar_days").doc(id)
+      const stored = await getDocumentOrNull(ref.field({ bookingId: true }))
+      if (invalidOccupancy(stored, id)) return { error: occupancyReadError() }
+      if (stored && stored.bookingId === bookingId) ownedDays.push(ref)
     }
-    try {
-      await transaction.collection("vehicle_availability_blocks").doc(bookingBlockId(bookingId)).update({ data: {
+    const blockId = bookingBlockId(bookingId)
+    const blockRef = transaction.collection("vehicle_availability_blocks").doc(blockId)
+    const block = await getDocumentOrNull(blockRef.field({ bookingId: true }))
+    if (invalidOccupancy(block, blockId)) return { error: occupancyReadError() }
+    for (const ref of ownedDays) await ref.remove()
+    if (block && block.bookingId === bookingId) {
+      await blockRef.update({ data: {
         status: targetStatus === "completed" ? "completed" : "released",
         releaseReason: targetStatus === "completed" ? "预约已完成" : "运营取消已确认预约",
         releasedBy: openid,
         releasedAt: db.serverDate(),
         updatedAt: db.serverDate()
       } })
-    } catch (error) {
-      const message = String(error && (error.message || error.errMsg) || error).toLowerCase()
-      if (!message.includes("not exist") && !message.includes("not found") && !message.includes("-502005")) throw error
     }
     await transaction.collection("bookings").doc(bookingId).update({ data: {
       status: targetStatus,
@@ -108,13 +143,24 @@ async function finishConfirmedBooking(bookingId, openid, targetStatus, expectedC
   })
 }
 
+function documentMissing(error) {
+  const code = String(error && (error.code || error.errCode) || "").toUpperCase()
+  if (["DOCUMENT_NOT_FOUND", "DATABASE_DOCUMENT_NOT_EXIST"].includes(code)) return true
+  if (code && code !== "-1") return false
+  const message = String(error && (error.errMsg || error.message) || error || "").toLowerCase()
+  // A failed collection/resource read cannot establish that an individual day is free.
+  if (/database_collection_not_exist|-502005|\b(?:collection|table|database|environment|resource)\b.*(?:not\s+found|not\s+exist)/.test(message)) return false
+  return /document_not_found|database_document_not_exist|document.*(?:not\s+found|not\s+exist)|文档不存在/.test(message)
+}
+
 async function getDocumentOrNull(reference) {
   try {
     const result = await reference.get()
-    return result && result.data || null
+    // Only an explicit null or a document-not-found error means no record.
+    if (invalidRead(result)) return documentMissing(result) ? null : undefined
+    return result.data
   } catch (error) {
-    const message = String(error && (error.message || error.errMsg || error.code) || error)
-    if (/not exist|not found|DOCUMENT_NOT_FOUND|DATABASE_DOCUMENT_NOT_EXIST|-502005/i.test(message)) return null
+    if (documentMissing(error)) return null
     throw error
   }
 }

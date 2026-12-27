@@ -33,7 +33,7 @@ describe("multi-level navigation lifecycle", () => {
   test.each([
     ["booking", "../pages/booking/booking", "handleBackGarage"],
     ["car detail", "../pages/car-detail/car-detail", "handleBackGarage"],
-    ["booking management detail", "../pages/booking-manage-detail/booking-manage-detail", "handleBackManage"],
+    ["booking management detail", "../pages-admin/booking-manage-detail/booking-manage-detail", "handleBackManage"],
     ["vehicle detail management", "../pages-admin/vehicle-detail-manage/vehicle-detail-manage", "handleBackList"],
     ["vehicle edit", "../pages-admin/vehicle-edit/vehicle-edit", "handleBackList"]
   ])("does not redirect after %s unloads during navigateBack", (label, modulePath, handler) => {
@@ -158,7 +158,7 @@ describe("multi-level navigation lifecycle", () => {
     ["booking detail", "../pages/booking-detail/booking-detail", "acceptBookingDetail", false],
     [
       "booking management detail",
-      "../pages/booking-manage-detail/booking-manage-detail",
+      "../pages-admin/booking-manage-detail/booking-manage-detail",
       "acceptManageBookingDetail",
       true
     ]

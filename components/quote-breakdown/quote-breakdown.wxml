@@ -1,0 +1,9 @@
+<view class="quote-breakdown">
+  <view class="quote-row"><text>基础租金</text><text>￥{{quote.baseRentalText}}</text></view>
+  <view class="quote-row"><text>保障 / 保险</text><text>￥{{quote.protectionText}}</text></view>
+  <view class="quote-row"><text>服务费</text><text>￥{{quote.serviceFeeText}}</text></view>
+  <view class="quote-row"><text>取送车费</text><text>￥{{quote.deliveryFeeText}}</text></view>
+  <view class="quote-row"><text>其他费用</text><text>￥{{quote.otherFeeText}}</text></view>
+  <view class="quote-total"><text>本版报价合计</text><text>￥{{quote.totalText}}</text></view>
+</view>
+<view class="quote-rule"><view class="quote-rule-label">押金说明</view><view>{{quote.depositText || '本版报价未注明押金规则，请联系顾问核实。'}}</view></view>

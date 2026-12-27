@@ -1,7 +1,7 @@
 // Page controller tests stub the authenticated transport; its real chunk protocol
 // is covered separately in adminImageUpload.client.test.js.
-jest.mock("../shared/adminImageUpload", () => {
-  const actual = jest.requireActual("../shared/adminImageUpload")
+jest.mock("../pages-admin/adminImageUpload", () => {
+  const actual = jest.requireActual("../pages-admin/adminImageUpload")
   if (global.wx && global.wx.cloud && global.wx.cloud.uploadFile && !global.wx.cloud.callFunction) {
     global.wx.cloud.callFunction = jest.fn()
   }
@@ -14,7 +14,7 @@ function loadPage(name, overrides = {}) {
   global.Page = (value) => { definition = value }
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast: jest.fn(), showModal: jest.fn(), cloud: { callFunction: jest.fn() }, ...overrides }
-  const path = name === "operations-overview" ? `../pages-admin/${name}/${name}` : `../pages/${name}/${name}`
+  const path = `../pages-admin/${name}/${name}`
   require(path)
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {

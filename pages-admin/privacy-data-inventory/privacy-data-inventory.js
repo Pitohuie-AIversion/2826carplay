@@ -1,7 +1,7 @@
-const { themedPage } = require("../../shared/appearance")
-const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/pageCsvFileActions")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
+const { themedPage } = require("../../shared/core/appearance")
+const { closePageCsvPreview, openPageCsvPreview } = require("../../shared/core/pageCsvFileActions")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
 const {
   activatePageCsvFileActions,
   applyPageCsvFileRemoval,
@@ -11,22 +11,22 @@ const {
   isPageCsvFileActionActive,
   markPageCsvFileRemoved,
   savePageCsvFile
-} = require("../../shared/pageCsvFileActions")
+} = require("../../shared/core/pageCsvFileActions")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { formatDisplayTime } = require("../../shared/formatTime")
-const { STATUS_TEXT_MAP: BOOKING_STATUS_LABELS } = require("../../shared/bookingStatus")
+} = require("../../shared/core/pageNativeAction")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
+const { STATUS_TEXT_MAP: BOOKING_STATUS_LABELS } = require("../../shared/domains/bookingStatus")
 const {
   canShareCsvFile,
   isUserCancelError,
 
   removeCsvFile,
   shareCsvFile
-} = require("../../shared/csvFile")
+} = require("../../shared/core/csvFile")
 const INVENTORY_LOAD_TIMEOUT_MS = 15 * 1000
 const INVENTORY_EXPORT_TIMEOUT_MS = 20 * 1000
 const REQUEST_TYPE_LABELS = {
@@ -342,7 +342,7 @@ Page(themedPage({
     }
     const action = beginPageNativeAction(this, { requireCurrent: true })
     wx.navigateTo({
-      url: `/pages/booking-manage-detail/booking-manage-detail?id=${encodeURIComponent(id)}`,
+      url: `/pages-admin/booking-manage-detail/booking-manage-detail?id=${encodeURIComponent(id)}`,
       fail: () => {
         if (!isPageNativeActionActive(this, action)) {
           return

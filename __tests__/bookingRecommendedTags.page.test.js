@@ -7,7 +7,7 @@ function createPage() {
   global.Page = (value) => { definition = value }
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast: jest.fn(), cloud: { callFunction: jest.fn() } }
-  require("../pages/booking-manage-detail/booking-manage-detail")
+  require("../pages-admin/booking-manage-detail/booking-manage-detail")
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {
     Object.entries(patch).forEach(([key, value]) => {
@@ -32,7 +32,7 @@ function loadBooking(page, fields = {}) {
 }
 
 function recommendedClick(page, tag) {
-  const wxml = fs.readFileSync(path.resolve(__dirname, "../pages/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
+  const wxml = fs.readFileSync(path.resolve(__dirname, "../pages-admin/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
   const button = wxml.match(/<button\b[\s\S]*?<\/button>/g).find((item) => item.includes('class="coordination-recommend-chip"'))
   const handler = button.match(/bindtap="([^"]+)"/)[1]
   const dataset = { tag }

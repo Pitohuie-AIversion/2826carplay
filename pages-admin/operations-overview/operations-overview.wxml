@@ -134,7 +134,7 @@
         <view
           wx:if="{{canManageBookings}}"
           class="quick-op-item"
-          data-url="/pages/booking-workbench/booking-workbench"
+          data-url="/pages-admin/booking-workbench/booking-workbench"
           bindtap="handleRouteTap"
           hover-class="quick-op-pressed"
           aria-role="button"
@@ -178,7 +178,7 @@
           <view class="section-native-icon booking-section-native-icon" aria-hidden="true"></view>
           <view><view class="section-eyebrow">RESERVATION DESK</view><view class="section-title">预约概况</view></view>
         </view>
-        <view class="section-link" data-url="/pages/booking-manage/booking-manage" bindtap="handleRouteTap" hover-class="section-link-pressed" aria-role="button" aria-label="查看全部预约">查看全部<view class="section-link-chevron" aria-hidden="true"></view></view>
+        <view class="section-link" data-url="/pages-admin/booking-manage/booking-manage" bindtap="handleRouteTap" hover-class="section-link-pressed" aria-role="button" aria-label="查看全部预约">查看全部<view class="section-link-chevron" aria-hidden="true"></view></view>
       </view>
       <view wx:if="{{bookingLoaded}}" class="metric-grid">
         <view class="metric-item metric-{{item.tone}}" wx:for="{{bookingMetrics}}" wx:key="key">
@@ -224,7 +224,7 @@
         class="recent-item {{item.itemClass}}"
         wx:for="{{recentBookings}}"
         wx:key="id"
-        data-url="/pages/booking-manage-detail/booking-manage-detail?id={{item.id}}"
+        data-url="/pages-admin/booking-manage-detail/booking-manage-detail?id={{item.id}}"
         bindtap="handleRouteTap"
         hover-class="recent-item-pressed"
         aria-role="button"

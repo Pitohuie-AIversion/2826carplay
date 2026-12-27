@@ -1,0 +1,40 @@
+<view class="garage-skeleton" wx:if="{{variant === 'garage'}}" aria-hidden="true">
+  <view class="garage-skeleton-pills">
+    <view class="garage-skeleton-pill skeleton-pulse"></view>
+    <view class="garage-skeleton-pill garage-skeleton-pill-wide skeleton-pulse"></view>
+    <view class="garage-skeleton-pill skeleton-pulse"></view>
+  </view>
+  <view class="garage-skeleton-heading">
+    <view>
+      <view class="garage-skeleton-kicker skeleton-pulse"></view>
+      <view class="garage-skeleton-list-title skeleton-pulse"></view>
+    </view>
+    <view class="garage-skeleton-count skeleton-pulse"></view>
+  </view>
+  <view class="garage-skeleton-card ui-card" wx:for="{{[1, 2]}}" wx:key="*this">
+    <view class="garage-skeleton-cover skeleton-pulse"></view>
+    <view class="garage-skeleton-card-body">
+      <view class="garage-skeleton-card-title skeleton-pulse"></view>
+      <view class="garage-skeleton-card-line skeleton-pulse"></view>
+      <view class="garage-skeleton-card-meta skeleton-pulse"></view>
+    </view>
+  </view>
+</view>
+<view class="detail-loading-page" wx:else aria-hidden="true">
+  <view class="detail-loading-hero skeleton-pulse"></view>
+  <view class="detail-loading-card ui-card">
+    <view class="detail-loading-kicker skeleton-pulse"></view>
+    <view class="detail-loading-title skeleton-pulse"></view>
+    <view class="detail-loading-subtitle skeleton-pulse"></view>
+    <view class="detail-loading-divider"></view>
+    <view class="detail-loading-row">
+      <view class="detail-loading-price skeleton-pulse"></view>
+      <view class="detail-loading-status skeleton-pulse"></view>
+    </view>
+  </view>
+  <view class="detail-loading-card detail-loading-info ui-card">
+    <view class="detail-loading-section-title skeleton-pulse"></view>
+    <view class="detail-loading-line skeleton-pulse"></view>
+    <view class="detail-loading-line detail-loading-line-short skeleton-pulse"></view>
+  </view>
+</view>

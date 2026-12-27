@@ -2,7 +2,7 @@ const fs = require("fs")
 const path = require("path")
 const activePages = []
 
-jest.mock("../shared/analytics", () => ({
+jest.mock("../shared/services/analytics", () => ({
   trackEvent: jest.fn()
 }))
 

@@ -24,10 +24,10 @@
 
 **证据：** 以下调用明确传入 `fileType: "csv"`：
 
-- `shared/csvFile.js:118`
-- `pages/booking-manage/booking-manage.js:679`
+- `shared/core/csvFile.js:118`
+- `pages-admin/booking-manage/booking-manage.js:679`
 - `pages/booking-detail/booking-detail.js:1307`
-- `pages/booking-manage-detail/booking-manage-detail.js:1287`
+- `pages-admin/booking-manage-detail/booking-manage-detail.js:1287`
 
 官方 `OpenDocumentOption` 的格式枚举不包含 CSV。影响预约导出、交接单，以及复用共享方法的审计日志、错误日志、隐私台账；部分分享失败后的“打开查看”回退也依赖同一接口。属于明确的接口契约不匹配，不能保证不同微信版本成功预览；本次未做真机失败率测试。
 
@@ -51,7 +51,7 @@
 
 - 收藏记录与 OpenID 关联：`cloudfunctions/favoriteSet/index.js:86`。
 - 成功预约后将姓名、电话保存在本机：`pages/booking/booking.js:1130`。
-- 管理端选择并上传交接照片：`pages/booking-manage-detail/booking-manage-detail.js:1069`。
+- 管理端选择并上传交接照片：`pages-admin/booking-manage-detail/booking-manage-detail.js:1069`。
 - 海报写入相册、主动复制业务信息到剪切板。
 
 **建议：** 依据实际功能补齐用途、保存位置、用户操作触发条件与删除方式，并与微信后台指引同步。本项能证明应用内文本不完整，不能证明后台指引未配置，也不作审核或法律合规结论。

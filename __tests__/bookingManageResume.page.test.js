@@ -4,7 +4,7 @@ function loadPage(overrides = {}) {
   global.Page = (value) => { definition = value }
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast: jest.fn(), showModal: jest.fn(), cloud: { callFunction: jest.fn() } }
-  require("../pages/booking-manage/booking-manage")
+  require("../pages-admin/booking-manage/booking-manage")
   const page = { ...definition, data: { ...JSON.parse(JSON.stringify(definition.data)), pageAuthorized: true, ...overrides } }
   page.setData = jest.fn((patch) => Object.assign(page.data, patch))
   global.getCurrentPages = () => [page]
@@ -53,6 +53,49 @@ describe("预约管理分页筛选与切页恢复", () => {
     expect(page.data.list.map((item) => item.id)).toEqual(["existing"])
   })
 
+  test("重连仅补发当前页面失败的分页查询，卸载后取消所有读取", () => {
+    const page = loadPage({ keyword: "保时捷" })
+    const network = require("../shared/core/networkStatus")
+    const requests = name => wx.cloud.callFunction.mock.calls.map(([item]) => item).filter(item => item.name === name)
+    page.onLoad()
+    requests("getMyPermissions")[0].success({ result: { ok: true, canManageBookings: true } })
+    respond(requests("bookingList")[0], { list: [{ id: "existing" }] })
+    page.handleLoadMore()
+    requests("bookingList")[1].fail({ errMsg: "offline" })
+    page.handleKeywordInput({ detail: { value: "未提交" } })
+    global.getCurrentPages = () => [page, {}]
+    network.notifyNetworkReconnectForTest()
+    expect(requests("bookingList")).toHaveLength(2)
+    global.getCurrentPages = () => [page]
+    network.notifyNetworkReconnectForTest()
+    network.notifyNetworkReconnectForTest()
+    expect(requests("bookingList")).toHaveLength(3)
+    expect(requests("bookingList")[2].data).toMatchObject({ keyword: "保时捷", page: 1 })
+    page.onUnload()
+    expect(network.getNetworkState().listenerCount).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("详情写入失效后按已提交条件刷新，忽略失效前的迟到结果", () => {
+    const page = loadPage({ keyword: "保时捷" })
+    const { invalidateBookingData } = require("../shared/services/cloudDataCache")
+    page.fetchList()
+    respond(wx.cloud.callFunction.mock.calls[0][0], { list: [{ id: "original" }] })
+    page.handleKeywordInput({ detail: { value: "未提交" } })
+    invalidateBookingData()
+    page.onShow()
+    const old = wx.cloud.callFunction.mock.calls[1][0]
+    expect(old.data).toMatchObject({ keyword: "保时捷", page: 0 })
+    invalidateBookingData()
+    respond(old, { list: [{ id: "stale" }] })
+    expect(page.data.list[0].id).toBe("original")
+    respond(wx.cloud.callFunction.mock.calls[2][0], { list: [{ id: "fresh" }] })
+    expect(page.data.list[0].id).toBe("fresh")
+    page.onShow()
+    expect(wx.cloud.callFunction).toHaveBeenCalledTimes(3)
+    page.onUnload()
+  })
+
   test("显式修改分页筛选时改为首页查询，不拼接不同条件的结果", () => {
     const page = loadPage({ keyword: "保时捷" })
     page.fetchList()
@@ -74,12 +117,16 @@ describe("预约管理分页筛选与切页恢复", () => {
 
   test.each(["status", "remark"])("%s 写入在后台成功时不弹反馈，返回后刷新结果", (kind) => {
     const page = loadPage()
+    const { getCached, setCache } = require("../shared/services/cloudDataCache")
+    const keys = ["booking:mine", "calendar:list", "vehicle:detail"]
+    keys.forEach(key => setCache(key, "old"))
     page.fetchList = jest.fn()
     if (kind === "status") page.updateStatus("booking_1", "contacted")
     else page.saveRemark("booking_1", "已联系")
     global.getCurrentPages = () => [{}]
     page.setData.mockClear()
     wx.cloud.callFunction.mock.calls[0][0].success({ result: { ok: true, notificationStatus: "sent" } })
+    keys.forEach(key => expect(getCached(key)).toBeUndefined())
     expect(wx.showToast).not.toHaveBeenCalled()
     expect(wx.showModal).not.toHaveBeenCalled()
     expect(page.setData).not.toHaveBeenCalled()

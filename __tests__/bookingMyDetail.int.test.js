@@ -73,7 +73,7 @@ describe("cloudfunctions/bookingMyDetail integration", () => {
     const result = await mod.main({ id: "booking_1" })
     expect(result.ok).toBe(true)
     expect(mocks.handoverDoc.mock.calls.map(([id]) => id)).toEqual(["pickup_1", "return_1"])
-    const { buildHandoverReport } = require("../shared/handoverReport")
+    const { buildHandoverReport } = require("../shared/domains/handoverReport")
     for (const record of Object.values(result.handovers)) {
       expect(record).toMatchObject({ mileageKm: expectedMileage, energyLevelPercent: expectedEnergy, damageNote: "" })
       expect(buildHandoverReport(result.detail, record)).toMatchObject({

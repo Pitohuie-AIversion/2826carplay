@@ -23,7 +23,7 @@ function setup(kind, picker = "chooseMedia", paths = ["/tmp/native-photo.jpg"]) 
   global.Page = (input) => { definition = input }
   require(kind === "vehicle"
     ? "../pages-admin/vehicle-detail-manage/vehicle-detail-manage"
-    : "../pages/booking-manage-detail/booking-manage-detail")
+    : "../pages-admin/booking-manage-detail/booking-manage-detail")
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {
     for (const [key, value] of Object.entries(patch)) {

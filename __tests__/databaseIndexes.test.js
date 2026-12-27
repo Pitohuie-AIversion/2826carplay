@@ -52,7 +52,7 @@ describe("数据库索引与集合安全巡检契约", () => {
     })
   })
 
-  test("38 条索引检查项中 6 条阻断级均已在本地声明", () => {
+  test("39 条索引检查项中 6 条阻断级均已在本地声明", () => {
     const blockingInDetail = result.indexes.detail.filter(
       (row) => row.priority === "blocking"
     )
@@ -63,10 +63,11 @@ describe("数据库索引与集合安全巡检契约", () => {
     })
   })
 
-  test("38 条索引检查项包含内容分页建议和 2 条上传清理必需声明", () => {
-    expect(result.indexes.recommended).toBe(38)
+  test("39 条索引检查项包含 Web 角色查询、内容分页建议和 2 条上传清理必需声明", () => {
+    expect(result.indexes.recommended).toBe(39)
     expect(result.indexes.documentedInChecklist).toBeGreaterThanOrEqual(35)
     expect(result.indexes.detail).toEqual(expect.arrayContaining([
+      expect.objectContaining({ collection: "roles", fields: "webUid", status: "文档+定义" }),
       expect.objectContaining({ collection: "content_guides", fields: "status + _id", declared: "是" })
     ]))
     expect(RECOMMENDED_INDEXES.filter((index) => index.requiredInDeclaration)).toEqual([
@@ -81,6 +82,18 @@ describe("数据库索引与集合安全巡检契约", () => {
     )
     expect(blockingViolations).toEqual([])
     expect(result.status).not.toBe("fail")
+  })
+
+  test("报价复合索引按预约升序、版本升序声明，允许相同字段值", () => {
+    const indexes = require("../security-rules/database-indexes.json")
+    expect(indexes.booking_quotes).toContainEqual({
+      name: "idx_bookingId_version",
+      unique: false,
+      fields: [{ field: "bookingId", order: "asc" }, { field: "version", order: "asc" }]
+    })
+    expect(result.indexes.detail).toContainEqual(expect.objectContaining({
+      collection: "booking_quotes", fields: "bookingId + version", unique: "否", status: "文档+定义"
+    }))
   })
 
   test("check:indexes 命令在 package.json check:release 链路中存在", () => {
@@ -114,11 +127,11 @@ describe("数据库索引与集合安全巡检契约", () => {
     const output = log.mock.calls.map((args) => args.join(" ")).join("\n")
     expect(output).toContain("仅检查仓库中的集合与索引声明，未查询云端")
     expect(output).toContain("17 个集合")
-    expect(output).toContain("38 条索引检查项")
+    expect(output).toContain("39 条索引检查项")
   })
 })
 
-describe("上传会话索引缺失必须阻断本地检查", () => {
+describe("本地索引文件缺失或定义不匹配", () => {
   const cacheRoot = path.join(PROJECT_ROOT, "node_modules/.cache/development-round4")
   let fixture
   const writeJson = (file, value) => fs.writeFileSync(path.join(fixture, "security-rules", file), JSON.stringify(value))
@@ -181,6 +194,19 @@ describe("上传会话索引缺失必须阻断本地检查", () => {
     expect(result.status).toBe("fail")
     expect(result.violations).toContainEqual(expect.objectContaining({
       type: "required_index_missing_in_declared", collection: "admin_upload_sessions", fields: ["openid", "expiresAt"]
+    }))
+  })
+
+  test.each(["order", "bookingId", "version", "unique"])("报价索引 %s 错误时不应报告已匹配", (change) => {
+    const indexes = readJson("database-indexes.json")
+    const index = indexes.booking_quotes.find((row) => row.name === "idx_bookingId_version")
+    if (change === "order") index.fields.reverse()
+    if (change === "bookingId") index.fields[0].order = "desc"
+    if (change === "version") index.fields[1].order = "desc"
+    if (change === "unique") index.unique = true
+    writeJson("database-indexes.json", indexes)
+    expect(checkDatabaseIndexes(fixture).indexes.detail).toContainEqual(expect.objectContaining({
+      collection: "booking_quotes", fields: "bookingId + version", declared: "否", status: "仅文档"
     }))
   })
 

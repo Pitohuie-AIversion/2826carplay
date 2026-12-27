@@ -1,4 +1,4 @@
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../shared/unsavedChanges")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../shared/core/unsavedChanges")
 
 const FORM_PAGES = [
   "pages-admin/vehicle-create/vehicle-create.js",

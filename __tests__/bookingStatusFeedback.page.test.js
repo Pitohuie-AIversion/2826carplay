@@ -42,7 +42,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage/booking-manage"),
+      loadPageDefinition("../pages-admin/booking-manage/booking-manage"),
       {}
     )
     page.fetchList = jest.fn()
@@ -77,7 +77,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage/booking-manage"),
+      loadPageDefinition("../pages-admin/booking-manage/booking-manage"),
       {}
     )
 
@@ -105,7 +105,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage/booking-manage"),
+      loadPageDefinition("../pages-admin/booking-manage/booking-manage"),
       {}
     )
     page.fetchList = jest.fn()
@@ -146,7 +146,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"),
+      loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"),
       { id: "booking_1" }
     )
     page.loadDetail = jest.fn()
@@ -176,7 +176,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"),
+      loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"),
       { id: "booking_1" }
     )
     page.loadDetail = jest.fn()
@@ -203,7 +203,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"),
+      loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"),
       { id: "booking_timeout" }
     )
     page.loadDetail = jest.fn()
@@ -238,7 +238,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"),
+      loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"),
       { id: "booking_unloaded" }
     )
     page.loadDetail = jest.fn()
@@ -271,7 +271,7 @@ describe("预约管理状态提醒反馈", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"),
+      loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"),
       { id: "booking_feedback", pageAuthorized: true }
     )
     page.loadDetail = jest.fn()

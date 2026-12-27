@@ -3,7 +3,7 @@ const {
   getCached,
   setCache,
   invalidateCache
-} = require("../shared/cloudDataCache")
+} = require("../shared/services/cloudDataCache")
 
 function createDeferred() {
   let resolve
@@ -15,7 +15,7 @@ function createDeferred() {
   return { promise, resolve, reject }
 }
 
-describe("shared/cloudDataCache", () => {
+describe("shared/services/cloudDataCache", () => {
   beforeEach(() => {
     invalidateCache()
   })

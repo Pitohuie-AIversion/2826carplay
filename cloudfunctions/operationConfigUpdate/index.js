@@ -32,7 +32,7 @@ const DEFAULT_RENTAL_TERMS = {
 const DEFAULT_CONFIG = {
   ...normalizeServiceConfig({}),
   brandName: "爱迦租车",
-  servicePhone: "15715710090",
+  servicePhone: "",
   mineUserDesc: "查看预约、个人信息申请与车库服务",
   garagePageTitle: "爱迦租车",
   garagePageSubtitle: "甄选座驾，为每一次出发预留专属席位",
@@ -81,7 +81,7 @@ function validateContactConfig(input) {
 function normalizeRentalTerms(raw) {
   const input = raw && typeof raw === "object" ? raw : {}
   return Object.keys(DEFAULT_RENTAL_TERMS).reduce((result, key) => {
-    result[key] = normalizeBrandText(input[key], 200) || DEFAULT_RENTAL_TERMS[key]
+    result[key] = typeof input[key] === "string" ? normalizeBrandText(input[key], 200) : ""
     return result
   }, {})
 }
@@ -100,7 +100,7 @@ function normalizeConfig(raw) {
   return {
     ...normalizeServiceConfig(input),
     brandName: normalizeBrandText(input.brandName, 20) || DEFAULT_CONFIG.brandName,
-    servicePhone: input.servicePhone === undefined ? DEFAULT_CONFIG.servicePhone : normalizeText(input.servicePhone, 20),
+    servicePhone: normalizeText(input.servicePhone, 20),
     mineUserDesc: normalizeBrandText(input.mineUserDesc, 80) || DEFAULT_CONFIG.mineUserDesc,
     garagePageTitle: normalizeBrandText(input.garagePageTitle, 20) || DEFAULT_CONFIG.garagePageTitle,
     garagePageSubtitle:
@@ -234,6 +234,11 @@ exports.main = async (event) => {
 
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       return { ok: false, code: "VALIDATION_ERROR", message: "配置格式不正确" }
+    }
+    const terms = input.rentalTerms
+    if (terms !== undefined && (!terms || typeof terms !== "object" || Array.isArray(terms) ||
+      Object.keys(DEFAULT_RENTAL_TERMS).some(key => terms[key] !== undefined && typeof terms[key] !== "string"))) {
+      return { ok: false, code: "VALIDATION_ERROR", message: "租赁条款需逐项填写文字，清空时请使用空字符串" }
     }
     const expectedRevision = event.expectedRevision
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) {

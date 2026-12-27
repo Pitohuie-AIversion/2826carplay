@@ -1,4 +1,4 @@
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   clearPagePermissionCache: jest.fn(),
   requirePagePermission: jest.fn()
@@ -114,7 +114,7 @@ describe("role save feedback and native loading recovery", () => {
   })
 
   test("后台保存超时后重试，旧成功只失效权限缓存，不结束新保存", () => {
-    const { clearPagePermissionCache } = require("../shared/pageAuth")
+    const { clearPagePermissionCache } = require("../shared/services/pageAuth")
     page.handleSubmit()
     leave()
     jest.advanceTimersByTime(20000)
@@ -133,7 +133,7 @@ describe("role save feedback and native loading recovery", () => {
   })
 
   test("卸载丢弃待交付反馈，迟到成功仍失效缓存且不能重新提交", () => {
-    const { clearPagePermissionCache } = require("../shared/pageAuth")
+    const { clearPagePermissionCache } = require("../shared/services/pageAuth")
     page.handleSubmit()
     leave()
     requests[0].fail({ errMsg: "连接中断" })

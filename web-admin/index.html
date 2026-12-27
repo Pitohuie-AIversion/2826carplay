@@ -23,13 +23,66 @@
     fieldset { border: 1px solid var(--line); } h2 { font-size: 1.1rem; }
     label, input { display: block; } input, select, button { font: inherit; margin: .25rem 0 .75rem; padding: .35rem .6rem; }
     table { border-collapse: collapse; width: 100%; } th, td { padding: .45rem; border-bottom: 1px solid #ccc; text-align: left; }
-    #fleet code { font-size: .8em; color: var(--muted); overflow-wrap: anywhere; }
+    code { font-size: .85em; color: var(--muted); overflow-wrap: anywhere; }
+    nav { padding: 0 4vw; border-bottom: 1px solid var(--line); }
+    nav button { margin: 0; padding: .9rem .25rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); }
+    nav button[aria-current="page"] { border-color: var(--primary); color: var(--primary); font-weight: 650; }
+    #account { margin-left: auto; } #account button { margin: 0; }
+    #login { margin: 10vh auto 0; padding: 2rem; max-width: 25rem; }
+    #login input, #login button { width: 100%; padding: .7rem; }
+    #login h2 { margin-top: 0; font-size: 1.5rem; }
+    #login:not([hidden]) + #notice { text-align: center; }
+    .panel { margin: 1.2rem 0; overflow: auto; padding: 1.35rem; }
+    .panel h2 { margin-top: 0; }
+    .line, #filters, #scheduleForm { display: flex; align-items: end; gap: .9rem; flex-wrap: wrap; }
+    .line label, #filters label { flex: 1 0 8rem; }
+    label { font-size: .88rem; color: var(--muted); }
+    label input, label select { width: 100%; color: #f8fafc; min-height: 2.55rem; }
+    button { padding: .42rem .95rem; white-space: nowrap; font-size: .93rem; }
+    button:hover { border-color: var(--primary); color: var(--primary); }
+    .primary { background: var(--primary); color: #061824; font-weight: 650; }
+    .primary:hover { color: #061824; background: #7dd3fc; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .danger { color: #ffb3a3; }
+    [role="status"], .muted { color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
+    th, td { border-color: var(--line); padding: .8rem; font-size: .91rem; overflow-wrap: anywhere; }
+    th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+    td { white-space: pre-line; } td button { margin: 0; }
+    tbody tr:hover { background: #1a2437; }
+    #logsTable td { max-width: 20rem; min-width: 7rem; }
+    #quotesTable td { min-width: 4.5rem; } #quotesTable td:nth-child(n+8) { min-width: 8rem; }
+    #prices { display: grid; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); gap: 1rem; }
+    #monthDays { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .3rem; }
+    #monthDays > div { border-radius: 6px; background: var(--surface); min-height: 4rem; padding: .55rem; overflow-wrap: anywhere; white-space: pre-line; font-size: .87rem; }
+    #monthDays .occupied { background: #3a2928; color: #ffc5ad; }
+    #monthDays .weekday { min-height: auto; color: var(--muted); text-align: center; background: transparent; }
+    @media (max-width: 680px) {
+      .top-nav, nav { flex-wrap: wrap; gap: .4rem; } .top-nav small { display: none; }
+      .panel { padding: .8rem; } #monthDays { min-width: 38rem; }
+    }
   </style>
 </head>
 <body>
-  <header class="top-nav"><span class="brand-logo" aria-hidden="true">A</span><div><h1>爱迦租车 · 运营指挥中心</h1><small>AIJIA OPERATIONS &amp; API GATEWAY SENTINEL</small></div></header>
-  <nav aria-label="指挥中心模块"><strong>运力调度大盘</strong><span>网关监控 · 未接入</span><span>接口拨测 · 未接入</span><span>请求日志 · 未接入</span><span>数据对账 · 未接入</span></nav>
+  <header class="top-nav"><span class="brand-logo" aria-hidden="true">A</span><div><h1>爱迦租车 · 运营指挥中心</h1><small>AIJIA OPERATIONS</small></div>
+    <section id="account" hidden><button id="logout">退出登录</button></section>
+  </header>
+  <nav id="tabs" hidden aria-label="工作台">
+    <button data-pane="fleetPane" aria-current="page">车队概览</button>
+    <button data-pane="quotesPane" hidden>报价审核</button>
+    <button data-pane="calendarPane" hidden>日历排期</button>
+    <button data-pane="logsPane" hidden>日志排查</button>
+  </nav>
   <main>
+  <form id="login" method="post" class="panel" hidden>
+    <h2>登录运营工作台</h2>
+    <label>用户名<input id="username" autocomplete="username" required></label>
+    <label>密码<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">登录</button>
+  </form>
+  <p id="notice" role="status">正在初始化身份认证…</p>
+  <noscript>请启用 JavaScript 后再登录。</noscript>
+  <div id="fleetPane" hidden>
+  <button id="refresh">刷新车辆</button>
   <section id="overview" hidden aria-label="云端运力概览">
     <h2>全车队运力概览</h2>
     <p id="overviewNotice" role="status"></p>
@@ -44,19 +97,12 @@
     </div>
   </section>
   <section class="panel"><h2>车辆运行状态矩阵</h2>
-  <form id="login" method="post" hidden>
-    <label>用户名<input id="username" autocomplete="username" required></label>
-    <label>密码<input id="password" type="password" autocomplete="current-password" required></label>
-    <button>登录</button>
-  </form>
-  <section id="account" hidden><button id="refresh">刷新车辆</button> <button id="logout">退出登录</button></section>
   <fieldset id="filters" hidden><legend>筛选已加载的车辆</legend>
     <label>车辆搜索<input type="search" id="model" placeholder="输入车型，或粘贴完整记录 ID"></label>
     <label>车辆状态 <select id="status"><option value="">全部状态</option><option value="active">在用</option><option value="idle">闲置</option><option value="maintenance">维修</option><option value="retired">停用</option><option value="unknown">未知</option></select></label>
     <label>排列顺序 <select id="sort"><option value="original">云端顺序</option><option value="asc">日租金从低到高</option><option value="desc">日租金从高到低</option></select></label>
     <button type="button" id="clear">清除筛选</button>
   </fieldset>
-  <p id="notice" role="status">正在初始化身份认证…</p>
   <table id="fleet" hidden><thead><tr><th>车型 / 车辆记录 ID</th><th>状态</th><th>日租金（元）</th><th>排期</th></tr></thead><tbody></tbody></table>
   <button id="more" type="button" hidden>加载更多车辆</button>
   <section id="schedule" hidden aria-labelledby="scheduleTitle">
@@ -66,8 +112,85 @@
     <p>按北京时间，含首尾最多 90 天。普通咨询不会锁车；无占用记录不代表车辆可出租。</p>
     <p id="scheduleNotice" role="status"></p><ul id="ranges"></ul>
   </section>
-  <noscript>请启用 JavaScript 后再登录。</noscript>
-  </section></main>
+  </section>
+  </div>
+  <div id="quotesPane" hidden>
+    <section class="panel">
+      <h2>预约与报价</h2>
+      <form id="bookingSearch" class="line">
+        <label>查找预约<input id="bookingKeyword" type="search" placeholder="车型、车辆 ID、联系人或城市" maxlength="80"></label>
+        <label>预约状态<select id="bookingStatus">
+          <option value="">全部状态</option><option value="pending">待联系</option><option value="contacted">已联系</option>
+          <option value="quoted">已报价</option><option value="adjustment_requested">申请调整</option>
+          <option value="confirmed">已确认</option><option value="completed">已完成</option><option value="cancelled">已取消</option>
+        </select></label>
+        <button class="primary">查询预约</button><button id="exportBookings" type="button" disabled>导出预约 CSV</button>
+      </form>
+      <p id="bookingNotice" role="status"></p>
+      <table><thead><tr><th>预约 ID</th><th>车辆</th><th>城市</th><th>租期</th><th>预约状态</th><th>操作</th></tr></thead><tbody id="bookingRows"></tbody></table>
+      <div id="bookingPages"></div>
+    </section>
+    <section class="panel" id="review" hidden>
+      <h2 id="bookingTitle" tabindex="-1"></h2>
+      <p class="muted">金额单位为元，押金另列。最多显示 20 个历史版本。</p>
+      <table id="quotesTable"><thead><tr><th>版本 / 状态</th><th>租金</th><th>保障</th><th>服务</th><th>送车</th><th>其他</th><th>合计</th><th>有效期</th><th>押金 / 给客户的说明</th><th>客户调整意见</th></tr></thead><tbody id="quoteRows"></tbody></table>
+      <form id="draftForm" hidden>
+        <h3>编辑下一版报价</h3>
+        <div id="prices"></div>
+        <div class="line">
+          <label>有效期<input id="validUntil" type="date" required></label>
+          <label>押金说明<input id="depositText" required maxlength="200"></label>
+          <label>给客户的说明<input id="customerNote" maxlength="300"></label>
+        </div>
+        <button>保存草稿</button>
+      </form>
+      <button id="sendQuote" class="primary" hidden>审核并发送已保存的草稿</button>
+      <button id="expireQuote" class="danger" hidden>使当前报价失效</button>
+      <button id="reloadQuote">重新读取报价</button>
+      <p id="quoteNotice" role="status"></p>
+    </section>
+  </div>
+  <div id="calendarPane" hidden>
+    <section class="panel">
+      <h2>车辆排期</h2>
+      <form id="monthForm" class="line">
+        <label>月份<input id="month" type="month" required></label>
+        <button class="primary">读取整月</button>
+        <label>车辆<select id="vehicle"></select></label>
+      </form>
+      <p id="monthNotice" role="status"></p>
+      <div id="monthDays"></div>
+      <p class="muted">红色为已有占用。咨询不会锁车，最终以提交时的事务校验为准。日期均按北京时间。</p>
+      <table><thead><tr><th>区间</th><th>类型</th><th>说明</th><th>操作</th></tr></thead><tbody id="blockRows"></tbody></table>
+      <form id="holdForm" hidden>
+        <h3>添加人工占用</h3>
+        <div class="line">
+          <label>开始日期<input id="startDate" type="date" required></label>
+          <label>结束日期<input id="endDate" type="date" required></label>
+          <label>占用类型<select id="kind"><option value="hold">人工预留</option><option value="maintenance">维修</option><option value="unavailable">其他不可用</option></select></label>
+          <label>原因<input id="reason" required maxlength="200"></label>
+          <button>确认占用</button>
+        </div>
+        <p class="muted">含首尾最多 47 天。可跨月，操作前请核对整段租期。</p>
+      </form>
+      <p id="holdNotice" role="status"></p>
+    </section>
+  </div>
+  <div id="logsPane" hidden>
+    <section class="panel">
+      <h2>日志排查</h2>
+      <form id="logSearch" class="line">
+        <label>日志类型<select id="logType"><option value="error">错误日志</option><option value="audit">审计日志</option></select></label>
+        <label>精确匹配<input type="search" id="logFilter" placeholder="云函数名或操作名" maxlength="50"></label>
+        <label>关键词<input type="search" id="logKeyword" placeholder="预约 ID、车辆 ID 等" maxlength="50"></label>
+        <button class="primary">查询日志</button><button id="exportLogs" type="button" disabled>导出日志 CSV</button>
+      </form>
+      <p id="logNotice" role="status"></p>
+      <table id="logsTable"><thead><tr><th>北京时间</th><th>云函数 / 操作</th><th>预约 / 车辆</th><th>阶段 / 变更</th><th>错误 / 操作者</th></tr></thead><tbody id="logRows"></tbody></table>
+      <div id="logPages"></div>
+    </section>
+  </div>
+  </main>
   <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js" integrity="sha384-tULBcJYZJIIKEesYsOpkkebKEm8Sjl/wGNHwu1EtVaNcQPAuypdVLoumNKz2Fpll" crossorigin="anonymous"></script>
   <script>
     const byId = id => document.getElementById(id)
@@ -129,8 +252,12 @@
     const cards = byId('overview').querySelectorAll('button[data-status]')
 
     function sessionView(signedIn) {
+      resetWorkspace()
       byId('login').hidden = signedIn
       byId('account').hidden = !signedIn
+      byId('tabs').hidden = !signedIn
+      byId('fleetPane').hidden = !signedIn
+      byId('notice').hidden = false
     }
 
     function clearList() {
@@ -154,7 +281,7 @@
       const version = ++viewVersion
       clearList()
       if (!keepOverview) clearOverview()
-      const buttons = document.querySelectorAll('button')
+      const buttons = document.querySelectorAll('#fleetPane button, #login button')
       buttons.forEach(button => { button.disabled = true })
       try {
         await task(version)
@@ -212,7 +339,7 @@
     async function requestRead(action, params, version) {
       let result
       try {
-        const response = await app.callFunction({ name: 'vehicleList', data: { action, ...params } })
+        const response = await app.callFunction({ name: 'vehicleList', data: { action, ...params, webAdmin: true } })
         result = response?.result
       } catch (error) {
         if (!['FORBIDDEN', 'UNAUTHORIZED'].includes(error.code)) throw error
@@ -220,7 +347,7 @@
       }
       if (version !== viewVersion) return null
       if (['FORBIDDEN', 'UNAUTHORIZED'].includes(result?.code)) {
-        await run(() => { throw new Error(result.message || '当前账号未获授权') })
+        await endSession(result.message || '当前账号未获授权。')
         return null
       }
       if (result?.ok !== true) throw new Error(result?.message || '云函数未返回有效结果')
@@ -299,6 +426,418 @@
       ])
     }
 
+    const tabs = [...byId('tabs').querySelectorAll('button')]
+    const amounts = {
+      baseRental: '租金', protection: '保障', serviceFee: '服务费', deliveryFee: '送车费', otherFee: '其他费用'
+    }
+    const dayInChina = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+    let workspaceVersion = 0, pending = false, review, calendar
+    const retries = new Map()
+    const appliedFilters = new Map()
+    function setExportFilters(button, filters) {
+      byId(button).disabled = !filters
+      if (filters) appliedFilters.set(button, filters)
+      else appliedFilters.delete(button)
+    }
+    const element = (tag, text = '') => {
+      const node = document.createElement(tag)
+      node.textContent = text
+      return node
+    }
+    function action(label, handle) {
+      const button = element('button', label)
+      button.type = 'button'
+      button.onclick = handle
+      return button
+    }
+    function row(target, cells) {
+      const tr = byId(target).insertRow()
+      for (const value of cells) {
+        const cell = tr.insertCell()
+        if (value instanceof Node) cell.append(value)
+        else cell.textContent = value || '—'
+      }
+    }
+    for (const [name, label] of Object.entries(amounts)) {
+      const field = element('label', label), input = element('input')
+      Object.assign(input, { id: name, type: 'number', required: true, min: '0', max: '10000000', step: '0.01' })
+      field.append(input)
+      byId('prices').append(field)
+    }
+    function clearReview() {
+      review = null
+      byId('review').hidden = true
+      byId('draftForm').reset()
+      byId('bookingTitle').textContent = byId('quoteNotice').textContent = ''
+      byId('quoteRows').replaceChildren()
+      byId('expireQuote').hidden = byId('sendQuote').hidden = true
+    }
+    function clearMonth() {
+      calendar = null
+      byId('vehicle').replaceChildren()
+      byId('monthDays').replaceChildren()
+      byId('blockRows').replaceChildren()
+      byId('holdForm').hidden = true
+      byId('holdForm').reset()
+      byId('monthNotice').textContent = byId('holdNotice').textContent = ''
+    }
+    function resetWorkspace() {
+      workspaceVersion++
+      pending = byId('tabs').inert = false
+      retries.clear()
+      setExportFilters('exportBookings', null)
+      setExportFilters('exportLogs', null)
+      clearReview()
+      clearMonth()
+      for (const tab of tabs) {
+        const fleet = tab.dataset.pane === 'fleetPane'
+        tab.hidden = !fleet
+        tab.setAttribute('aria-current', fleet ? 'page' : 'false')
+        const pane = byId(tab.dataset.pane)
+        pane.hidden = true
+        pane.inert = false
+      }
+      for (const id of ['bookingSearch', 'logSearch', 'monthForm']) byId(id).reset()
+      for (const id of ['bookingRows', 'bookingPages', 'logRows', 'logPages', 'bookingNotice', 'logNotice']) byId(id).replaceChildren()
+      byId('month').value = dayInChina().slice(0, 7)
+      byId('model').value = byId('status').value = ''
+      byId('sort').value = 'original'
+    }
+    function endSession(message, signOut = true) {
+      return run(async () => {
+        sessionView(false)
+        byId('username').value = ''
+        byId('password').value = ''
+        byId('notice').textContent = message
+        if (signOut) {
+          const response = await auth.signOut()
+          if (response?.error) throw response.error
+        }
+      })
+    }
+    async function loadPermissions(version) {
+      // Legacy vehicle readers may only use the existing read-only fleet endpoint.
+      const { result } = await app.callFunction({ name: 'getMyPermissions', data: { webAdmin: true } })
+      if (version !== viewVersion || !result?.ok) return
+      for (const tab of tabs.slice(1)) {
+        tab.hidden = tab.dataset.pane === 'logsPane'
+          ? !(result.canViewAuditLogs === true && result.canViewErrorLogs === true)
+          : result.canManageBookings !== true
+      }
+    }
+    async function request(name, data) {
+      const version = workspaceVersion
+      let result
+      try {
+        result = (await app.callFunction({ name, data: { ...data, webAdmin: true } })).result
+      } catch (error) {
+        if (version === workspaceVersion && ['UNAUTHORIZED', 'FORBIDDEN'].includes(error.code)) await endSession('账号未获授权，请重新登录。')
+        throw error
+      }
+      if (version !== workspaceVersion) throw new Error('会话已结束')
+      if (['UNAUTHORIZED', 'FORBIDDEN'].includes(result?.code)) await endSession(result.message || '账号未获授权，请重新登录。')
+      if (result?.ok !== true) throw new Error(result?.details?.errors?.[0]?.message || result?.message || '请求失败，请刷新核对。')
+      return result
+    }
+    async function submitOnce(name, payload) {
+      const key = name + '/' + payload.action
+      const fingerprint = JSON.stringify(payload)
+      const last = retries.get(key)
+      const requestId = last?.fingerprint === fingerprint ? last.requestId : crypto.randomUUID()
+      retries.set(key, { fingerprint, requestId })
+      const result = await request(name, { ...payload, requestId })
+      retries.delete(key)
+      return result
+    }
+    async function operate(pane, notice, task) {
+      if (pending || byId(pane).hidden || byId('account').hidden) return
+      const version = workspaceVersion
+      pending = byId(pane).inert = byId('tabs').inert = true
+      byId(notice).textContent = '正在处理…'
+      try {
+        await task()
+      } catch (error) {
+        if (workspaceVersion === version) byId(notice).textContent = '请核对云端状态。' + (error.message || '网络异常')
+      } finally {
+        if (workspaceVersion === version) pending = byId(pane).inert = byId('tabs').inert = false
+      }
+    }
+    function showPane(pane) {
+      if (pending || !tabs.some(tab => !tab.hidden && tab.dataset.pane === pane)) return
+      for (const tab of tabs) {
+        const current = tab.dataset.pane === pane
+        tab.setAttribute('aria-current', current ? 'page' : 'false')
+        byId(tab.dataset.pane).hidden = !current
+      }
+      byId('notice').hidden = pane !== 'fleetPane'
+      if (pane === 'quotesPane') searchBookings()
+      if (pane === 'calendarPane') loadMonth()
+      if (pane === 'logsPane') searchLogs()
+    }
+    for (const tab of tabs) tab.onclick = () => showPane(tab.dataset.pane)
+    function onSubmit(id, task) {
+      byId(id).onsubmit = event => { event.preventDefault(); return task() }
+    }
+    function pages(prefix, page, result, load) {
+      const container = byId(prefix + 'Pages')
+      container.replaceChildren()
+      if (page) container.append(action('上一页', () => load(page - 1)))
+      if (result.hasMore) container.append(action('下一页', () => load(page + 1)))
+      byId(prefix + 'Notice').textContent = '第 ' + (page + 1) + ' 页，共匹配 ' + result.total + ' 条。' +
+        (result.truncated ? '已达到云端扫描上限，结果不完整。' : '')
+    }
+    function exportCsv(logs) {
+      const label = logs ? '日志' : '预约'
+      const filters = appliedFilters.get(logs ? 'exportLogs' : 'exportBookings')
+      if (!filters) return
+      const notice = logs ? 'logNotice' : 'bookingNotice'
+      const current = logs ? logFilters() : bookingFilters()
+      if (Object.keys(filters).some(key => current[key] !== filters[key])) {
+        byId(notice).textContent = '筛选条件已更改，请先查询' + label + '，核对结果后再导出。'
+        return
+      }
+      if (!confirm('按已查询的筛选条件导出' + label + '，最多 500 条。文件可能包含个人信息，请妥善保管。')) return
+      return operate(logs ? 'logsPane' : 'quotesPane', notice, async () => {
+        const result = await request(logs ? 'logExportCsv' : 'bookingExportCsv', filters)
+        if (typeof result.csvText !== 'string' || !/^[a-zA-Z0-9_-]+\.csv$/.test(result.fileName)) throw new Error('导出结果无效')
+        const link = element('a')
+        link.href = URL.createObjectURL(new Blob([result.csvText], { type: 'text/csv;charset=utf-8' }))
+        link.download = result.fileName
+        try { link.click() } finally { setTimeout(() => URL.revokeObjectURL(link.href), 1000) }
+        byId(notice).textContent = '已请求下载 ' + result.total + ' 条。' + (result.truncated ? '结果已截断，请缩小筛选范围。' : '')
+      })
+    }
+    byId('exportBookings').onclick = () => exportCsv(false)
+    byId('exportLogs').onclick = () => exportCsv(true)
+
+    const bookingFilters = () => ({ status: byId('bookingStatus').value, keyword: byId('bookingKeyword').value.trim() })
+    const bookingStatus = key => [...byId('bookingStatus').options].find(option => option.value === key)?.textContent || key
+    const period = item => item.startDate + ' 至 ' + item.endDate
+    const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toFixed(2) : '—'
+    function searchBookings(page = 0, filters = bookingFilters()) {
+      return operate('quotesPane', 'bookingNotice', async () => {
+        setExportFilters('exportBookings', null)
+        clearReview()
+        byId('bookingRows').replaceChildren()
+        byId('bookingPages').replaceChildren()
+        const result = await request('bookingList', { ...filters, page, pageSize: 12, limit: 2000 })
+        for (const item of result.list) {
+          row('bookingRows', [item.id, item.vehicleName, item.city, period(item), bookingStatus(item.status),
+            action('核对报价', () => openReview(item.id))])
+        }
+        pages('booking', page, result, next => searchBookings(next, filters))
+        setExportFilters('exportBookings', filters)
+      })
+    }
+    onSubmit('bookingSearch', searchBookings)
+    async function openReview(id) {
+      await operate('quotesPane', 'bookingNotice', async () => {
+        clearReview()
+        await readReview(id)
+        byId('bookingNotice').textContent = '已读取预约 ' + id
+      })
+      if (review?.detail.id === id) byId('bookingTitle').focus()
+    }
+    async function readReview(id) {
+      const result = await request('bookingDetail', { id })
+      const { detail, quoteDraft: draft, quoteHistory: history } = result
+      if (detail?.id !== id || !Array.isArray(history) || result.quotesUnavailable ||
+          (draft && draft.bookingId !== id) || history.some(item => item.bookingId !== id)) throw new Error('当前报价记录不完整，请重新读取。')
+      clearReview()
+      review = result
+      byId('bookingTitle').textContent = [detail.vehicleName, period(detail), bookingStatus(detail.status), id].join(' · ')
+      byId('review').hidden = false
+      const labels = { draft: '草稿', sent: '已发送', confirmed: '已确认', adjustment_requested: '申请调整', expired: '已失效' }
+      for (const quote of [draft, ...history].filter(Boolean)) {
+        row('quoteRows', ['v' + quote.version + ' ' + (labels[quote.status] || quote.status),
+          ...Object.keys(amounts).map(key => money(quote[key + 'Cents'])), money(quote.totalCents),
+          quote.validUntil, [quote.depositText, quote.customerNote].filter(Boolean).join('\n'), quote.adjustmentNote])
+      }
+      const source = draft || history[0]
+      const editable = ['pending', 'contacted', 'adjustment_requested'].includes(detail.status)
+      byId('draftForm').hidden = !editable
+      for (const key of Object.keys(amounts)) byId(key).value = money(source?.[key + 'Cents'] ?? 0)
+      byId('validUntil').min = dayInChina()
+      byId('validUntil').value = draft?.validUntil || ''
+      byId('depositText').value = source?.depositText || ''
+      byId('customerNote').value = source?.customerNote || ''
+      byId('sendQuote').hidden = !(draft && draft.status === 'draft' && draft.version === detail.latestQuoteVersion + 1 &&
+        draft.validUntil >= dayInChina() && ['contacted', 'adjustment_requested'].includes(detail.status))
+      byId('expireQuote').hidden = !(detail.status === 'quoted' && detail.latestQuoteId &&
+        history.some(quote => quote.id === detail.latestQuoteId && quote.status === 'sent'))
+      byId('quoteNotice').textContent = !source ? '暂无报价，发送前请先保存草稿。' : ''
+    }
+    byId('draftForm').oninput = () => { byId('sendQuote').hidden = true }
+    byId('reloadQuote').onclick = () => openReview(review.detail.id)
+    function manageQuote(operation) {
+      if (!review) return
+      const { detail, quoteDraft: draft } = review
+      const payload = { bookingId: detail.id, action: operation, expectedQuoteVersion: detail.latestQuoteVersion, expectedDraftRevision: draft?.revision || 0 }
+      if (operation === 'saveDraft') {
+        for (const key of Object.keys(amounts)) payload[key + 'Amount'] = byId(key).value
+        for (const key of ['depositText', 'customerNote', 'validUntil']) payload[key] = byId(key).value.trim()
+      } else if (operation === 'send') {
+        if (byId('sendQuote').hidden || !confirm('发送 ' + detail.vehicleName + ' 的 v' + draft.version + ' 报价共 ¥' +
+            money(draft.totalCents) + '？可能向客户发送订阅通知。')) return
+      } else if (operation === 'expire') {
+        if (byId('expireQuote').hidden || !confirm('确认使 ' + detail.vehicleName + ' 的当前报价失效？')) return
+        payload.quoteId = detail.latestQuoteId
+      }
+      return operate('quotesPane', 'quoteNotice', async () => {
+        const saved = await submitOnce('bookingQuoteManage', payload)
+        byId('sendQuote').hidden = byId('expireQuote').hidden = true
+        if (saved.bookingStatus) {
+          const status = appliedFilters.get('exportBookings')?.status
+          if (status && status !== saved.bookingStatus) {
+            setExportFilters('exportBookings', null)
+            byId('bookingNotice').textContent = '预约已移出当前状态筛选范围，请重新查询后再导出。'
+          }
+          for (const tr of byId('bookingRows').rows) {
+            if (tr.cells[0].textContent === detail.id) tr.cells[4].textContent = bookingStatus(saved.bookingStatus)
+          }
+        }
+        await readReview(detail.id)
+        const notification = { sent: '已通知客户', not_subscribed: '客户未订阅，请另行联系', failed: '通知发送失败', skipped: '未触发通知' }
+        byId('quoteNotice').textContent = [saved.message, notification[saved.notificationStatus]].filter(Boolean).join(' · ')
+      })
+    }
+    onSubmit('draftForm', () => manageQuote('saveDraft'))
+    byId('sendQuote').onclick = () => manageQuote('send')
+    byId('expireQuote').onclick = () => manageQuote('expire')
+
+    const kinds = { hold: '人工预留', maintenance: '维修', unavailable: '其他不可用', booking: '预约占用' }
+    async function readMonth(month, selected) {
+      clearMonth()
+      byId('month').value = month
+      const result = await request('bookingCalendarList', { month })
+      if (result.month !== month || ![result.vehicles, result.blocks, result.priceRules, result.list].every(Array.isArray)) {
+        throw new Error('日历数据不完整，请重新读取。')
+      }
+      calendar = result
+      for (const vehicle of result.vehicles) {
+        const option = element('option', vehicle.name + ' · ' + vehicle.id)
+        option.value = vehicle.id
+        option.selected = vehicle.id === selected
+        byId('vehicle').append(option)
+      }
+      drawMonth()
+    }
+    function loadMonth() {
+      return operate('calendarPane', 'monthNotice', () => readMonth(byId('month').value, byId('vehicle').value))
+    }
+    onSubmit('monthForm', loadMonth)
+    byId('month').oninput = clearMonth
+    byId('vehicle').onchange = drawMonth
+    function drawMonth() {
+      const id = byId('vehicle').value
+      const vehicle = calendar?.vehicles.find(item => item.id === id)
+      const days = byId('monthDays')
+      days.replaceChildren()
+      byId('blockRows').replaceChildren()
+      byId('holdNotice').textContent = ''
+      byId('holdForm').reset()
+      byId('holdForm').hidden = true
+      if (!vehicle) {
+        byId('monthNotice').textContent = '未找到车辆。'
+        return
+      }
+      const matches = item => item.vehicleId === id
+      const blocks = calendar.blocks.filter(matches), prices = calendar.priceRules.filter(matches)
+      const inquiries = calendar.list.filter(matches)
+      byId('monthNotice').textContent = vehicle.name + ' · ' + blocks.length + ' 段占用 · ' + inquiries.length +
+        ' 项预约或咨询。' + (calendar.truncated ? '预约列表已截断。' : '')
+      for (const day of '一二三四五六日') {
+        const label = element('div', '周' + day)
+        label.className = 'weekday'
+        days.append(label)
+      }
+      const first = (new Date(calendar.monthStart).getUTCDay() + 6) % 7
+      for (let day = 1; day <= Number(calendar.monthEnd.slice(-2)); day++) {
+        const date = calendar.month + '-' + String(day).padStart(2, '0')
+        const covers = item => item.startDate <= date && date <= item.endDate
+        const block = blocks.find(covers), price = prices.find(covers)
+        const count = inquiries.filter(covers).length
+        const cell = element('div', [day, block ? kinds[block.kind] || '占用' : '', price ? price.label + ' ¥' + price.dailyPrice : '',
+          count ? count + ' 项预约或咨询' : ''].filter(Boolean).join('\n'))
+        if (day === 1) cell.style.gridColumnStart = first + 1
+        if (block) cell.className = 'occupied'
+        days.append(cell)
+      }
+      for (const block of blocks) {
+        const manual = !block.bookingId && ['hold', 'maintenance', 'unavailable'].includes(block.kind)
+        row('blockRows', [period(block), kinds[block.kind] || '占用', block.reason || block.bookingId,
+          manual ? action('释放占用', () => releaseBlock(block)) : '由预约管理'])
+      }
+      const start = byId('startDate'), end = byId('endDate')
+      start.min = end.min = dayInChina() > calendar.monthStart ? dayInChina() : calendar.monthStart
+      start.max = calendar.monthEnd
+      if (start.min <= start.max && !['maintenance', 'retired'].includes(vehicle.status)) {
+        start.value = end.value = start.min
+        byId('holdForm').hidden = false
+      }
+    }
+    function changeCalendar(payload) {
+      return operate('calendarPane', 'holdNotice', async () => {
+        const month = byId('month').value, vehicleId = byId('vehicle').value
+        const result = await submitOnce('vehicleCalendarManage', payload)
+        invalidateSchedule(true)
+        await readMonth(month, vehicleId)
+        byId('holdNotice').textContent = result.message || '已更新档期'
+      })
+    }
+    function releaseBlock(block) {
+      const reason = prompt('确认释放 ' + block.vehicleName + ' ' + period(block) + '？请输入释放原因。')?.trim()
+      if (!reason) return
+      return changeCalendar({ action: 'releaseBlock', id: block.id, expectedVersion: block.version, reason })
+    }
+    onSubmit('holdForm', () => {
+      const payload = { action: 'createBlock', vehicleId: byId('vehicle').value }
+      for (const key of ['startDate', 'endDate', 'kind', 'reason']) payload[key] = byId(key).value.trim()
+      const range = (Date.parse(payload.endDate) - Date.parse(payload.startDate)) / 86400000 + 1
+      if (!payload.reason || !Number.isInteger(range) || range < 1 || range > 47) {
+        byId('holdNotice').textContent = '请填写原因并选择含首尾 1 至 47 天的区间。'
+        return
+      }
+      if (confirm('为 ' + byId('vehicle').selectedOptions[0].textContent + ' 添加' + kinds[payload.kind] + '？\n' + period(payload) + '，共 ' + range + ' 天。')) {
+        return changeCalendar(payload)
+      }
+    })
+
+    const logFilters = () => ({ logType: byId('logType').value, filter: byId('logFilter').value.trim(), keyword: byId('logKeyword').value.trim() })
+    function auditChanges(item) {
+      const transition = (label, from, to) => from || to ? label + ' ' + (from || '—') + ' → ' + (to || '—') : ''
+      return [
+        transition('状态', item.fromStatus, item.toStatus),
+        transition('优先级', item.fromPriority, item.toPriority),
+        transition('协调状态', item.fromCoordinationStatus, item.toCoordinationStatus),
+        item.imageAction && '图片操作 ' + item.imageAction,
+        item.cutoffDate && '清理截止日期 ' + item.cutoffDate,
+        item.changedKeys.join('、')
+      ].filter(Boolean).join('\n')
+    }
+    function searchLogs(page = 0, filters = logFilters()) {
+      return operate('logsPane', 'logNotice', async () => {
+        setExportFilters('exportLogs', null)
+        byId('logRows').replaceChildren()
+        byId('logPages').replaceChildren()
+        const audit = filters.logType === 'audit'
+        const result = await request(audit ? 'auditLogList' : 'errorLogList', {
+          page, pageSize: 25, keyword: filters.keyword, [audit ? 'action' : 'func']: filters.filter
+        })
+        for (const item of result.list) {
+          const time = item.createdAt || item.occurredAt
+          row('logRows', [time ? new Date(time).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '',
+            audit ? item.action : item.function, [item.bookingId, item.vehicleId].filter(Boolean).join('\n'),
+            audit ? auditChanges(item) : item.stage,
+            audit ? item.openid : [item.errorCode, item.errorMessage].filter(Boolean).join('\n')])
+        }
+        pages('log', page, result, next => searchLogs(next, filters))
+        setExportFilters('exportLogs', filters)
+      })
+    }
+    onSubmit('logSearch', searchLogs)
+    byId('logType').onchange = () => { byId('logFilter').value = ''; return searchLogs() }
+
     byId('login').onsubmit = event => {
       event.preventDefault()
       run(async version => {
@@ -309,7 +848,9 @@
         if (version !== viewVersion) return
         if (error || !data?.session) throw new Error(error?.message || '未取得登录会话')
         sessionView(true)
-        await refreshBoth(version)
+        await Promise.all([refreshBoth(version), loadPermissions(version).catch(() => {
+          if (version === viewVersion) byId('notice').textContent = '权限读取失败，请重新登录后重试。'
+        })])
       })
     }
     byId('refresh').onclick = () => run(refreshBoth)
@@ -317,19 +858,21 @@
       const after = nextCursor, previous = loadedVehicles
       if (after) return run(version => readFleet(version, after, previous), true)
     }
-    byId('logout').onclick = () => run(async () => {
-      const response = await auth.signOut()
-      if (response?.error) throw response.error
-      sessionView(false)
-      byId('model').value = byId('status').value = ''
-      byId('sort').value = 'original'
-      byId('notice').textContent = '已退出登录。'
-    })
+    byId('logout').onclick = () => endSession('已退出登录。')
     run(async () => {
       if (!window.cloudbase) throw new Error('CloudBase SDK 加载失败，请刷新页面')
       const accessKey = document.querySelector('meta[name="cloudbase-publishable-key"]').content
       app = window.cloudbase.init({ env: 'cloud1-d8gtmns36320e045e', ...(accessKey ? { accessKey } : {}) })
       auth = app.auth({ persistence: 'session' })
+      const authListener = auth.onAuthStateChange?.(event => {
+        if (event === 'SIGNED_OUT' && !byId('account').hidden) endSession('登录已失效，请重新登录。', false)
+      })
+      window.addEventListener('pagehide', event => {
+        if (!event.persisted) authListener?.data?.subscription?.unsubscribe()
+        // A pending sign-in can outlive a page restored from the browser cache.
+        // Invalidate its view version even before the account panel appears.
+        endSession('请重新登录。', false)
+      })
       sessionView(false)
       byId('notice').textContent = '请使用已授权的 CloudBase 账号登录。'
     })

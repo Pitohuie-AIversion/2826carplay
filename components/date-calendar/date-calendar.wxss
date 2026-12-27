@@ -1,0 +1,113 @@
+.weekday-row,
+.date-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.weekday-row {
+  margin-top: 25rpx;
+  padding-bottom: 12rpx;
+  border-bottom: 1rpx solid var(--border,rgba(255, 255, 255, 0.06));
+}
+.weekday-item,
+.date-cell {
+  width: 14.2857%;
+  text-align: center;
+  box-sizing: border-box;
+}
+.weekday-item {
+  color: var(--text-muted,#667489);
+  font-size: 16rpx;
+}
+.date-cell {
+  position: relative;
+  height: 74rpx;
+  margin-top: 10rpx;
+  padding-top: 12rpx;
+  border: 1rpx solid transparent;
+  border-radius: 16rpx;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.date-cell-pressed {
+  opacity: 0.72;
+  transform: scale(0.975);
+}
+.date-cell-selected {
+  border-color: var(--calendar-selected,#669fff);
+  background: rgba(84, 143, 255, 0.11);
+}
+.date-cell-conflict {
+  border-color: var(--border,rgba(235, 155, 74, 0.38));
+  background: rgba(209, 123, 36, 0.09);
+}
+.date-cell-selected.date-cell-conflict {
+  box-shadow: 0 0 0 3rpx var(--shadow,rgba(84, 143, 255, 0.16));
+}
+.date-cell-today .date-number {
+  color: var(--accent,#8bb8ff);
+  font-weight: 700;
+}
+.date-cell-today::after {
+  position: absolute;
+  right: 0;
+  bottom: 7rpx;
+  left: 0;
+  width: 16rpx;
+  height: 2rpx;
+  margin: auto;
+  border-radius: 999rpx;
+  background: var(--accent,#6ca1f5);
+  box-shadow: 0 0 9rpx var(--shadow,rgba(108, 161, 245, 0.5));
+  content: "";
+}
+.date-number {
+  color: var(--text-muted,#a9b2bf);
+  font-size: 19rpx;
+}
+.date-count {
+  position: absolute;
+  right: 5rpx;
+  top: 5rpx;
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 5rpx;
+  border-radius: 999rpx;
+  background: rgba(83, 140, 233, 0.2);
+  color: var(--accent,#8cb7fb);
+  font-size: 15rpx;
+  line-height: 28rpx;
+  box-sizing: border-box;
+}
+.pending-dot {
+  width: 7rpx;
+  height: 7rpx;
+  margin: 7rpx auto 0;
+  border-radius: 50%;
+  background: var(--status-warning,#ecaa5d);
+}
+.date-cell-blocked {
+  border-color: var(--border,rgba(196, 126, 77, 0.38));
+  background: rgba(151, 88, 51, 0.12);
+}
+.blocked-dot {
+  background: var(--calendar-busy,#d58b58);
+  position: absolute;
+  right: 9rpx;
+  bottom: 9rpx;
+  width: 7rpx;
+  height: 7rpx;
+  border-radius: 50%;
+}
+.rate-week .weekday-item { font-size: 23rpx; }
+.rate-grid .date-cell { height: 100rpx; padding: 10rpx 0; line-height: 1.3; }
+.rate-grid .date-number { font-size: 25rpx; font-weight: 550; color: var(--text-primary,#f7f8fa); }
+.rate-grid .date-cell-today::after { bottom: 2rpx; }
+.rate-text { margin-top: 6rpx; font-size: 22rpx; line-height: 1.4; color: var(--calendar-available); }
+.rate-special { color: var(--accent,#8bb8ff); font-weight: 650; }
+.rate-long { font-size: 19rpx; }
+.date-cell-blocked .rate-text { color: var(--calendar-busy); }
+.rate-grid .date-cell-selected { border-radius: 0; border-color: transparent; background: rgba(72,135,244,.13); }
+.rate-grid .date-cell-selected.date-cell-blocked { background: rgba(224,93,74,.14); }
+.rate-grid .date-edge { border-radius: 16rpx; background: #245dc2; color: white; }
+.rate-grid .date-edge.date-cell-blocked { background: #a83e35; }
+.rate-grid .date-edge .date-number,
+.rate-grid .date-edge .rate-text { color: #fff; }

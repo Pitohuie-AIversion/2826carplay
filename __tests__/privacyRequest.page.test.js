@@ -32,6 +32,29 @@ function createPage(definition) {
 }
 
 describe("pages/privacy-request 用户申请流程", () => {
+  test("申请记录断线后重连继续上一页，保留编辑中的说明，卸载清除监听与计时器", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition())
+    const network = require("../shared/core/networkStatus")
+    page.onLoad()
+    requests[0].success({ result: { ok: true, list: [{ id: "existing" }], page: 0, hasMore: true } })
+    page.handleDescriptionInput({ detail: { value: "新的申请说明" } })
+    page.handleLoadMore()
+    requests[1].fail({ errMsg: "offline" })
+    network.notifyNetworkReconnectForTest()
+    network.notifyNetworkReconnectForTest()
+    expect(requests).toHaveLength(3)
+    expect(requests[2].data.page).toBe(1)
+    expect(page.data.description).toBe("新的申请说明")
+    page.onUnload()
+    requests[2].success({ result: { ok: true, list: [{ id: "late" }] } })
+    expect(page.data.list.map(item => item.id)).toEqual(["existing"])
+    expect(network.getNetworkState().listenerCount).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
   test("提交超时后同内容重试复用请求号，修改内容会生成新请求号", () => {
     jest.useFakeTimers()
     global.wx = { cloud: { callFunction: jest.fn() }, showToast: jest.fn() }

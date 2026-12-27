@@ -62,7 +62,7 @@ describe("后台页面前置鉴权", () => {
   })
 })
 
-describe("shared/pageAuth", () => {
+describe("shared/services/pageAuth", () => {
   beforeEach(() => {
     jest.resetModules()
     jest.useFakeTimers()
@@ -95,7 +95,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     const onAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -120,7 +120,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     const onAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -151,7 +151,7 @@ describe("shared/pageAuth", () => {
       })
     })
     const page = createPage()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -177,7 +177,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     const onAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -200,7 +200,7 @@ describe("shared/pageAuth", () => {
       throw new Error("cloud is not initialized")
     })
     const page = createPage()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     expect(() => requirePagePermission(page, {
       required: "canManageRoles"
@@ -217,7 +217,7 @@ describe("shared/pageAuth", () => {
       fail({ errMsg: "callFunction:fail network" })
     })
     const page = createPage()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -236,7 +236,7 @@ describe("shared/pageAuth", () => {
   test("云能力缺失时明确提示并返回我的页面", () => {
     wx.cloud = null
     const page = createPage()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, { required: "canManageRoles" })
     jest.advanceTimersByTime(500)
@@ -262,7 +262,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     const onAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: (result) => result.canManageVehicles || result.canManageBookings,
@@ -282,7 +282,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     const onAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     const cancel = requirePagePermission(page, {
       required: "canManageRoles",
@@ -305,7 +305,7 @@ describe("shared/pageAuth", () => {
     const {
       cancelPagePermissionCheck,
       requirePagePermission
-    } = require("../shared/pageAuth")
+    } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, { required: "canManageRoles" })
     cancelPagePermissionCheck(page)
@@ -329,7 +329,7 @@ describe("shared/pageAuth", () => {
     const {
       cancelPagePermissionCheck,
       requirePagePermission
-    } = require("../shared/pageAuth")
+    } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, { required: "canManageRoles" })
     jest.advanceTimersByTime(700)
@@ -347,7 +347,7 @@ describe("shared/pageAuth", () => {
     const page = createPage()
     const firstAuthorized = jest.fn()
     const secondAuthorized = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, {
       required: "canManageRoles",
@@ -371,7 +371,7 @@ describe("shared/pageAuth", () => {
     })
     const page = createPage()
     global.getCurrentPages.mockReturnValue([{}, page])
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page, { required: "canManageRoles" })
     jest.advanceTimersByTime(700)
@@ -388,7 +388,7 @@ describe("shared/pageAuth", () => {
     const page2 = createPage()
     const onAuthorized1 = jest.fn()
     const onAuthorized2 = jest.fn()
-    const { requirePagePermission } = require("../shared/pageAuth")
+    const { requirePagePermission } = require("../shared/services/pageAuth")
 
     requirePagePermission(page1, { required: "canManageVehicles", onAuthorized: onAuthorized1 })
     expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1)

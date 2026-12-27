@@ -7,7 +7,7 @@ function loadPageDefinition() {
   global.Page = jest.fn((input) => {
     definition = input
   })
-  require("../pages/booking-workbench/booking-workbench")
+  require("../pages-admin/booking-workbench/booking-workbench")
   return definition
 }
 
@@ -25,7 +25,7 @@ function createPage(definition, overrides) {
   return page
 }
 
-describe("pages/booking-workbench", () => {
+describe("pages-admin/booking-workbench", () => {
   afterEach(() => {
     jest.useRealTimers()
     delete global.Page
@@ -69,8 +69,7 @@ describe("pages/booking-workbench", () => {
         limit: 2000
       },
       success: expect.any(Function),
-      fail: expect.any(Function),
-      complete: expect.any(Function)
+      fail: expect.any(Function)
     })
     expect(page.data.summary.todo).toBe(1)
     expect(page.data.summary.pending).toBe(1)
@@ -202,7 +201,7 @@ describe("pages/booking-workbench", () => {
       fail: expect.any(Function)
     })
     expect(global.wx.navigateTo).toHaveBeenCalledWith(expect.objectContaining({
-      url: "/pages/booking-manage-detail/booking-manage-detail?id=booking_1",
+      url: "/pages-admin/booking-manage-detail/booking-manage-detail?id=booking_1",
       fail: expect.any(Function)
     }))
   })
@@ -1019,7 +1018,7 @@ describe("pages/booking-workbench", () => {
   })
 
   test("工作台队列使用原生业务图标与日期路线组件", () => {
-    const pageDir = path.resolve(__dirname, "../pages/booking-workbench")
+    const pageDir = path.resolve(__dirname, "../pages-admin/booking-workbench")
     const wxml = fs.readFileSync(path.join(pageDir, "booking-workbench.wxml"), "utf8")
     const wxss = fs.readFileSync(path.join(pageDir, "booking-workbench.wxss"), "utf8")
 
@@ -1121,7 +1120,7 @@ describe("pages/booking-workbench", () => {
   })
 
   test("工作台模板包含客户标签结构契约", () => {
-    const pageDir = path.resolve(__dirname, "../pages/booking-workbench")
+    const pageDir = path.resolve(__dirname, "../pages-admin/booking-workbench")
     const wxml = fs.readFileSync(path.join(pageDir, "booking-workbench.wxml"), "utf8")
     const wxss = fs.readFileSync(path.join(pageDir, "booking-workbench.wxss"), "utf8")
 

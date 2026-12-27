@@ -2,9 +2,9 @@ const {
   EMERGENCY_HOTLINE,
   CATEGORY_NAMES,
   getVehicleReadinessCard
-} = require("../shared/vehicleChecklist")
+} = require("../shared/domains/vehicleChecklist")
 
-describe("shared/vehicleChecklist 超跑与豪华座驾行车准备与安全小卡", () => {
+describe("shared/domains/vehicleChecklist 超跑与豪华座驾行车准备与安全小卡", () => {
   test("针对超级跑车输出 98# 燃油与底盘升降操作贴士", () => {
     const card = getVehicleReadinessCard({
       name: "保时捷 911 Carrera S",

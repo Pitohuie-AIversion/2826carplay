@@ -1,7 +1,7 @@
 const fs = require("fs")
 const path = require("path")
 
-jest.mock("../shared/analytics", () => ({
+jest.mock("../shared/services/analytics", () => ({
   trackEvent: jest.fn()
 }))
 
@@ -40,6 +40,70 @@ describe("pages/booking availability advisory", () => {
     jest.useRealTimers()
     delete global.Page
     delete global.wx
+    delete global.getApp
+  })
+
+  test("跨北京时间零点清除昨日可用结论，保留填写内容并立即按新日期重查", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-31T15:59:55Z"))
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) }, showToast: jest.fn() }
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = jest.fn()
+    page.onLoad({ vehicleId: "vehicle_1", days: 3 })
+    page.onShow()
+    page.data.form.note = "保留备注"
+    expect(requests).toHaveLength(1)
+    expect(requests[0].data).toMatchObject({ startDate: "2026-12-31", endDate: "2027-01-02" })
+    requests[0].success({ result: { ok: true, available: true, ...requests[0].data } })
+    expect(page.data.availabilityState).toBe("clear")
+    jest.advanceTimersByTime(5000)
+    page.onShow()
+    expect(page.data).toMatchObject({ today: "2027-01-01", endMinDate: "2027-01-01", availabilityState: "idle", priceCalendarSummary: null })
+    expect(page.data.form.note).toBe("保留备注")
+    page.handleDateShortcut({ currentTarget: { dataset: { action: "three-days" } } })
+    expect(requests[1].data).toEqual({ vehicleId: "vehicle_1", startDate: "2027-01-01", endDate: "2027-01-03" })
+    expect(page.data.form.startDate).toBe("2027-01-01")
+    page.onUnload()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("一分钟内复用档期，较晚切回页面重新核实另一台设备的锁车结果", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-31T16:01:00Z"))
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition(), {
+      carId: "vehicle_1", form: { startDate: "2027-01-02", endDate: "2027-01-03" }
+    })
+    page.loadOperationConfig = jest.fn()
+    page.checkVehicleAvailability()
+    requests[0].success({ result: { ok: true, available: true, ...requests[0].data } })
+    jest.advanceTimersByTime(59999)
+    page.onShow()
+    expect(requests).toHaveLength(1)
+    jest.advanceTimersByTime(1)
+    page.onShow()
+    expect(requests).toHaveLength(2)
+    expect(page.data.availabilityState).toBe("checking")
+    requests[1].success({ result: { ok: true, available: false, conflictCount: 1, ...requests[1].data } })
+    expect(page.data.availabilityState).toBe("conflict")
+    page.onUnload()
+  })
+
+  test.each([
+    { vehicleId: "other" }, { startDate: "2099-08-11" }, { endDate: "2099-08-12" },
+    { conflictCount: 1 }, { inquiryCount: -1 }, { priceSummary: { daily: [null] } },
+    { priceSummary: { daily: [{ date: "2099-08-11", dailyRate: 100 }] } }
+  ])("错误或跨单的档期回执不能显示可预约和参考价格（%#）", fields => {
+    global.wx = { cloud: { callFunction: ({ success }) => success({ result: { ok: true, available: true, ...fields } }) } }
+    const page = createPage(loadPageDefinition(), {
+      carId: "vehicle_1", form: { startDate: "2099-08-10", endDate: "2099-08-10" }
+    })
+    page.checkVehicleAvailability()
+    expect(page.data.availabilityState).toBe("unknown")
+    expect(page.data.priceCalendarSummary).toBeNull()
+    page.onUnload()
   })
 
   test("选完整日期后自动显示同期咨询提醒", () => {
@@ -253,7 +317,7 @@ describe("pages/booking availability advisory", () => {
     expect(page.data.bookingSummary).toEqual({
       carName: "Porsche 911",
       dateText: "08月10日 → 08月12日",
-      durationText: "2 天跨度",
+      durationText: "共 3 天（含首尾）",
       contactText: "张先生 · 138****8000",
       cityText: "杭州"
     })
@@ -280,7 +344,7 @@ describe("pages/booking availability advisory", () => {
     const summary = {
       carName: "Porsche 911",
       dateText: "08月10日 → 08月12日",
-      durationText: "2 天跨度",
+      durationText: "共 3 天（含首尾）",
       contactText: "张先生 · 138****8000",
       cityText: "杭州"
     }
@@ -354,6 +418,36 @@ describe("pages/booking availability advisory", () => {
     expect(wxss).toContain(".booking-link-pressed")
     expect(wxss).toContain(".booking-action-pressed")
     expect(wxss).toContain(".booking-picker-pressed")
+  })
+
+  test("档期明细按当前选期展开，改期立即收起，冲突时不保留参考租金", () => {
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition(), {
+      carId: "vehicle_1", form: { startDate: "2099-01-02", endDate: "2099-01-02" }
+    })
+    const priceSummary = {
+      estimatedTotal: 150, estimatedTotalText: "￥150", specialDayCount: 1,
+      daily: [{ date: "2099-01-02", label: "节日", dailyRate: 150 }]
+    }
+    page.checkVehicleAvailability()
+    requests[0].success({ result: { ok: true, available: true, priceSummary } })
+    page.handleToggleDailyRates()
+    expect(page.data.dailyRatesExpanded).toBe(true)
+    expect(page.data.priceCalendarSummary.daily).toEqual(priceSummary.daily)
+    page.handleDateChange({ currentTarget: { dataset: { field: "endDate" } }, detail: { value: "2099-01-03" } })
+    expect(page.data.dailyRatesExpanded).toBe(false)
+    expect(page.data.priceCalendarSummary).toBeNull()
+    const nextDaily = [...priceSummary.daily, { date: "2099-01-03", label: "基础日租", dailyRate: 100 }]
+    requests[1].success({ result: {
+      ok: true, available: false, conflictCount: 1,
+      priceSummary: { ...priceSummary, daily: nextDaily, estimatedTotal: 250, estimatedTotalText: "￥250" }
+    } })
+    page.handleToggleDailyRates()
+    expect(page.data.availabilityState).toBe("conflict")
+    expect(page.data.priceCalendarSummary).toBeNull()
+    expect(page.data.dailyRatesExpanded).toBe(false)
+    page.onUnload()
   })
 
   test("确认区预估优先采用服务端价格卡（含特殊价与连租折扣），本地估算仅作兜底", () => {

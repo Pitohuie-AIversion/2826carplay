@@ -1,0 +1,7 @@
+.quote-breakdown { margin-top: 22rpx; border: 1rpx solid var(--border,rgba(255, 255, 255, 0.09)); border-radius: 18rpx; overflow: hidden; background: var(--surface-card,rgba(6, 8, 12, 0.58)); }
+.quote-row,
+.quote-total { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; padding: 20rpx 22rpx; color: var(--text-muted,#bac1cc); font-size: 24rpx; }
+.quote-row + .quote-row { border-top: 1rpx solid var(--border,rgba(255, 255, 255, 0.055)); }
+.quote-total { border-top: 1rpx solid var(--border,rgba(82, 143, 255, 0.3)); background: rgba(82, 143, 255, 0.08); color: var(--text-primary,#fff); font-size: 29rpx; font-weight: 700; }
+.quote-rule { margin-top: 18rpx; font-size: 24rpx; color: var(--text-muted,#bac1cc); overflow-wrap: anywhere; }
+.quote-rule-label { margin-bottom: 8rpx; color: var(--text-primary,#eef2f8); font-size: 23rpx; font-weight: 600; }

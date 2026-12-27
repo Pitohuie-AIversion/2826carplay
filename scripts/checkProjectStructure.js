@@ -46,6 +46,12 @@ function collectPageRoutes(projectRoot, extraRootDirs) {
         if (entry.isDirectory()) {
           walk(absolutePath)
         } else if (entry.isFile() && entry.name.endsWith(".wxml")) {
+          const config = absolutePath.replace(/\.wxml$/, ".json")
+          if (fs.existsSync(config)) {
+            try {
+              if (JSON.parse(fs.readFileSync(config, "utf8")).component === true) return
+            } catch (error) { /* Invalid page configs must still be checked. */ }
+          }
           routes.push(
             normalizePath(
               path.relative(projectRoot, absolutePath).replace(/\.wxml$/, "")
@@ -56,7 +62,7 @@ function collectPageRoutes(projectRoot, extraRootDirs) {
     }
     walk(pagesRoot)
   })
-  return routes.sort()
+  return [...new Set(routes)].sort()
 }
 
 function collectCloudFunctionNames(projectRoot, functionRoot) {
@@ -75,9 +81,44 @@ function collectCloudFunctionNames(projectRoot, functionRoot) {
     .sort()
 }
 
+function checkSharedLayers(root, violations) {
+  const shared = path.join(root, "shared")
+  for (const layer of ["core", "services", "domains"]) {
+    const dir = path.join(shared, layer)
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      violations.push({ type: "missing_layer", path: "shared/" + layer, message: "共享模块目录缺失" })
+    }
+  }
+  if (!fs.existsSync(shared)) return
+  function inspect(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        inspect(file)
+        continue
+      }
+      if (!entry.name.endsWith(".js")) continue
+      const relative = normalizePath(path.relative(root, file))
+      if (dir === shared && !["index.js", "pageController.js"].includes(entry.name)) {
+        violations.push({ type: "flat_module", path: relative, message: "请将模块放入对应业务层" })
+      }
+      const source = fs.readFileSync(file, "utf8")
+      for (const [, spec] of source.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+        const target = path.posix.normalize(spec.startsWith(".")
+          ? path.posix.join(path.posix.dirname(relative), spec) : spec.replace(/^\//, ""))
+        if (/^pages(?:-admin)?\//.test(target)) {
+          violations.push({ type: "reverse_dependency", path: relative, message: "共享模块不得引用页面或管理分包 " + spec })
+        }
+      }
+    }
+  }
+  inspect(shared)
+}
+
 function checkProjectStructure(projectRoot) {
   const resolvedRoot = path.resolve(projectRoot)
   const violations = []
+  checkSharedLayers(resolvedRoot, violations)
   const appConfig = readJson(resolvedRoot, "app.json", violations)
   const cloudbaseConfig = readJson(resolvedRoot, "cloudbaserc.json", violations)
   const declaredPages =

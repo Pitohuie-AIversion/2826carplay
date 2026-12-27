@@ -1,20 +1,17 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { buildMonthView, normalizeMonthKey, shiftMonth } = require("../../shared/bookingCalendar")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
-const { formatToastTitle } = require("../../shared/uiFeedback")
+const { createPageController } = require("../../shared/pageController")
+const { getCacheRevision, invalidateBookingData } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { buildMonthView, normalizeMonthKey, shiftMonth } = require("./bookingCalendar")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { STATUS_TEXT_MAP, mapStatusClass } = require("../../shared/bookingStatus")
+} = require("../../shared/core/pageNativeAction")
+const { STATUS_TEXT_MAP, mapStatusClass } = require("../../shared/domains/bookingStatus")
 
-function getCalendarSnapshotKey(monthKey) {
-  return `booking_calendar_${monthKey || "current"}`
-}
-const BOOKING_CALENDAR_LOAD_TIMEOUT_MS = 15 * 1000
 const CALENDAR_SAVE_TIMEOUT_MS = 15 * 1000
 
 function creationSnapshotKey(action, payload) {
@@ -82,7 +79,6 @@ Page(themedPage({
     isCurrentMonth: true,
     monthTitle: "",
     selectedDate: "",
-    weekdayLabels: ["日", "一", "二", "三", "四", "五", "六"],
     calendarCells: [],
     selectedBookings: [],
     allBookings: [],
@@ -115,8 +111,19 @@ Page(themedPage({
     truncated: false
   },
 
+  getController() {
+    if (!this.controller) {
+      this.controller = createPageController(this, {
+        onNetworkReconnect() {
+          if (this.data.pageAuthorized && this.data.loadError) this.fetchBookings({ month: this.data.monthKey })
+        }
+      })
+    }
+    return this.controller
+  },
+
   onLoad(options) {
-    activatePageNativeActions(this)
+    this.getController()
     this._calendarHasShown = false
     this._calendarRefreshPending = false
     const monthKey = normalizeMonthKey("")
@@ -133,7 +140,6 @@ Page(themedPage({
         }
       })
     }
-    this.restoreCalendarSnapshot(monthKey)
     requirePagePermission(this, {
       required: "canManageBookings",
       noPermissionMessage: "无权查看预约日历",
@@ -141,36 +147,38 @@ Page(themedPage({
     })
   },
 
-  restoreCalendarSnapshot(monthKey) {
-    if (typeof wx === "undefined" || typeof wx.getStorageSync !== "function") {
-      return false
-    }
-    try {
-      const cached = wx.getStorageSync(getCalendarSnapshotKey(monthKey))
-      if (!cached || typeof cached !== "object") {
-        return false
-      }
-      const allBookings = Array.isArray(cached.list) ? cached.list : []
-      const allBlocks = Array.isArray(cached.blocks) ? cached.blocks : []
-      const allPriceRules = Array.isArray(cached.priceRules) ? cached.priceRules : []
-      const vehicles = Array.isArray(cached.vehicles) ? cached.vehicles : []
-      const vehicleOptions = vehicles.map((item) => `${item.name} · 日租${item.priceDay ? `￥${item.priceDay}` : "待定"}`)
-      this.setData({
-        allBookings,
-        allBlocks,
-        allPriceRules,
-        vehicles,
-        vehicleOptions,
-        ...vehicleSelectionState(vehicles, this.data.blockForm, this.data.priceForm),
-        truncated: Boolean(cached.truncated),
-        loading: false
-      })
-      this.applyCalendar()
-      this._hasCalendarSnapshot = true
-      return true
-    } catch (error) {
-      return false
-    }
+  // Booking and block details stay in this authorized page instance only.
+  // A write in any page retires every previously loaded month.
+  rememberCalendarSnapshot(month, result) {
+    if (!this.data.pageAuthorized) return
+    const snapshots = this._calendarMonths || (this._calendarMonths = new Map())
+    snapshots.set(month, { revision: getCacheRevision("calendar:"), savedAt: Date.now(), result })
+    if (snapshots.size > 3) snapshots.delete(snapshots.keys().next().value)
+  },
+
+  restoreCalendarSnapshot(month) {
+    const snapshot = this._calendarMonths && this._calendarMonths.get(month)
+    if (!this.data.pageAuthorized || !snapshot || snapshot.revision !== getCacheRevision("calendar:") ||
+        Date.now() - snapshot.savedAt > 60000) return false
+    this.applyCalendarSnapshot(snapshot.result)
+    this._hasCalendarSnapshot = true
+    return true
+  },
+
+  applyCalendarSnapshot(result) {
+    const vehicles = Array.isArray(result.vehicles) ? result.vehicles : []
+    this.setData({
+      loading: false,
+      loadError: "",
+      allBookings: Array.isArray(result.list) ? result.list : [],
+      allBlocks: Array.isArray(result.blocks) ? result.blocks : [],
+      allPriceRules: Array.isArray(result.priceRules) ? result.priceRules : [],
+      vehicles,
+      vehicleOptions: vehicles.map((item) => item.name + " · 日租" + (item.priceDay ? "￥" + item.priceDay : "待定")),
+      ...vehicleSelectionState(vehicles, this.data.blockForm, this.data.priceForm),
+      truncated: Boolean(result.truncated)
+    })
+    this.applyCalendar()
   },
 
   onPullDownRefresh() {
@@ -203,9 +211,9 @@ Page(themedPage({
     this._calendarRefreshPending = false
     disposeUnsavedChanges(this)
     cancelPagePermissionCheck(this)
-    cancelPageNativeActions(this)
-    this._bookingCalendarRequestId =
-      Number(this._bookingCalendarRequestId || 0) + 1
+    if (this.controller) this.controller.dispose()
+    else cancelPageNativeActions(this)
+    this._calendarMonths = null
     this._calendarSaveRequestId = Number(this._calendarSaveRequestId || 0) + 1
     this.finishBookingCalendarRequestEffects()
     if (this._calendarSaveTimer) {
@@ -252,7 +260,7 @@ Page(themedPage({
 
   handleDateTap(event) {
     if (this.data.isSavingCalendar) return
-    const date = String(event.currentTarget.dataset.date || "")
+    const date = String((event.detail && event.detail.date) || event.currentTarget.dataset.date || "")
     if (!date) {
       return
     }
@@ -273,7 +281,7 @@ Page(themedPage({
     }
     const action = beginPageNativeAction(this, { requireCurrent: true })
     wx.navigateTo({
-      url: `/pages/booking-manage-detail/booking-manage-detail?id=${id}`,
+      url: `/pages-admin/booking-manage-detail/booking-manage-detail?id=${id}`,
       fail: () => {
         if (!isPageNativeActionActive(this, action)) {
           return
@@ -331,8 +339,6 @@ Page(themedPage({
       input = null
     }
     this.finishBookingCalendarRequestEffects()
-    const requestId = Number(this._bookingCalendarRequestId || 0) + 1
-    this._bookingCalendarRequestId = requestId
     this._bookingCalendarRequestDone =
       typeof done === "function" ? done : null
 
@@ -345,104 +351,35 @@ Page(themedPage({
     }
     this._calendarRefreshPending = false
 
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      this.setData({
-        loading: false,
-        loadError: "云能力未初始化"
-      })
-      this.finishBookingCalendarRequestEffects()
-      return
-    }
-
-    const monthKey = String(input && input.month || this.data.monthKey || "")
-    const showSkeleton = !this._hasCalendarSnapshot
+    const month = String(input && input.month || this.data.monthKey || "")
+    const revision = getCacheRevision("calendar:")
+    this.setData({ loading: !this._hasCalendarSnapshot, loadError: "" })
     this._hasCalendarSnapshot = false
-    this.setData({
-      loading: showSkeleton,
-      loadError: ""
-    })
-    let settled = false
-    const finishRequest = () => {
-      if (settled || this._bookingCalendarRequestId !== requestId) {
-        return false
-      }
-      settled = true
-      this.finishBookingCalendarRequestEffects()
-      return true
-    }
-    const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
-      this.setData({
-        loading: false,
-        loadError: message || "预约日历加载失败"
-      })
-    }
-
-    this._bookingCalendarRequestTimer = setTimeout(() => {
-      handleFailure("日历加载超时，请重试")
-    }, BOOKING_CALENDAR_LOAD_TIMEOUT_MS)
-
-    const requestOptions = {
+    this.getController().read("month", {
       name: "bookingCalendarList",
-      data: {
-        month: monthKey
-      },
-      success: (res) => {
-        if (!finishRequest()) {
+      data: { month },
+      onSuccess: result => {
+        this.finishBookingCalendarRequestEffects()
+        if (revision !== getCacheRevision("calendar:")) {
+          this.fetchBookings({ month: this.data.monthKey })
           return
         }
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok) {
-          this.setData({
-            loading: false,
-            loadError: (result && result.message) || "预约日历加载失败"
-          })
-          return
-        }
-        if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
-          try {
-            wx.setStorageSync(getCalendarSnapshotKey(monthKey), {
-              list: result.list || [],
-              blocks: result.blocks || [],
-              priceRules: result.priceRules || [],
-              vehicles: result.vehicles || [],
-              truncated: Boolean(result.truncated)
-            })
-          } catch (e) {}
-        }
-        this.setData({
-          loading: false,
-          loadError: "",
-          allBookings: Array.isArray(result.list) ? result.list : [],
-          allBlocks: Array.isArray(result.blocks) ? result.blocks : [],
-          allPriceRules: Array.isArray(result.priceRules) ? result.priceRules : [],
-          vehicles: Array.isArray(result.vehicles) ? result.vehicles : [],
-          vehicleOptions: Array.isArray(result.vehicles) ? result.vehicles.map((item) => `${item.name} · 日租${item.priceDay ? `￥${item.priceDay}` : "待定"}`) : [],
-          ...vehicleSelectionState(Array.isArray(result.vehicles) ? result.vehicles : [], this.data.blockForm, this.data.priceForm),
-          truncated: Boolean(result.truncated)
-        })
-        this.applyCalendar()
+        this.rememberCalendarSnapshot(month, result)
+        this.applyCalendarSnapshot(result)
       },
-      fail: (error) => {
-        handleFailure(error && (error.errMsg || error.message))
-      },
-      complete: () => {}
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure(error && (error.errMsg || error.message))
-    }
+      onFailure: error => {
+        this.finishBookingCalendarRequestEffects()
+        const code = error && error.code
+        const message = error && (error.errMsg || error.message)
+        const loadError = code === "TIMEOUT" ? "日历加载超时，请重试"
+          : code === "CLOUD_UNAVAILABLE" ? "云能力未初始化" : message || "预约日历加载失败"
+        this.setData({ loading: false, loadError })
+      }
+    })
   },
 
   finishBookingCalendarRequestEffects() {
-    if (this._bookingCalendarRequestTimer) {
-      clearTimeout(this._bookingCalendarRequestTimer)
-      this._bookingCalendarRequestTimer = null
-    }
+    if (this.controller) this.controller.cancelRead("month")
     if (typeof this._bookingCalendarRequestDone === "function") {
       const done = this._bookingCalendarRequestDone
       this._bookingCalendarRequestDone = null
@@ -633,6 +570,7 @@ Page(themedPage({
     const showToast = (options) => {
       if (isPageNativeActionActive(this, nativeAction)) wx.showToast(options)
     }
+    this.finishBookingCalendarRequestEffects()
     this.setData({ isSavingCalendar: true, calendarSaveError: "" })
     let settled = false
     const finish = () => {
@@ -651,6 +589,7 @@ Page(themedPage({
     }
     this._calendarSaveTimer = setTimeout(() => {
       if (finish()) {
+        invalidateBookingData()
         showToast({ title: "保存超时，请重试", icon: "none" })
         refreshAfterSave()
       }
@@ -659,8 +598,10 @@ Page(themedPage({
       name: "vehicleCalendarManage",
       data: { action, ...requestPayload },
       success: (res) => {
-        if (!finish()) return
         const result = res && res.result
+        // The cloud write can finish after the editor is closed or has timed out.
+        if (result && (result.ok || result.code === "CALENDAR_VERSION_CONFLICT")) invalidateBookingData()
+        if (!finish()) return
         if (!result || !result.ok) {
           this.setData({ calendarSaveError: result && result.message || "保存失败，请重试" })
           showToast({ title: formatToastTitle(result && result.message, "保存失败"), icon: "none" })
@@ -674,6 +615,7 @@ Page(themedPage({
       },
       fail: () => {
         if (finish()) {
+          invalidateBookingData()
           showToast({ title: "保存失败，请重试", icon: "none" })
           refreshAfterSave()
         }

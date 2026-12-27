@@ -1,15 +1,15 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { STATUS_TEXT_MAP: BOOKING_STATUS_LABELS } = require("../../shared/bookingStatus")
-const { formatShortTime } = require("../../shared/formatTime")
+} = require("../../shared/core/pageNativeAction")
+const { STATUS_TEXT_MAP: BOOKING_STATUS_LABELS } = require("../../shared/domains/bookingStatus")
+const { formatShortTime } = require("../../shared/core/formatTime")
 const { computeAlerts } = require("../operationAlerts")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
 const VEHICLE_STATUS_LABELS = {
   idle: "可预约",
   active: "使用中",
@@ -308,7 +308,7 @@ Page(themedPage({
               : "当前没有待协调预约",
             value: pendingCoordination,
             tone: pendingCoordination ? "warning" : "success",
-            url: "/pages/booking-workbench/booking-workbench"
+            url: "/pages-admin/booking-workbench/booking-workbench"
           })
         } else if (permissions.canManageBookings) {
           alerts.push({
@@ -317,7 +317,7 @@ Page(themedPage({
             desc: "其他运营数据仍可正常查看",
             value: 0,
             tone: "neutral",
-            url: "/pages/booking-workbench/booking-workbench"
+            url: "/pages-admin/booking-workbench/booking-workbench"
           })
         }
         if (permissions.canManageVehicles && vehicleLoaded) {

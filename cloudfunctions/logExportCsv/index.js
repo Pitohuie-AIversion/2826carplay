@@ -22,8 +22,14 @@ const AUDIT_EXPORT_FIELDS = {
   bookingId: true,
   requestId: true,
   requestType: true,
+  imageAction: true,
+  cutoffDate: true,
   fromStatus: true,
   toStatus: true,
+  fromPriority: true,
+  toPriority: true,
+  fromCoordinationStatus: true,
+  toCoordinationStatus: true,
   changedKeys: true,
   createdAt: true
 }
@@ -80,10 +86,12 @@ function normalizeText(value, maxLength) {
 function normalizeInput(event) {
   const payload = event && typeof event === "object" ? event : {}
   const limitNumber = Number(payload.limit)
+  const logType = normalizeText(payload.logType, 20)
+  const filterLength = logType === "audit" ? 50 : 80
   return {
-    logType: normalizeText(payload.logType, 20),
-    filter: normalizeText(payload.filter, 80),
-    keyword: normalizeText(payload.keyword, 80).toUpperCase(),
+    logType,
+    filter: normalizeText(payload.filter, filterLength),
+    keyword: normalizeText(payload.keyword, filterLength).toUpperCase(),
     limit: Number.isFinite(limitNumber)
       ? Math.min(Math.max(Math.floor(limitNumber), 1), MAX_EXPORT_RECORDS)
       : MAX_EXPORT_RECORDS
@@ -156,8 +164,14 @@ function normalizeAuditLog(item) {
     bookingId: normalizeText(item && item.bookingId, 128),
     requestId: normalizeText(item && item.requestId, 128),
     requestType: normalizeText(item && item.requestType, 50),
+    imageAction: normalizeText(item && item.imageAction, 50),
+    cutoffDate: normalizeText(item && item.cutoffDate, 50),
     fromStatus: normalizeText(item && item.fromStatus, 50),
     toStatus: normalizeText(item && item.toStatus, 50),
+    fromPriority: normalizeText(item && item.fromPriority, 50),
+    toPriority: normalizeText(item && item.toPriority, 50),
+    fromCoordinationStatus: normalizeText(item && item.fromCoordinationStatus, 50),
+    toCoordinationStatus: normalizeText(item && item.toCoordinationStatus, 50),
     changedKeys: Array.isArray(item && item.changedKeys)
       ? item.changedKeys
           .map((value) => normalizeText(value, 80))
@@ -176,12 +190,13 @@ function normalizeErrorLog(item) {
     bookingId: normalizeText(item && item.bookingId, 128),
     targetStatus: normalizeText(item && item.targetStatus, 50),
     errorCode: normalizeText(item && item.errorCode, 80),
-    errorMessage: normalizeText(item && item.errorMessage, 1000),
+    errorMessage: normalizeText(item && item.errorMessage, 300),
     occurredAt: formatTime(item && item.occurredAt),
     createdAt: formatTime(item && item.createdAt)
   }
 }
 
+// Keep field order and limits in sync with the two independently deployed log lists.
 function auditSearchText(item) {
   return [
     item.action,
@@ -191,9 +206,15 @@ function auditSearchText(item) {
     item.bookingId,
     item.requestId,
     item.requestType,
+    item.imageAction,
+    item.cutoffDate,
+    item.changedKeys.join(","),
     item.fromStatus,
     item.toStatus,
-    item.changedKeys.join(",")
+    item.fromPriority,
+    item.toPriority,
+    item.fromCoordinationStatus,
+    item.toCoordinationStatus
   ]
     .filter(Boolean)
     .join(" ")
@@ -203,9 +224,9 @@ function auditSearchText(item) {
 function errorSearchText(item) {
   return [
     item.function,
-    item.stage,
     item.vehicleId,
     item.bookingId,
+    item.stage,
     item.targetStatus,
     item.errorCode,
     item.errorMessage,
@@ -261,11 +282,14 @@ async function writeAuditLogBestEffort(payload) {
 
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
   const input = normalizeInput(event)
 
   try {
-    if (!(await isAdminOpenid(openid))) {
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    if (!(web ? hasAdminRole(webRole) : await isAdminOpenid(openid))) {
       return createError("FORBIDDEN", "权限不足")
     }
     if (!["audit", "error"].includes(input.logType)) {
@@ -307,7 +331,13 @@ exports.main = async (event) => {
           "申请类型",
           "原状态",
           "目标状态",
-          "变更字段"
+          "变更字段",
+          "图片操作",
+          "清理截止日期",
+          "原优先级",
+          "目标优先级",
+          "原协调状态",
+          "目标协调状态"
         ]
       : [
           "时间",
@@ -332,7 +362,13 @@ exports.main = async (event) => {
             item.requestType,
             item.fromStatus,
             item.toStatus,
-            item.changedKeys.join("|")
+            item.changedKeys.join("|"),
+            item.imageAction,
+            item.cutoffDate,
+            item.fromPriority,
+            item.toPriority,
+            item.fromCoordinationStatus,
+            item.toCoordinationStatus
           ]
         : [
             item.createdAt || item.occurredAt,

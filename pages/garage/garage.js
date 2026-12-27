@@ -1,186 +1,21 @@
-const { themedPage } = require("../../shared/appearance")
-const { trackEvent } = require("../../shared/analytics")
-const { sanitizeAttribution, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const {
-  activatePageNativeActions,
-  beginPageNativeAction,
-  cancelPageNativeActions,
-  isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { preloadImages, clearExpiredCache } = require("../../shared/imageCache")
-const { onNetworkReconnect, onNetworkStatusChange, getNetworkState } = require("../../shared/networkStatus")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { createPerformanceHelpers } = require("../../shared/performance")
-const {
-  CATEGORY_LABEL_MAP: BASE_CATEGORY_LABEL_MAP,
-  getClientVehicleStatusText,
-  getClientVehicleStatusClass,
-  normalizeClientVehicleStatus
-} = require("../../shared/vehicleLabels")
-const mockCategories = require("../../data/categories")
+const { themedPage } = require("../../shared/core/appearance")
+const { tripState, tripMethods, cityPicker } = require("./garageTrip")
+const { isPageCurrent } = require("../../shared/core/pageNativeAction")
+const { getChinaToday } = require("../../shared/core/dateUtils")
+const { trackEvent } = require("../../shared/services/analytics")
+const { sanitizeAttribution, hasAttribution, isShareLanding, LIST_SHARE_IMAGE } = require("../../shared/domains/contentAttribution")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
+const { createPageController } = require("../../shared/index")
+const { getCached, setCache, getCacheRevision, GARAGE_KEY } = require("../../shared/services/cloudDataCache")
+const { preloadImages, clearExpiredCache, CARD_IMAGE, DETAIL_IMAGE } = require("../../shared/core/imageCache")
+const { onNetworkStatusChange, getNetworkState } = require("../../shared/core/networkStatus")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { getFilters, garageQueryKey, prepareCars, projectList, paginationFor,
+  buildCategoriesWithCount, canLoadGarageRemotely } = require("./garageList")
 
 const DEFAULT_GARAGE_SUBTITLE = "甄选座驾，为每一次出发预留专属席位"
-const GARAGE_LOAD_TIMEOUT_MS = 15 * 1000
-const SEARCH_DEBOUNCE_MS = 250
-const SNAPSHOT_MAX_AGE_MS = 60 * 1000
-
-function garageQueryKey(filters) {
-  return JSON.stringify([
-    filters.category || "all", filters.city || "", filters.keyword || "",
-    filters.availableOnly === true, filters.sortBy || "default",
-    filters.quickFilter || "all"
-  ])
-}
-
-const CATEGORY_LABEL_MAP = Object.assign({}, BASE_CATEGORY_LABEL_MAP)
-
-mockCategories.forEach((item) => {
-  CATEGORY_LABEL_MAP[item.id] = item.name
-})
-
-const normalizeGarageStatus = normalizeClientVehicleStatus
-
-function normalizeGarageSubtitle(value, fallback) {
-  const subtitle = String(value || "").trim()
-  if (!subtitle) {
-    return fallback || DEFAULT_GARAGE_SUBTITLE
-  }
-
-  return subtitle
-}
-
-function attachStatusClass(car) {
-  const normalizedStatus = normalizeClientVehicleStatus(car.status)
-  return {
-    ...car,
-    garageStatus: normalizedStatus,
-    statusText: getClientVehicleStatusText(car.status),
-    statusClass: getClientVehicleStatusClass(car.status)
-  }
-}
-
-function sortCars(carList) {
-  return carList
-    .slice()
-    .sort((prev, next) => {
-      const prevSort = Number(prev.sort || 0)
-      const nextSort = Number(next.sort || 0)
-      if (prevSort > 1000000 || nextSort > 1000000) {
-        return nextSort - prevSort
-      }
-
-      return prevSort - nextSort
-    })
-    .map(attachStatusClass)
-}
-
-function buildCategoriesWithCount(carList, serverCountMap) {
-  const countMap = serverCountMap && typeof serverCountMap === "object" ? { ...serverCountMap } : {}
-
-  if (!serverCountMap) carList.forEach((car) => {
-    const categoryId = String(car.category || "").trim()
-    if (!categoryId) {
-      return
-    }
-
-    countMap[categoryId] = (countMap[categoryId] || 0) + 1
-  })
-
-  const baseCategories = mockCategories
-    .map((item) => ({
-      id: String(item && item.id ? item.id : "").trim(),
-      name: String(item && item.name ? item.name : "").trim()
-    }))
-    .filter((item) => item.id)
-
-  const baseCategoryIds = baseCategories.map((item) => item.id)
-
-  const dynamicCategories = Object.keys(countMap)
-    .filter((id) => id !== "all" && !baseCategoryIds.includes(id))
-    .sort()
-    .map((id) => ({
-      id,
-      name: CATEGORY_LABEL_MAP[id] || id,
-      count: countMap[id]
-    }))
-
-  const mergedBase = baseCategories.map((item) => ({
-    id: item.id,
-    name: item.name || CATEGORY_LABEL_MAP[item.id] || item.id,
-    count: countMap[item.id] || 0
-  }))
-
-  return [
-    {
-      id: "all",
-      name: "全部",
-      count: Number.isFinite(Number(countMap.all)) ? Number(countMap.all) : carList.length
-    }
-  ]
-    .concat(mergedBase)
-    .concat(dynamicCategories)
-}
-
-function buildCategorySummary(categoryId, categories, filteredCars) {
-  const currentCategory = categories.find((category) => category.id === categoryId) || {}
-  const availableCars = filteredCars.filter((car) => normalizeGarageStatus(car.status) === "idle").length
-
-  return {
-    name: currentCategory.name || "",
-    total: filteredCars.length,
-    available: availableCars
-  }
-}
-
-function matchesCarSearch(car, keyword) {
-  const query = String(keyword || "").trim().toLowerCase()
-  if (!query) {
-    return true
-  }
-  const source = car && typeof car === "object" ? car : {}
-  const tags = Array.isArray(source.tags) ? source.tags : []
-  const searchText = [
-    source.name,
-    source.nickname,
-    source.brand,
-    source.category,
-    CATEGORY_LABEL_MAP[source.category],
-    source.location,
-    ...tags
-  ]
-    .map((value) => String(value || "").toLowerCase())
-    .join(" ")
-  return searchText.includes(query)
-}
-
-function canLoadGarageRemotely() {
-  return typeof wx !== "undefined" && wx.cloud && typeof wx.cloud.callFunction === "function"
-}
-
-function pickListCarFields(car) {
-  if (!car || typeof car !== "object") {
-    return car
-  }
-  const images = Array.isArray(car.images) ? car.images.slice(0, 4) : car.cover ? [car.cover] : []
-  return {
-    id: car.id,
-    name: car.name,
-    nickname: car.nickname,
-    brand: car.brand,
-    category: car.category,
-    priceDay: Number(car.priceDay) || 0,
-    priceText: car.priceText,
-    status: car.status,
-    statusText: car.statusText,
-    location: car.location,
-    tags: car.tags,
-    cover: car.cover,
-    coverPlaceholderText: car.coverPlaceholderText,
-    sort: car.sort,
-    images
-  }
-}
+const SNAPSHOT_MAX_AGE_MS = 60000
+const DEFAULT_FILTERS = { category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default" }
 
 Page(themedPage({
   data: {
@@ -202,11 +37,15 @@ Page(themedPage({
     sortBy: "default",
     cityOptions: [],
     selectedCity: "",
+    ...cityPicker([], ""),
+    trip: tripState(),
+    showHotSearch: false,
     searchKeyword: "",
     searchResultCount: 0,
     searchDebouncing: false,
     isOffline: false,
-    hotSearchKeywords: ["保时捷", "法拉利", "劳斯莱斯", "敞篷", "免押金"],
+    showingSnapshot: false,
+    hotSearchKeywords: ["保时捷", "宝马", "奥迪", "敞篷", "城市SUV"],
     categories: [],
     cars: [],
     filteredCars: [],
@@ -219,40 +58,24 @@ Page(themedPage({
     hasMore: false
   },
 
+  ...tripMethods,
   applyState(patch) { this.setData(patch) },
 
-  _initStubSearchDebounce() {
-    if (this._debouncedFilterSearch) return
-    let timer = null
-    const self = this
-    const fn = function (keyword) {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(function () {
-        timer = null
-        self._runFilteredCarsSearch(keyword)
-      }, 250)
+  getController() {
+    if (!this.controller) {
+      this.controller = createPageController(this, {
+        onNetworkReconnect() {
+          if (this.data.loadError || this.data.showingSnapshot) this.loadCars({ force: true })
+        }
+      })
+      this._debouncedFilterSearch = this.controller.debounce(keyword => this._runFilteredCarsSearch(keyword), 250)
     }
-    fn.cancel = function () {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-    }
-    this._debouncedFilterSearch = fn
+    return this.controller
   },
 
   onLoad(options) {
-    activatePageNativeActions(this)
-    const perf = createPerformanceHelpers(this)
-    this._perf = perf
-    this.applyState = perf.applyState
-    this.flushStateNow = perf.flushStateNow
-    this._debouncedFilterSearch = perf.debounce(
-      (keyword) => {
-        this._runFilteredCarsSearch(keyword)
-      },
-      SEARCH_DEBOUNCE_MS
-    )
+    this.getController()
+    this.refreshTrip()
     trackEvent("garage_view")
     const attribution = sanitizeAttribution(options)
     if (hasAttribution(attribution) && attribution.channel && attribution.channel !== "direct" && isShareLanding()) {
@@ -269,100 +92,40 @@ Page(themedPage({
       })
     }
     const app = typeof getApp === "function" ? getApp() : null
-    const env =
-      app &&
-      app.globalData &&
-      app.globalData.cloudEnvId
-        ? app.globalData.cloudEnvId
-        : undefined
+    this.applyState({ isOffline: !getNetworkState().isConnected })
+    this._unsubscribeNetworkStatus = onNetworkStatusChange(res => this.applyState({ isOffline: !res.isConnected }))
 
-    if (typeof wx !== "undefined" && wx.cloud && typeof wx.cloud.init === "function") {
-      try {
-        wx.cloud.init({
-          env,
-          traceUser: true
-        })
-      } catch (error) {}
+    const filters = getFilters(this.data)
+    const snapshot = getCached(GARAGE_KEY, SNAPSHOT_MAX_AGE_MS)
+    if (snapshot && garageQueryKey(snapshot.filters) === garageQueryKey(filters)) {
+      this.applyCars(snapshot.cars, snapshot.pagination, filters, { persist: false, savedAt: snapshot.savedAt })
     }
-
-    try {
-      const net = getNetworkState()
-      if (net && net.isConnected === false) {
-        this.setData({ isOffline: true })
-      }
-    } catch (e) {}
-
-    this._unsubscribeNetworkStatus = onNetworkStatusChange((res) => {
-      this.setData({ isOffline: !res.isConnected })
-    })
-
-    this._unsubscribeNetwork = onNetworkReconnect(() => {
-      this.setData({ isOffline: false })
-      if (this.data.loadError) {
-        this.loadCars()
-      }
-    })
-
-    // 1. 优先尝试从微信数据预拉取 (WeChat Background Fetch / Pre-fetch) 挂载车源
-    const prefetched = app && app.globalData && app.globalData._prefetchedGarageList
-    if (prefetched && (!this.data.cars || this.data.cars.length === 0)) {
-      const list = Array.isArray(prefetched) ? prefetched : prefetched.list
-      if (Array.isArray(list) && list.length > 0) {
-        const filters = {
-          category: this.data.currentCategory,
-          city: this.data.selectedCity,
-          keyword: this.data.searchKeyword,
-          availableOnly: this.data.availableOnly,
-          sortBy: this.data.sortBy
-        }
-        this.applyCars(list, prefetched.pagination || { total: list.length }, filters, { persist: false })
+    // Respect the original timestamp both on cold start and on late callbacks.
+    this._prefetch = data => {
+      if (!data || !this.data.initialLoading || getCacheRevision("vehicle:") !== 0 ||
+          garageQueryKey(getFilters(this.data)) !== garageQueryKey(DEFAULT_FILTERS)) return
+      const list = Array.isArray(data) ? data : data.list
+      const { _prefetchedGarageAt: savedAt = Date.now() } = (app && app.globalData) || {}
+      const age = Date.now() - savedAt
+      if (Number.isFinite(savedAt) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS && Array.isArray(list) && list.length) {
+        this.applyCars(list, data.pagination || { total: list.length }, DEFAULT_FILTERS, { persist: false, savedAt })
       }
     }
-
     if (app) {
-      app.onPrefetchGarageReady = (data) => {
-        if (!this.data.cars || this.data.cars.length === 0) {
-          const list = Array.isArray(data) ? data : data.list
-          if (Array.isArray(list) && list.length > 0) {
-            const filters = {
-              category: this.data.currentCategory,
-              city: this.data.selectedCity,
-              keyword: this.data.searchKeyword,
-              availableOnly: this.data.availableOnly,
-              sortBy: this.data.sortBy
-            }
-            this.applyCars(list, data.pagination || { total: list.length }, filters, { persist: false })
-          }
-        }
-      }
+      this._prefetch((app.globalData || {})._prefetchedGarageList)
+      app.onPrefetchGarageReady = this._prefetch
     }
-
-    try {
-      if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
-        const snapshot = wx.getStorageSync("garage_last_snapshot")
-        const filters = { category: this.data.currentCategory, city: this.data.selectedCity,
-          keyword: this.data.searchKeyword, availableOnly: this.data.availableOnly, sortBy: this.data.sortBy }
-        const age = snapshot && Date.now() - Number(snapshot.savedAt)
-        if (snapshot && Array.isArray(snapshot.cars) && age >= 0 && age < SNAPSHOT_MAX_AGE_MS &&
-            snapshot.filters && garageQueryKey(snapshot.filters) === garageQueryKey(filters)) {
-          this.applyCars(snapshot.cars, snapshot.pagination, filters, { persist: false, savedAt: snapshot.savedAt })
-        }
-      }
-    } catch (e) {}
   },
 
   onShow() {
+    this.refreshTrip()
     this.loadOperationConfig()
-    const now = Date.now()
-    const carsFresh =
-      Boolean(this._lastCarsLoadedAt) &&
-      now - this._lastCarsLoadedAt < 60 * 1000 &&
-      Array.isArray(this.data.cars) &&
-      this.data.cars.length > 0
-    if (!carsFresh) {
-      this.loadCars()
+    const changed = (this._carsDay && this._carsDay !== getChinaToday()) ||
+      (this._vehicleRevision !== undefined && this._vehicleRevision !== getCacheRevision("vehicle:"))
+    if (changed || !this._lastCarsLoadedAt || Date.now() - this._lastCarsLoadedAt >= SNAPSHOT_MAX_AGE_MS) {
+      this.loadCars({ force: changed })
     }
-    try { clearExpiredCache() } catch (e) {}
+    clearExpiredCache()
   },
 
   onPullDownRefresh() {
@@ -391,16 +154,25 @@ Page(themedPage({
     this.cancelOperationConfigRequest()
     this._cancelOperationConfigRequest = requestOperationConfig({
       force: Boolean(options && options.force),
+      onPreview: config => {
+        // Do not change route filters or dial cached contact numbers on first paint.
+        this.applyState({
+          pageTitle: config.garagePageTitle || this.data.pageTitle,
+          pageSubtitle: config.garagePageSubtitle || this.data.pageSubtitle,
+          announcementText: String(config.announcementText || "").trim()
+        })
+      },
       onSuccess: (config) => {
         const announcementText = String(config.announcementText || "").trim()
         const nextState = {
           pageTitle: config.garagePageTitle || this.data.pageTitle,
-          pageSubtitle: normalizeGarageSubtitle(config.garagePageSubtitle, this.data.pageSubtitle),
+          pageSubtitle: String(config.garagePageSubtitle || "").trim() || this.data.pageSubtitle,
           servicePhone: String(config.servicePhone || "").trim(),
           announcementText
         }
         if (Array.isArray(config.cityOptions)) {
           nextState.cityOptions = config.cityOptions
+          Object.assign(nextState, cityPicker(config.cityOptions, this.data.selectedCity))
         }
         if (Array.isArray(config.hotSearchKeywords) && config.hotSearchKeywords.length) {
           nextState.hotSearchKeywords = config.hotSearchKeywords
@@ -418,184 +190,80 @@ Page(themedPage({
   },
 
   finishCarsLoadEffects() {
-    if (this._carsLoadTimer) {
-      clearTimeout(this._carsLoadTimer)
-      this._carsLoadTimer = null
-    }
-    if (typeof this._carsLoadDone === "function") {
-      const done = this._carsLoadDone
-      this._carsLoadDone = null
-      try {
-        done()
-      } catch (error) {}
-    }
+    const done = this._carsLoadDone
+    this._carsLoadDone = null
+    if (typeof done === "function") done()
   },
 
-  loadCars(input) {
-    const append = Boolean(input && input.append)
-    const force = Boolean(input && input.force)
-    const category = (input && input.category !== undefined) ? input.category : this.data.currentCategory
-    const city = (input && input.city !== undefined) ? input.city : this.data.selectedCity
-    const keyword = (input && input.keyword !== undefined) ? input.keyword : this.data.searchKeyword
-    const availableOnly = (input && typeof input.availableOnly === "boolean") ? input.availableOnly : this.data.availableOnly
-    const sortBy = (input && input.sortBy !== undefined) ? input.sortBy : (this.data.sortBy || "default")
-    const nextPage = append ? this.data.page + 1 : 0
+  loadCars(input = {}) {
+    const { done } = input
+    const day = getChinaToday()
+    const crossedDay = this._carsDay && this._carsDay !== day
+    const append = Boolean(input.append) && !crossedDay
+    const force = Boolean(input.force || crossedDay)
     if (this.data.loadingCars && !force) {
-      if (input && typeof input.done === "function") {
-        try { input.done() } catch (e) {}
-      }
+      if (typeof done === "function") done()
       return
     }
-
-    if (force) {
+    const controller = this.getController()
+    const filters = getFilters(this.data, input)
+    const page = append ? this.data.page + 1 : 0
+    this.finishCarsLoadEffects()
+    this._carsLoadDone = done
+    this._vehicleRevision = getCacheRevision("vehicle:")
+    this._carsDay = day
+    if (crossedDay) this._lastCarsLoadedAt = 0
+    this.applyState(crossedDay ? {
+      loadingCars: true, initialLoading: true, showingSnapshot: false, cars: [], filteredCars: [],
+      categories: [], page: 0, hasMore: false, total: 0, categorySummary: { name: "", total: 0, available: 0 }
+    } : { loadingCars: true })
+    const stale = () => {
+      if (day === getChinaToday() && this._vehicleRevision === getCacheRevision("vehicle:")) return false
       this.finishCarsLoadEffects()
-    }
-
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      this.setCarsLoadError("云能力未初始化，请稍后重试")
-      if (input && typeof input.done === "function") {
-        try { input.done() } catch (e) {}
-      }
-      return
-    }
-
-    this._carsLoadDone = input && typeof input.done === "function" ? input.done : null
-    this.applyState({
-      loadingCars: true
-    })
-
-    const requestId = Number(this._carsRequestId || 0) + 1
-    this._carsRequestId = requestId
-    const feedbackAction = beginPageNativeAction(this, { requireCurrent: true })
-    let settled = false
-    const finishRequest = () => {
-      if (settled || this._carsRequestId !== requestId) {
-        return false
-      }
-      settled = true
-      this.finishCarsLoadEffects()
+      this.applyState({ loadingCars: false })
+      if (isPageCurrent(this)) this.loadCars({ ...getFilters(this.data), force: true })
       return true
     }
-
-    this._carsLoadTimer = setTimeout(() => {
-      if (!finishRequest()) {
-        return
-      }
+    const onFailure = (error = {}) => {
+      if (stale()) return
+      this.finishCarsLoadEffects()
+      const timeout = error.code === "TIMEOUT"
       if (append) {
         this.applyState({ loadingCars: false })
-        if (isPageNativeActionActive(this, feedbackAction)) wx.showToast({
-          title: "加载超时，请重试",
-          icon: "none"
-        })
-        return
+        controller.showToast(timeout ? "加载超时，请重试" : "加载更多失败")
+      } else if (this.data.cars.length && this._listQuery === garageQueryKey(filters) &&
+                 this._listRevision === getCacheRevision("vehicle:")) {
+        this.applyState({ loadingCars: false, showingSnapshot: true })
+      } else {
+        const message = timeout ? "加载超时，请检查网络后重试" : error.errMsg || error.message
+        this.setCarsLoadError(message)
       }
-      this.setCarsLoadError("加载超时，请检查网络后重试")
-    }, GARAGE_LOAD_TIMEOUT_MS)
-
-    const handleFailure = (error) => {
-      if (!finishRequest()) {
-        return
-      }
-      if (append) {
-        this.applyState({
-          loadingCars: false
-        })
-        if (isPageNativeActionActive(this, feedbackAction)) wx.showToast({
-          title: "加载更多失败",
-          icon: "none"
-        })
-        return
-      }
-      this.setCarsLoadError((error && (error.errMsg || error.message)) || "车辆列表加载失败，请稍后重试")
     }
-
-    const requestOptions = {
+    controller.read("cars", {
       name: "garageVehicleList",
-      data: {
-        page: nextPage,
-        pageSize: this.data.pageSize,
-        keyword,
-        city,
-        category,
-        availableOnly,
-        sortBy,
-        refreshStats: force && !append,
-        skipStats: append
-      },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
-        }
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok || !Array.isArray(result.list)) {
-          if (append) {
-            this.applyState({ loadingCars: false })
-            if (isPageNativeActionActive(this, feedbackAction)) wx.showToast({ title: "加载更多失败", icon: "none" })
-            return
-          }
-          this.setCarsLoadError((result && result.message) || "车辆列表加载失败，请稍后重试")
-          return
-        }
-
+      data: { ...filters, page, pageSize: this.data.pageSize, refreshStats: force && !append, skipStats: append },
+      onFailure,
+      onSuccess: result => {
+        if (stale()) return
+        if (!Array.isArray(result.list)) return onFailure(result)
+        this.finishCarsLoadEffects()
         if (!append) this._lastCarsLoadedAt = Date.now()
-        const nextCars = append ? this.data.cars.concat(result.list) : result.list
-        const pagination = {
-          ...(append ? this._carsPagination : {}),
-          page: Number.isInteger(result.page) ? result.page : nextPage,
-          hasMore: Boolean(result.hasMore)
-        }
-        for (const key of ["total", "searchedTotal", "categoryTotal", "availableCount"]) {
-          if (result[key] !== undefined && Number.isFinite(Number(result[key]))) pagination[key] = Number(result[key])
-        }
-        if (!Number.isFinite(pagination.total)) pagination.total = nextCars.length
-        if (Object.prototype.hasOwnProperty.call(result, "truncated")) pagination.truncated = Boolean(result.truncated)
-        if (result.categoryCounts && typeof result.categoryCounts === "object") pagination.categoryCounts = result.categoryCounts
-        this.applyCars(nextCars, pagination, {
-          category,
-          city,
-          keyword,
-          availableOnly,
-          sortBy
-        }, {
+        const cars = append ? this.data.cars.concat(result.list) : result.list
+        const pagination = paginationFor(result, page, cars.length, append ? this._carsPagination : {})
+        this.applyCars(cars, pagination, filters, {
           savedAt: append ? this._carsSnapshotSavedAt : this._lastCarsLoadedAt
         })
-      },
-      fail: handleFailure
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure(error)
-    }
+      }
+    })
   },
 
   onUnload() {
-    if (typeof this._unsubscribeNetworkStatus === "function") {
-      this._unsubscribeNetworkStatus()
-      this._unsubscribeNetworkStatus = null
-    }
+    if (this._unsubscribeNetworkStatus) this._unsubscribeNetworkStatus()
     const app = typeof getApp === "function" ? getApp() : null
-    if (app && app.onPrefetchGarageReady) {
-      app.onPrefetchGarageReady = null
-    }
-    cancelPageNativeActions(this)
-    this._carsRequestId = Number(this._carsRequestId || 0) + 1
+    if (app && app.onPrefetchGarageReady === this._prefetch) app.onPrefetchGarageReady = null
     this.cancelOperationConfigRequest()
     this.finishCarsLoadEffects()
-    if (this._carsLoadTimer) {
-      clearTimeout(this._carsLoadTimer)
-      this._carsLoadTimer = null
-    }
-    this.clearSearchDebounce()
-    if (typeof this._unsubscribeNetwork === "function") {
-      this._unsubscribeNetwork()
-      this._unsubscribeNetwork = null
-    }
-    if (this._perf && typeof this._perf.dispose === "function") {
-      try { this._perf.dispose() } catch (e) {}
-      this._perf = null
-    }
+    if (this.controller) this.controller.dispose()
   },
 
   cancelOperationConfigRequest() {
@@ -605,21 +273,11 @@ Page(themedPage({
     }
   },
 
-  clearSearchDebounce() {
-    if (this._debouncedFilterSearch && typeof this._debouncedFilterSearch.cancel === "function") {
-      try { this._debouncedFilterSearch.cancel() } catch (e) {}
-    }
-    if (!this._searchDebounceTimer) {
-      return
-    }
-    clearTimeout(this._searchDebounceTimer)
-    this._searchDebounceTimer = null
-  },
-
   setCarsLoadError(message) {
     this._lastCarsLoadedAt = 0
     this.applyState({
       loadError: true,
+      showingSnapshot: false,
       initialLoading: false,
       loadingCars: false,
       loadErrorText: String(message || "车辆列表加载失败，请稍后重试"),
@@ -638,282 +296,111 @@ Page(themedPage({
     })
   },
 
-  applyCars(carList, pagination, filterParams, options) {
-    const uniqueCars = []
-    const ids = new Set()
-    ;(Array.isArray(carList) ? carList : []).forEach((car) => {
-      const id = String((car && car.id) || "").trim()
-      if (!id || ids.has(id)) {
-        return
-      }
-      ids.add(id)
-      uniqueCars.push(pickListCarFields(car))
-    })
-    const sortedCars = sortCars(uniqueCars)
-    const categories = buildCategoriesWithCount(sortedCars, pagination && pagination.categoryCounts)
-    const categoryIds = categories.map((item) => item.id)
-    const params = filterParams && typeof filterParams === "object" ? filterParams : {}
-    const requestedCategory = params.category !== undefined ? params.category : this.data.currentCategory
-    const nextCategory = categoryIds.includes(requestedCategory) ? requestedCategory : "all"
-    const nextPagination = pagination || {}
-    const currentCategory = nextCategory
-    const availableOnly = typeof params.availableOnly === "boolean" ? params.availableOnly : !!this.data.availableOnly
-    const searchKeyword = typeof params.keyword === "string" ? params.keyword : (this.data.searchKeyword || "")
-    const selectedCity = typeof params.city === "string" ? params.city : (this.data.selectedCity || "")
-    const sortBy = typeof params.sortBy === "string" ? params.sortBy : (this.data.sortBy || "default")
-
-    const categoryCars =
-      currentCategory === "all"
-        ? sortedCars
-        : sortedCars.filter((car) => car.category === currentCategory)
-    const statusCars = availableOnly
-      ? categoryCars.filter((car) => normalizeGarageStatus(car.status) === "idle")
-      : categoryCars
-    const cityCars = selectedCity
-      ? statusCars.filter((car) => String((car && car.location) || "").toLowerCase().includes(selectedCity.toLowerCase()))
-      : statusCars
-    let filteredCars = cityCars
-      .filter((car) => matchesCarSearch(car, searchKeyword))
-    if (sortBy === "price_asc") {
-      filteredCars.sort((a, b) => (Number(a.priceDay) || 0) - (Number(b.priceDay) || 0))
-    } else if (sortBy === "price_desc") {
-      filteredCars.sort((a, b) => (Number(b.priceDay) || 0) - (Number(a.priceDay) || 0))
-    }
-    const serverSummary = nextPagination
-    this._carsPagination = { ...nextPagination }
-    this._carsSnapshotSavedAt = options && Number.isFinite(options.savedAt) ? options.savedAt : Date.now()
-
-    const searchResultCount = serverSummary && Number.isFinite(serverSummary.total)
-      ? serverSummary.total
-      : filteredCars.length
-    const categorySummary = serverSummary && Number.isFinite(serverSummary.categoryTotal)
-      ? {
-          name: (categories.find((item) => item.id === currentCategory) || {}).name || "",
-          total: serverSummary.categoryTotal,
-          available: Number.isFinite(serverSummary.availableCount) ? serverSummary.availableCount : 0
-        }
-      : buildCategorySummary(currentCategory, categories, selectedCity ? cityCars : categoryCars)
-
+  applyCars(carList, pagination = {}, filterParams, options = {}) {
+    const savedAt = Number.isFinite(options.savedAt) ? options.savedAt : Date.now()
+    if (options.persist === false && getChinaToday(savedAt) !== getChinaToday()) return
+    const cars = prepareCars(carList)
+    const categories = buildCategoriesWithCount(cars, pagination.categoryCounts)
+    const filters = getFilters(this.data, filterParams)
+    if (!categories.some(item => item.id === filters.category)) filters.category = "all"
+    this._carsPagination = { ...pagination }
+    this._carsSnapshotSavedAt = savedAt
+    this._carsDay = getChinaToday(savedAt)
+    this._listQuery = garageQueryKey(filters)
+    this._listRevision = getCacheRevision("vehicle:")
     this.applyState({
-      loadError: false,
-      initialLoading: false,
-      loadingCars: false,
-      categories,
-      cars: sortedCars,
-      filteredCars,
-      currentCategory,
-      availableOnly,
-      selectedCity,
-      searchKeyword,
-      searchResultCount,
-      sortBy,
-      categorySummary,
-      searchDebouncing: false,
-      page: Number.isInteger(nextPagination.page) ? nextPagination.page : 0,
-      total: nextPagination && "total" in nextPagination ? nextPagination.total : sortedCars.length,
-      truncated: Boolean(nextPagination && nextPagination.truncated),
-      hasMore: Boolean(nextPagination && nextPagination.hasMore)
+      ...projectList(cars, categories, filters, pagination),
+      cars, categories,
+      showingSnapshot: options.persist === false,
+      loadError: false, initialLoading: false, searchDebouncing: false,
+      loadingCars: options.persist === false && this.data.loadingCars,
+      page: Number.isInteger(pagination.page) ? pagination.page : 0,
+      total: "total" in pagination ? pagination.total : cars.length,
+      truncated: Boolean(pagination.truncated), hasMore: Boolean(pagination.hasMore)
     })
-
-    const topCovers = sortedCars.slice(0, 6).map((c) => c.cover).filter(Boolean)
-    if (topCovers.length) {
-      try {
-        preloadImages(topCovers, { priority: 30 })
-      } catch (e) {}
-    }
-    if ((!options || options.persist !== false) && typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
-      try {
-        wx.setStorageSync("garage_last_snapshot", {
-          cars: sortedCars,
-          pagination: serverSummary,
-          filters: { category: currentCategory, city: selectedCity, keyword: searchKeyword, availableOnly, sortBy },
-          savedAt: this._carsSnapshotSavedAt
-        })
-      } catch (e) {}
+    const covers = cars.slice(0, 6).map(car => car.cover).filter(Boolean)
+    if (covers.length) preloadImages(covers, { priority: 30, imageTransform: CARD_IMAGE })
+    // Avoid persisting free-text searches and unbounded pagination.
+    if (options.persist !== false && !filters.keyword && !pagination.page) {
+      setCache(GARAGE_KEY, { cars, pagination, filters, savedAt: this._carsSnapshotSavedAt })
     }
   },
 
-  filterCars(categoryId, availableOnlyInput, searchKeywordInput, serverSummary, keepSearchDebouncing, selectedCityInput, sortByInput) {
-    const nextCategory = categoryId || "all"
-    const availableOnly =
-      typeof availableOnlyInput === "boolean" ? availableOnlyInput : this.data.availableOnly
-    const searchKeyword =
-      typeof searchKeywordInput === "string" ? searchKeywordInput : this.data.searchKeyword
-    const selectedCity =
-      typeof selectedCityInput === "string" ? selectedCityInput : this.data.selectedCity
-    const sortBy =
-      typeof sortByInput === "string" ? sortByInput : (this.data.sortBy || "default")
-    const categoryCars =
-      nextCategory === "all"
-        ? this.data.cars.slice()
-        : this.data.cars.filter((car) => car.category === nextCategory)
-    const statusCars = availableOnly
-      ? categoryCars.filter((car) => normalizeGarageStatus(car.status) === "idle")
-      : categoryCars
-    const cityCars = selectedCity
-      ? statusCars.filter((car) => String((car && car.location) || "").toLowerCase().includes(selectedCity.toLowerCase()))
-      : statusCars
-    const filteredCars = cityCars
-      .filter((car) => matchesCarSearch(car, searchKeyword))
-    let sortedCars = filteredCars.slice()
-    if (sortBy === "price_asc") {
-      sortedCars.sort((a, b) => (Number(a.priceDay) || 0) - (Number(b.priceDay) || 0))
-    } else if (sortBy === "price_desc") {
-      sortedCars.sort((a, b) => (Number(b.priceDay) || 0) - (Number(a.priceDay) || 0))
-    }
+  filterCars(category, availableOnly, keyword) {
+    this.applyState(projectList(this.data.cars, this.data.categories,
+      getFilters(this.data, { category, availableOnly, keyword })))
+  },
 
+  changeFilters(input) {
+    if (this._debouncedFilterSearch) this._debouncedFilterSearch.cancel()
+    const filters = getFilters(this.data, input)
     this.applyState({
-      currentCategory: nextCategory,
-      availableOnly,
-      searchKeyword,
-      selectedCity,
-      sortBy,
-      searchResultCount: serverSummary && Number.isFinite(serverSummary.total)
-        ? serverSummary.total
-        : sortedCars.length,
-      filteredCars: sortedCars,
-      categorySummary: serverSummary && Number.isFinite(serverSummary.categoryTotal)
-        ? {
-            name: (this.data.categories.find((item) => item.id === nextCategory) || {}).name || "",
-            total: serverSummary.categoryTotal,
-            available: Number.isFinite(serverSummary.availableCount) ? serverSummary.availableCount : 0
-          }
-        : buildCategorySummary(nextCategory, this.data.categories, selectedCity ? cityCars : categoryCars),
-      searchDebouncing: keepSearchDebouncing ? Boolean(this.data.searchDebouncing) : false
+      ...projectList(this.data.cars, this.data.categories, filters),
+      ...cityPicker(this.data.cityOptions, filters.city),
+      searchDebouncing: false, showHotSearch: false
     })
+    if (canLoadGarageRemotely()) this.loadCars({ ...filters, force: true })
   },
 
   _runFilteredCarsSearch(keyword) {
-    const resolvedKeyword = typeof keyword === "string" ? keyword : this.data.searchKeyword
-    this.filterCars(this.data.currentCategory, this.data.availableOnly, resolvedKeyword, null, false, this.data.selectedCity, this.data.sortBy)
-    if (canLoadGarageRemotely()) {
-      this.setData({ searchDebouncing: false })
-      this.loadCars({ force: true, keyword: resolvedKeyword, sortBy: this.data.sortBy })
-    } else {
-      this.applyState({ searchDebouncing: false })
-    }
+    this.changeFilters({ keyword })
   },
 
   handleSearchInput(event) {
     const keyword = String((event.detail && event.detail.value) || "").slice(0, 50)
-    // Invalidate immediately; a response during the debounce window belongs to
-    // the previous query and must not replace the new input or its pagination.
-    this._carsRequestId = Number(this._carsRequestId || 0) + 1
+    this.getController().cancelRead("cars")
     this.finishCarsLoadEffects()
-    this.applyState({
-      loadingCars: false,
-      searchKeyword: keyword,
-      searchDebouncing: canLoadGarageRemotely()
-    })
-    this.filterCars(this.data.currentCategory, this.data.availableOnly, keyword, null, true, this.data.selectedCity, this.data.sortBy)
-    this._initStubSearchDebounce()
-    if (this._debouncedFilterSearch) {
-      this._debouncedFilterSearch(keyword)
-    }
+    this.applyState({ loadingCars: false, searchDebouncing: canLoadGarageRemotely() })
+    this.filterCars(this.data.currentCategory, this.data.availableOnly, keyword)
+    this._debouncedFilterSearch(keyword)
   },
 
   handleSearchConfirm(event) {
     const value = event && event.detail && event.detail.value
-    const keyword = String(value === undefined ? this.data.searchKeyword || "" : value).slice(0, 50)
-    this.clearSearchDebounce()
-    this._runFilteredCarsSearch(keyword)
+    this._runFilteredCarsSearch(String(value === undefined ? this.data.searchKeyword : value).slice(0, 50))
   },
 
   handleClearSearch() {
-    if (this.data.searchKeyword) {
-      this.clearSearchDebounce()
-      this.filterCars(this.data.currentCategory, this.data.availableOnly, "", null, false, this.data.selectedCity, this.data.sortBy)
-      if (canLoadGarageRemotely()) {
-        this.loadCars({ force: true, keyword: "", sortBy: this.data.sortBy })
-      }
-    }
+    this.changeFilters({ keyword: "" })
   },
 
   handleCityFilterTap(event) {
-    const city = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.city) || "").trim()
-    const nextCity = city === this.data.selectedCity ? "" : city
-    this.clearSearchDebounce()
-    this.filterCars(this.data.currentCategory, this.data.availableOnly, this.data.searchKeyword, null, false, nextCity, this.data.sortBy)
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, city: nextCity, sortBy: this.data.sortBy })
-    }
+    const city = String(event.currentTarget.dataset.city || "").trim()
+    this.changeFilters({ city: city === this.data.selectedCity ? "" : city })
   },
 
   handleCategoryTap(event) {
-    const { categoryId } = event.currentTarget.dataset
-
-    if (!categoryId || categoryId === this.data.currentCategory) {
-      return
-    }
-
-    this.clearSearchDebounce()
-    this.filterCars(categoryId, this.data.availableOnly, this.data.searchKeyword, null, false, this.data.selectedCity, this.data.sortBy)
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, category: categoryId, sortBy: this.data.sortBy })
-    }
+    const category = event.currentTarget.dataset.categoryId
+    if (category && category !== this.data.currentCategory) this.changeFilters({ category })
   },
 
   handleAvailabilityFilterTap(event) {
-    const mode = String(event.currentTarget.dataset.mode || "")
-    const availableOnly = mode === "available"
-    if (availableOnly === this.data.availableOnly) {
-      return
-    }
-    this.clearSearchDebounce()
-    this.filterCars(this.data.currentCategory, availableOnly, this.data.searchKeyword, null, false, this.data.selectedCity, this.data.sortBy)
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, availableOnly, sortBy: this.data.sortBy })
-    }
+    const availableOnly = event.currentTarget.dataset.mode === "available"
+    if (availableOnly !== this.data.availableOnly) this.changeFilters({ availableOnly })
   },
 
   handleShowAllStatuses() {
-    if (this.data.availableOnly) {
-      this.clearSearchDebounce()
-      this.filterCars(this.data.currentCategory, false, this.data.searchKeyword, null, false, this.data.selectedCity, this.data.sortBy)
-      if (canLoadGarageRemotely()) {
-        this.loadCars({ force: true, availableOnly: false, sortBy: this.data.sortBy })
-      }
-    }
+    if (this.data.availableOnly) this.changeFilters({ availableOnly: false })
   },
 
   handleSortChange(event) {
-    const sort = String(event.currentTarget.dataset.sort || "default").trim()
-    if (sort === this.data.sortBy) {
-      return
-    }
+    const sortBy = String(event.currentTarget.dataset.sort || "default").trim()
+    if (sortBy === this.data.sortBy) return
     triggerHapticFeedback("light")
-    this.setData({ sortBy: sort })
-    this.filterCars(
-      this.data.currentCategory,
-      this.data.availableOnly,
-      this.data.searchKeyword,
-      null,
-      false,
-      this.data.selectedCity,
-      sort
-    )
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, sortBy: sort })
-    }
+    this.changeFilters({ sortBy })
   },
 
   handleHotSearchTap(event) {
-    const keyword = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.keyword) || "").trim()
+    const keyword = String(event.currentTarget.dataset.keyword || "").trim()
     if (!keyword) return
     triggerHapticFeedback("light")
-    this.setData({ searchKeyword: keyword, searchDebouncing: false })
-    this.filterCars(
-      this.data.currentCategory,
-      this.data.availableOnly,
-      keyword,
-      null,
-      false,
-      this.data.selectedCity,
-      this.data.sortBy
-    )
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, keyword, sortBy: this.data.sortBy })
-    }
+    this.changeFilters({ keyword })
+  },
+
+  handleResetAllFilters() {
+    triggerHapticFeedback("selection")
+    this.handleClearTrip()
+    this.changeFilters(DEFAULT_FILTERS)
   },
 
   handleLoadMore() {
@@ -951,7 +438,7 @@ Page(themedPage({
       }
       if (preloadUrls.length) {
         try {
-          preloadImages(preloadUrls.slice(0, 4), { priority: 90 })
+          preloadImages(preloadUrls.slice(0, 4), { priority: 90, imageTransform: DETAIL_IMAGE })
         } catch (e) {}
       }
       try {
@@ -962,12 +449,14 @@ Page(themedPage({
       } catch (e) {}
     }
 
-    const action = beginPageNativeAction(this, { requireCurrent: true })
+    const action = this.getController().beginAction()
     const cityParam = this.data.selectedCity ? `&city=${encodeURIComponent(this.data.selectedCity)}` : ""
+    const { startDate, endDate } = this.refreshTrip()
+    const dates = startDate ? `&startDate=${startDate}&endDate=${endDate}` : ""
     wx.navigateTo({
-      url: `/pages/car-detail/car-detail?carId=${carId}${cityParam}`,
+      url: `/pages/car-detail/car-detail?carId=${encodeURIComponent(carId)}${cityParam}${dates}`,
       fail: () => {
-        if (!isPageNativeActionActive(this, action)) {
+        if (!this.controller.isActionActive(action)) {
           return
         }
         wx.showToast({
@@ -990,11 +479,11 @@ Page(themedPage({
 
     trackEvent("phone_call")
 
-    const action = beginPageNativeAction(this, { requireCurrent: true })
+    const action = this.getController().beginAction()
     wx.makePhoneCall({
       phoneNumber: phone,
       fail: (error) => {
-        if (!isPageNativeActionActive(this, action)) {
+        if (!this.controller.isActionActive(action)) {
           return
         }
         const message = error && (error.errMsg || error.message)
@@ -1025,22 +514,6 @@ Page(themedPage({
     this.setData({ announcementDismissed: true })
   },
 
-  handleResetAllFilters() {
-    triggerHapticFeedback("selection")
-    this.clearSearchDebounce()
-    this.applyState({
-      currentCategory: "all",
-      selectedCity: "",
-      availableOnly: false,
-      sortBy: "default",
-      searchKeyword: ""
-    })
-    this.filterCars("all", false, "", null, false, "", "default")
-    if (canLoadGarageRemotely()) {
-      this.loadCars({ force: true, category: "all", city: "", keyword: "", availableOnly: false, sortBy: "default" })
-    }
-  },
-
   onShareAppMessage() {
     trackEvent("share")
     const params = ["channel=wechat_share"]
@@ -1049,18 +522,20 @@ Page(themedPage({
     if (this.data.sortBy && this.data.sortBy !== "default") params.push(`sortBy=${encodeURIComponent(this.data.sortBy)}`)
     return {
       title: "爱迦租车",
+      imageUrl: LIST_SHARE_IMAGE,
       path: `/pages/garage/garage?${params.join("&")}`
     }
   },
 
   onShareTimeline() {
     trackEvent("share")
-    const params = ["channel=timeline_share"]
+    const params = ["channel=moments"]
     if (this.data.currentCategory && this.data.currentCategory !== "all") params.push(`category=${encodeURIComponent(this.data.currentCategory)}`)
     if (this.data.selectedCity) params.push(`city=${encodeURIComponent(this.data.selectedCity)}`)
     if (this.data.sortBy && this.data.sortBy !== "default") params.push(`sortBy=${encodeURIComponent(this.data.sortBy)}`)
     return {
       title: `${this.data.pageTitle || "爱迦租车"} · ${this.data.pageSubtitle || "甄选座驾，为每一次出发预留专属席位"}`,
+      imageUrl: LIST_SHARE_IMAGE,
       query: params.join("&")
     }
   }

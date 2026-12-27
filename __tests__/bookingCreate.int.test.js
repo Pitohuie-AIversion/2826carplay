@@ -554,10 +554,10 @@ describe("cloudfunctions/bookingCreate integration", () => {
     expect(mocks.db.runTransaction).toHaveBeenCalledTimes(1)
   })
 
-  test("请求哈希绑定原始内容，后续编辑预约不破坏同请求成功重试", async () => {
+  test.each(["direct", "moments"])("请求哈希绑定原始内容，后续编辑预约不破坏同请求成功重试与 %s 归因", async channel => {
     const mocks = createMockDb({ vehicleData: { name: "预约车辆", status: "idle" } })
     const mod = await loadBookingCreateWith({ openid: "user_openid", mockDb: mocks.db })
-    const input = { vehicleId: "car_1", userName: "联系人", phone: "13800138000", startDate: "2099-08-01", endDate: "2099-08-02", city: "杭州", pickupLocation: "门店A", returnLocation: "还车B", note: "原始备注", requestId: "hash_request_1234", attribution: { contentId: "guide_1", channel: "direct", scene: "weekend_trip" } }
+    const input = { vehicleId: "car_1", userName: "联系人", phone: "13800138000", startDate: "2099-08-01", endDate: "2099-08-02", city: "杭州", pickupLocation: "门店A", returnLocation: "还车B", note: "原始备注", requestId: "hash_request_1234", attribution: { contentId: "guide_1", channel, scene: "weekend_trip" } }
     const first = await mod.main(input)
     const created = mocks.bookingsDocSet.mock.calls[0][0].data
     expect(created.requestPayloadHash).toMatch(/^[a-f0-9]{64}$/)

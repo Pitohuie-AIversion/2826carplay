@@ -4,7 +4,7 @@ const {
   getHandoverFileName,
   WECHAT_PAY_SCORE_RENTAL_FEE_CATEGORIES,
   normalizeRentalFeeCategory
-} = require("../shared/handoverReport")
+} = require("../shared/domains/handoverReport")
 
 describe("handoverReport helper", () => {
   const mockBooking = {

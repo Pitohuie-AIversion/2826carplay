@@ -244,25 +244,32 @@ function mapQuote(item) {
 }
 
 async function readBookingQuotes(bookingId) {
+  const historyLimit = 20
+  const unavailable = { draft: null, history: [], unavailable: true }
   try {
+    // The single draft uses the next version. Select newest first, before
+    // limiting, so older documents cannot push the current quote out of view.
     const res = await db
       .collection("booking_quotes")
       .where({ bookingId })
       .field(BOOKING_QUOTE_DETAIL_FIELDS)
-      .limit(50)
+      .orderBy("version", "desc")
+      .limit(historyLimit + 1)
       .get()
-    const list = res && Array.isArray(res.data) ? res.data.map(mapQuote) : []
+    if (!res || !Array.isArray(res.data)) return unavailable
+    const list = res.data.map(mapQuote)
     const draft = list.find((item) => item.status === "draft") || null
     const history = list
       .filter((item) => item.status !== "draft")
       .sort((prev, next) => next.version - prev.version)
-      .slice(0, 20)
+      .slice(0, historyLimit)
     return { draft, history, unavailable: false }
   } catch (error) {
     const message = String(error && (error.message || error.errMsg) || error)
-    if (message.includes("Unexpected collection:") || message.includes("not exist")) {
+    if (message.includes("Unexpected collection:")) {
       return { draft: null, history: [], unavailable: false }
     }
+    if (/not exist|COLLECTION_NOT_EXIST|INDEX_NOT_EXIST/i.test(message)) return unavailable
     throw error
   }
 }
@@ -502,11 +509,14 @@ async function writeErrorLogBestEffort(payload) {
 
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
   const id = String((event && event.id) || "").trim()
 
   try {
-    const allowed = await hasOpenidCapability(openid, "booking_manage")
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    const allowed = web ? hasCapability(webRole, "booking_manage") : await hasOpenidCapability(openid, "booking_manage")
     if (!allowed) {
       return createError("FORBIDDEN", "权限不足")
     }
@@ -520,13 +530,28 @@ exports.main = async (event) => {
     const res = await db
       .collection("bookings")
       .doc(id)
-      .field(BOOKING_MANAGE_DETAIL_FIELDS)
+      .field(web ? {
+        _id: true, vehicleName: true, startDate: true, endDate: true, status: true,
+        latestQuoteId: true, latestQuoteVersion: true
+      } : BOOKING_MANAGE_DETAIL_FIELDS)
       .get()
     const item = res && res.data ? res.data : null
     if (!item) {
       return createError("NOT_FOUND", "预约不存在")
     }
 
+    if (web) {
+      const quotes = await readBookingQuotes(id)
+      return {
+        ok: true,
+        detail: {
+          id, vehicleName: item.vehicleName || "", startDate: item.startDate || "", endDate: item.endDate || "",
+          status: item.status || "pending", latestQuoteId: item.latestQuoteId || "",
+          latestQuoteVersion: Number(item.latestQuoteVersion || 0)
+        },
+        quoteDraft: quotes.draft, quoteHistory: quotes.history, quotesUnavailable: quotes.unavailable
+      }
+    }
     const conflictResult = await findBookingConflicts(item, id)
     const quoteResult = await readBookingQuotes(id)
     const handovers = await readBookingHandovers(id, item)

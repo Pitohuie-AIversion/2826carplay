@@ -6,8 +6,8 @@ const root = path.resolve(__dirname, "..")
 const modelTargets = ["vehicleCreate", "vehicleUpdate", "vehicleList"]
 const pricingTargets = modelTargets.concat(["vehicleAvailabilityCheck", "vehiclePublicDetail", "bookingDetail"])
 for (const name of pricingTargets) {
-  fs.copyFileSync(path.join(root, "shared/rentalPricing.js"), path.join(root, "cloudfunctions", name, "rentalPricing.js"))
+  fs.copyFileSync(path.join(root, "shared/domains/rentalPricing.js"), path.join(root, "cloudfunctions", name, "rentalPricing.js"))
 }
 for (const name of modelTargets) {
-  fs.copyFileSync(path.join(root, "shared/vehicle.js"), path.join(root, "cloudfunctions", name, "vehicle.js"))
+  fs.copyFileSync(path.join(root, "shared/domains/vehicle.js"), path.join(root, "cloudfunctions", name, "vehicle.js"))
 }

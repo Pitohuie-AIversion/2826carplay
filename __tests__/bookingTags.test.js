@@ -5,7 +5,7 @@ const {
   getTagStyle,
   deriveBookingDurationTags,
   autoTagBooking
-} = require("../shared/bookingTags")
+} = require("../pages-admin/bookingTags")
 
 describe("bookingTags helper", () => {
   test("PRESET_CUSTOMER_TAGS 包含常用运营标签", () => {

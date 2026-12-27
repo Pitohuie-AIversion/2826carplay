@@ -19,7 +19,7 @@ function loadPage(name) {
     getFileSystemManager: () => fileSystem,
     cloud: { callFunction: jest.fn() }
   }
-  require(`../pages/${name}/${name}.js`)
+  require(`../${["booking-manage", "booking-manage-detail", "booking-workbench"].includes(name) ? "pages-admin" : "pages"}/${name}/${name}`)
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {
     Object.entries(patch).forEach(([key, value]) => {

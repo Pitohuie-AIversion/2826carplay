@@ -24,6 +24,7 @@ function createPage(definition, data) {
 
 describe("native callback lifecycle", () => {
   afterEach(() => {
+    jest.useRealTimers()
     delete global.Page
     delete global.wx
     delete global.getCurrentPages
@@ -171,7 +172,7 @@ describe("native callback lifecycle", () => {
       showToast: jest.fn()
     }
     const page = createPage(
-      loadPageDefinition("../pages/booking-workbench/booking-workbench"),
+      loadPageDefinition("../pages-admin/booking-workbench/booking-workbench"),
       {
         loading: false,
         refreshing: false
@@ -271,13 +272,14 @@ describe("native callback lifecycle", () => {
   })
 
   test("booking management immediately requests an empty keyword and ignores its result after unload", () => {
+    jest.useFakeTimers()
     let request
     global.wx = {
       cloud: { callFunction: jest.fn((options) => { request = options }) },
       showToast: jest.fn()
     }
     const previousList = [{ id: "existing-booking" }]
-    const page = createPage(loadPageDefinition("../pages/booking-manage/booking-manage"), {
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage/booking-manage"), {
       keyword: "待清空",
       list: previousList
     })
@@ -300,13 +302,13 @@ describe("native callback lifecycle", () => {
     expect(page.data.list).toBe(previousList)
     expect(global.wx.showToast).not.toHaveBeenCalled()
     expect(global.wx.cloud.callFunction).toHaveBeenCalledTimes(1)
-    expect(page._bookingListRequestTimer).toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test.each([
     [
       "booking workbench",
-      "../pages/booking-workbench/booking-workbench",
+      "../pages-admin/booking-workbench/booking-workbench",
       { loading: false, phone: "13800138000" },
       "handleCopyPhone",
       { currentTarget: { dataset: { phone: "13800138000" } } }
@@ -344,7 +346,7 @@ describe("native callback lifecycle", () => {
       }),
       showToast: jest.fn()
     }
-    const page = createPage(loadPageDefinition("../pages/booking-workbench/booking-workbench"), {
+    const page = createPage(loadPageDefinition("../pages-admin/booking-workbench/booking-workbench"), {
       loading: false
     })
     global.getCurrentPages = jest.fn(() => [page])
@@ -382,7 +384,7 @@ describe("native callback lifecycle", () => {
     ],
     [
       "workbench write",
-      "../pages/booking-workbench/booking-workbench",
+      "../pages-admin/booking-workbench/booking-workbench",
       { pageAuthorized: true, allBookings: [{ id: "booking-writing" }], statusUpdatingId: "booking-writing" },
       "fetchBookings",
       (page) => {
@@ -425,7 +427,7 @@ describe("native callback lifecycle", () => {
     ],
     [
       "booking workbench",
-      "../pages/booking-workbench/booking-workbench",
+      "../pages-admin/booking-workbench/booking-workbench",
       { pageAuthorized: true, statusUpdatingId: "booking-writing" },
       "fetchBookings"
     ]
@@ -444,9 +446,9 @@ describe("native callback lifecycle", () => {
     ["analytics", "../pages-admin/analytics-manage/analytics-manage", { loading: true }, "handleRetry", "fetchOverview"],
     ["favorites", "../pages/favorites/favorites", { loading: true }, "handleRetry", "fetchList"],
     ["privacy requests", "../pages/privacy-request/privacy-request", { loading: true }, "handleRetry", "fetchList"],
-    ["workbench", "../pages/booking-workbench/booking-workbench", { loading: true }, "handleRetry", "fetchBookings"],
+    ["workbench", "../pages-admin/booking-workbench/booking-workbench", { loading: true }, "handleRetry", "fetchBookings"],
     ["booking detail", "../pages/booking-detail/booking-detail", { loading: true }, "handleRetryLoad", "loadDetail"],
-    ["managed booking detail", "../pages/booking-manage-detail/booking-manage-detail", { loading: true }, "handleRetryLoad", "loadDetail"],
+    ["managed booking detail", "../pages-admin/booking-manage-detail/booking-manage-detail", { loading: true }, "handleRetryLoad", "loadDetail"],
     ["configuration", "../pages-admin/config-manage/config-manage", { loading: true }, "handleRetryLoad", "fetchConfig"],
     ["bookings", "../pages/bookings/bookings", { loading: true }, "handleRetryLoad", "loadList"],
     ["vehicle edit", "../pages-admin/vehicle-edit/vehicle-edit", { id: "vehicle-busy", loading: true }, "handleRetryLoad", "fetchDetail"],
@@ -466,7 +468,7 @@ describe("native callback lifecycle", () => {
   test.each([
     [
       "booking management detail navigation",
-      "../pages/booking-manage/booking-manage",
+      "../pages-admin/booking-manage/booking-manage",
       { loading: true },
       () => {},
       "handleViewDetail",
@@ -475,7 +477,7 @@ describe("native callback lifecycle", () => {
     ],
     [
       "workbench phone copy",
-      "../pages/booking-workbench/booking-workbench",
+      "../pages-admin/booking-workbench/booking-workbench",
       { statusUpdatingId: "booking-writing" },
       (page) => {
         page._workbenchWriteActive = true
@@ -486,7 +488,7 @@ describe("native callback lifecycle", () => {
     ],
     [
       "managed booking conflict navigation",
-      "../pages/booking-manage-detail/booking-manage-detail",
+      "../pages-admin/booking-manage-detail/booking-manage-detail",
       { id: "booking-current" },
       (page) => {
         page._bookingDetailMutationActive = true
@@ -549,7 +551,7 @@ describe("native callback lifecycle", () => {
   })
 
   test.each([
-    ["booking export", "../pages/booking-manage/booking-manage", { loading: true }],
+    ["booking export", "../pages-admin/booking-manage/booking-manage", { loading: true }],
     ["audit export", "../pages-admin/audit-log-manage/audit-log-manage", { exporting: true }],
     ["error export", "../pages-admin/error-log-manage/error-log-manage", { exporting: true }],
     ["privacy export", "../pages-admin/privacy-data-inventory/privacy-data-inventory", { exporting: true }]
@@ -710,7 +712,7 @@ describe("native callback lifecycle", () => {
   })
 
   test.each([
-    ["booking", "../pages/booking-manage/booking-manage", "loading"],
+    ["booking", "../pages-admin/booking-manage/booking-manage", "loading"],
     ["audit", "../pages-admin/audit-log-manage/audit-log-manage", "exporting"],
     ["error", "../pages-admin/error-log-manage/error-log-manage", "exporting"],
     ["privacy", "../pages-admin/privacy-data-inventory/privacy-data-inventory", "exporting"]
@@ -841,7 +843,7 @@ describe("native callback lifecycle", () => {
     vehiclePage.handleReset()
     vehiclePage.handleLoadMore()
 
-    const bookingPage = createPage(loadPageDefinition("../pages/booking-manage/booking-manage"), {
+    const bookingPage = createPage(loadPageDefinition("../pages-admin/booking-manage/booking-manage"), {
       loading: true,
       currentStatus: "all",
       currentPriority: "all",

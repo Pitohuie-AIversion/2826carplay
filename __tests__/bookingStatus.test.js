@@ -10,7 +10,7 @@ const {
   buildProgressSteps,
   buildListSummary,
   filterBookings
-} = require("../shared/bookingStatus")
+} = require("../shared/domains/bookingStatus")
 
 describe("bookingStatus shared module", () => {
   describe("STATUS_TEXT_MAP", () => {

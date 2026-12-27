@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "device": {
+    "buildRef": "",
+    "realDevices": false,
+    "liveCloud": false,
+    "distinctAccounts": false,
+    "adminAlias": "",
+    "userAlias": "",
+    "checks": {
+      "archive":    { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "pickup":     { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "returned":   { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "retry":      { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "resume":     { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "quote":      { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "contention": { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "boundary":   { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "sharing":    { "day": "", "adminRef": "", "userRef": "", "passed": false },
+      "analytics":  { "day": "", "adminRef": "", "userRef": "", "passed": false }
+    }
+  },
+  "operations": [
+    { "day": "", "production": false, "stable": false, "evidenceRef": "" }
+  ],
+  "orders": [
+    {
+      "orderAlias": "",
+      "production": false,
+      "isTest": true,
+      "status": "",
+      "confirmedOn": "",
+      "pickedUpOn": "",
+      "returnedOn": "",
+      "completedOn": "",
+      "evidenceRef": ""
+    }
+  ]
+}

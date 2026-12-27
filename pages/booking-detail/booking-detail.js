@@ -25,10 +25,11 @@ const {
   canCancelBooking,
   canEditBooking,
   buildProgressSteps,
+  buildCancellationMessage,
   buildStatusGuidance: getSharedStatusGuidance
 } = require("../../shared/domains/bookingStatus")
 const { formatDisplayTime } = require("../../shared/core/formatTime")
-const { getDateSpanText } = require("../../shared/core/dateUtils")
+const { formatDateSpan, calculateRentalDays, getChinaToday, isValidDateFormat } = require("../../shared/core/dateUtils")
 const { formatYuan } = require("../../shared/domains/rentalPricing")
 const {
   buildHandoverReport,
@@ -60,6 +61,11 @@ function buildStatusGuidance(status, quote, handovers = []) {
   return guidance
 }
 
+function isExpiredQuote(quote) {
+  return Boolean(quote && (quote.status === "expired" ||
+    (quote.status === "sent" && isValidDateFormat(quote.validUntil) && quote.validUntil < getChinaToday())))
+}
+
 function normalizeQuote(item) {
   const quote = item && typeof item === "object" ? item : {}
   const moneyText = (field) => quote[`${field}Cents`] !== undefined
@@ -79,7 +85,7 @@ function normalizeQuote(item) {
     customerNote: quote.customerNote || "",
     adjustmentNote: quote.adjustmentNote || "",
     version: Math.max(0, Number(quote.version || 0)),
-    status: quote.status || "",
+    status: isExpiredQuote(quote) ? "expired" : quote.status || "",
     sentAtText: formatDisplayTime(quote.sentAt) || quote.sentAtText || "",
     confirmedAtText: formatDisplayTime(quote.confirmedAt) || quote.confirmedAtText || "",
     adjustmentRequestedAtText: formatDisplayTime(quote.adjustmentRequestedAt),
@@ -119,9 +125,7 @@ function formatBookingReference(value) {
   const id = String(value || "").trim()
   return id ? `#${id.slice(-8).toUpperCase()}` : "—"
 }
-function getJourneySpanText(startDate, endDate) {
-  return getDateSpanText(startDate, endDate, "日期待确认")
-}
+
 function normalizeBooking(item) {
   const booking = item && typeof item === "object" ? item : {}
   const status = String(booking.status || "pending").trim() || "pending"
@@ -473,7 +477,7 @@ Page(themedPage({
       createdAtText: formatDisplayTime(booking.createdAt),
       updatedAtText: formatDisplayTime(booking.updatedAt),
       bookingReference: formatBookingReference(booking.id),
-      journeySpanText: getJourneySpanText(booking.startDate, booking.endDate),
+      journeySpanText: formatDateSpan(booking.startDate, booking.endDate, { fallback: "日期待确认" }),
       progressSteps: buildProgressSteps(booking.status),
       statusGuidance: buildStatusGuidance(booking.status, quote, handoverList),
       canCancel: canCancelBooking(booking.status),
@@ -491,7 +495,7 @@ Page(themedPage({
       handoverList,
       adjustmentNote,
       readinessCard: getVehicleReadinessCard({ name: booking.vehicleName, category: booking.category }),
-      bookingOccupancyTooLong: (Date.parse(`${booking.endDate}T00:00:00.000Z`) - Date.parse(`${booking.startDate}T00:00:00.000Z`)) / 86400000 + 1 > 47,
+      bookingOccupancyTooLong: calculateRentalDays(booking.startDate, booking.endDate) > 47,
       pickupLocationDisplay: formatLocationDisplay(booking.pickupLocation || booking.location, booking.city),
       reviewSubmitted: hasSavedReview,
       satisfactionRating: hasSavedReview ? savedReview.rating : preserveReviewDraft ? this.data.satisfactionRating : 5,
@@ -749,8 +753,18 @@ Page(themedPage({
     this._adjustmentDraftQuoteKey = getAdjustmentDraftKey(this.data.id, this.data.latestQuote)
     this.setData({ adjustmentNote: String(event.detail && event.detail.value || "").slice(0, 200) })
   },
+  // A quote may expire while the page or the native confirmation is still open.
+  stopExpiredQuote() {
+    const { booking, latestQuote } = this.data
+    if (!isExpiredQuote(latestQuote)) return false
+    const expired = { ...latestQuote, status: "expired" }
+    this.applyState({ latestQuote: expired, statusGuidance: buildStatusGuidance(booking.status, expired) })
+    wx.showToast({ title: "报价已失效", icon: "none" })
+    return true
+  },
   handleConfirmQuote() {
     if (this.data.quoteResponding || this.data.loading || this.data.cancelling || this.data.saving || this.data.editing || this.data.subscriptionRequesting || this.data.handoverResponding || this.data.booking.status !== "quoted" || !this.data.latestQuote.id) return
+    if (this.stopExpiredQuote()) return
     if (this.data.bookingOccupancyTooLong) {
       wx.showToast({ title: "长租请联系顾问", icon: "none" })
       return
@@ -803,6 +817,7 @@ Page(themedPage({
   },
   handleRequestQuoteAdjustment() {
     if (this.data.quoteResponding || this.data.loading || this.data.cancelling || this.data.saving || this.data.editing || this.data.subscriptionRequesting || this.data.handoverResponding || this.data.booking.status !== "quoted" || !this.data.latestQuote.id) return
+    if (this.stopExpiredQuote()) return
     if (!String(this.data.adjustmentNote || "").trim()) {
       wx.showToast({ title: "请填写需要调整的内容", icon: "none" })
       return
@@ -811,6 +826,7 @@ Page(themedPage({
   },
   respondToQuote(action) {
     if (!wx.cloud || typeof wx.cloud.callFunction !== "function" || this.data.quoteResponding || this.data.cancelling || this.data.loading || this.data.saving || this.data.editing || this.data.subscriptionRequesting || this.data.handoverResponding) return
+    if (this.stopExpiredQuote()) return
     const bookingId = this.data.id
     const quoteId = this.data.latestQuote.id
     const quoteKey = getAdjustmentDraftKey(bookingId, this.data.latestQuote)
@@ -870,7 +886,7 @@ Page(themedPage({
           const savedAdjustmentNote = typeof result.adjustmentNote === "string" ? result.adjustmentNote : adjustmentNote
           this.applyBooking({ ...this.data.booking, status }, { ...this.data.latestQuote, status, ...(action === "requestAdjustment" ? { adjustmentNote: savedAdjustmentNote } : {}) }, this.data.handovers)
           if (isPageCurrent(this)) {
-            wx.showToast({ title: action === "confirm" ? "档期已保留，尚未付款" : "调整申请已提交", icon: "none" })
+            wx.showToast({ title: action === "confirm" ? "已确认，档期已保留" : "调整申请已提交", icon: "none" })
             this.loadDetail()
           }
         },
@@ -923,8 +939,9 @@ Page(themedPage({
     }
     try {
       wx.showModal({
-        title: "取消预约",
-        content: "已完成的预约不可取消。确认取消当前预约吗？",
+        title: "确定取消预约？",
+        content: buildCancellationMessage(this.data.booking || undefined),
+        cancelText: "保留预约",
         confirmText: "确认取消",
         confirmColor: "#d46868",
         success: (res) => {

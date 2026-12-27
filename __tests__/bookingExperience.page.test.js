@@ -189,6 +189,62 @@ describe("预约表单人性化体验", () => {
   })
 
   test.each([
+    ["2027-02-15", 47, false],
+    ["2027-02-16", 48, true],
+    ["2027-03-30", 90, true],
+    ["2027-03-31", 91, true]
+  ])("表单选择 %s 还车，共 %i 天，保留完整日期并在提交前后提示是否分段确认", (endDate, days, requiresSplitQuote) => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-29T16:00:00Z"))
+    const calls = []
+    global.wx = { cloud: { callFunction: request => calls.push(request) }, setNavigationBarTitle: jest.fn() }
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = () => page.applyCar({ name: "行程车辆", location: "杭州", priceDay: 100 })
+    page.onLoad({ carId: "car-trip", city: "杭州" })
+    const startDate = "2026-12-31"
+    const pick = (field, value) => page.handleDateChange({ currentTarget: { dataset: { field } }, detail: { value } })
+    pick("startDate", startDate)
+    pick("endDate", requiresSplitQuote ? "2027-02-15" : "2027-02-16")
+    expect(page.data.bookingSummary.requiresSplitQuote).toBe(!requiresSplitQuote)
+    pick("endDate", endDate)
+    const checks = () => calls.filter(request => request.name === "vehicleAvailabilityCheck")
+    if (days <= 90) {
+      const check = checks()[1]
+      expect(check.data).toMatchObject({ startDate, endDate })
+      check.success({ result: { ok: true, available: true, ...check.data } })
+      expect(page.data.availabilityState).toBe("clear")
+    } else {
+      expect(checks()).toHaveLength(1)
+      expect(page.data.availabilityState).toBe("outOfRange")
+      expect(page.data.availabilityText).toContain("分段核验")
+    }
+    page.handleInput({ currentTarget: { dataset: { field: "userName" } }, detail: { value: "张先生" } })
+    page.handleInput({ currentTarget: { dataset: { field: "phone" } }, detail: { value: "13800138000" } })
+    page.handlePrivacyAgreementChange({ detail: { value: ["agreed"] } })
+    expect(page.data.formProgress.ready).toBe(true)
+    const summary = { durationText: `共 ${days} 天（含首尾）`, requiresSplitQuote }
+    expect(page.data.bookingSummary).toMatchObject(summary)
+    page.handleSubmit()
+    const request = calls.find(item => item.name === "bookingCreate")
+    expect(request.data).toMatchObject({ startDate, endDate })
+    expect(request.data).not.toHaveProperty("requiresSplitQuote")
+    request.success({ result: { ok: true, id: "booking-long" } })
+    expect(page.data.submitSuccess).toBe(true)
+    expect(page.data.submittedSummary).toMatchObject(summary)
+    expect(checks()).toHaveLength(days <= 90 ? 2 : 1)
+    page.onUnload()
+  })
+
+  test("分段说明跟随当前选期，提交后的提示跟随已提交快照", () => {
+    const wxml = fs.readFileSync(path.join(__dirname, "../pages/booking/booking.wxml"), "utf8")
+    expect(wxml).toMatch(/wx:if="{{bookingSummary\.requiresSplitQuote && availabilityState !== 'outOfRange'}}"[^>]*>\s*单次报价最多覆盖 47 天/)
+    expect(wxml).toMatch(/wx:if="{{availabilityState === 'outOfRange'}}"[^>]*>租期超出在线查询范围/)
+    expect(wxml).toMatch(/wx:if="{{availabilityState === 'unknown' && form.startDate && form.endDate}}"\s+class="availability-retry"/)
+    expect(wxml).toMatch(/wx:if="{{submittedSummary\.requiresSplitQuote}}"[^>]*>已提交完整行程，尚未锁车。请与顾问分段确认/)
+  })
+
+  test.each([
     { startDate: "2026-12-30" },
     { endDate: "2026-12-31" },
     { startDate: "", endDate: "" },

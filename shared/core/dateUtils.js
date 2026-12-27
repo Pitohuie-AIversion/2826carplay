@@ -54,7 +54,7 @@ function isDateRangeValid(startDate, endDate) {
 function calculateRentalDays(startDate, endDate) {
   const startStr = String(startDate || "").trim()
   const endStr = String(endDate || "").trim()
-  if (!DATE_REGEX.test(startStr) || !DATE_REGEX.test(endStr)) {
+  if (!isDateRangeValid(startStr, endStr)) {
     return 0
   }
   const start = Date.parse(`${startStr}T00:00:00Z`)

@@ -139,7 +139,7 @@ describe("bookingStatus shared module", () => {
       const detailGuidance = buildStatusGuidance("pending", { mode: "detail" })
       expect(detailGuidance.title).toBe("等待顾问联系")
       expect(detailGuidance.tone).toBe("pending")
-      expect(detailGuidance.desc).toContain("尚未付款")
+      expect(detailGuidance.desc).toContain("提交意向无需付款")
       expect(detailGuidance.desc).toContain("顾问将联系")
     })
 
@@ -190,9 +190,10 @@ describe("bookingStatus shared module", () => {
       expect(steps[3].stateClass).toBe("progress-upcoming")
     })
 
-    test("builds 3-step array for cancelled status", () => {
+    test("ends a cancelled timeline without upcoming steps", () => {
       const steps = buildProgressSteps("cancelled")
-      expect(steps.length).toBe(3)
+      expect(steps.map(step => step.label)).toEqual(["预约已提交", "预约已取消"])
+      expect(steps[1].isLast).toBe(true)
       expect(steps[1].showCancelledMark).toBe(true)
       expect(steps[1].stateClass).toBe("progress-cancelled")
     })

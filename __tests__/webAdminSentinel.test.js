@@ -628,6 +628,17 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     );
   });
 
+  test.each(['pending', 'contacted', 'quoted', 'adjustment_requested', 'confirmed', 'completed', 'cancelled'])(
+    '桌面演示与小程序使用相同的 %s 预约进度和提示', (status) => {
+      const shared = require('../shared/domains/bookingStatus');
+      const run = (expression) => JSON.parse(vm.runInContext('JSON.stringify(' + expression + ')', sandbox));
+      const key = JSON.stringify(status);
+      expect(run('buildProgressSteps(' + key + ')')).toEqual(shared.buildProgressSteps(status));
+      expect(run('buildStatusGuidance(' + key + ')')).toEqual(shared.buildStatusGuidance(status));
+      expect(run('buildStatusGuidance(' + key + ', "detail")')).toEqual(shared.buildStatusGuidance(status, 'detail'));
+    }
+  );
+
   test('预约 7 态生命周期旅程与 AGENTS.md 架构守卫 (applyState同步内存/防原型污染/pageNativeAction切页保护) 与 shared 完全一致', () => {
     const sharedStatus = require('../shared/domains/bookingStatus');
     const sharedPerf = require('../shared/core/performance');

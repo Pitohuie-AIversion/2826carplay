@@ -23,6 +23,10 @@ const BOOKING_CAR_LOAD_TIMEOUT_MS = 15 * 1000
 const AVAILABILITY_CHECK_TIMEOUT_MS = 12 * 1000
 const AVAILABILITY_TTL_MS = 60 * 1000
 const BOOKING_SUBMIT_TIMEOUT_MS = 15 * 1000
+// This limit applies to quote confirmation, not to submitting an enquiry.
+const MAX_SINGLE_QUOTE_DAYS = 47
+// vehicleAvailabilityCheck accepts at most 90 dates, including both endpoints.
+const MAX_AVAILABILITY_DAYS = 90
 
 function normalizedSubmission(form, vehicleId, attribution) {
   const limits = { userName: 20, phone: 20, startDate: 20, endDate: 20, city: 20, pickupLocation: 60, returnLocation: 60, note: 200 }
@@ -97,6 +101,7 @@ function buildFormProgress(form, privacyAgreed) {
 function buildBookingSummary(form, carName) {
   const source = form && typeof form === "object" ? form : {}
   const hasDates = isDateRangeValid(source.startDate, source.endDate)
+  const rentalDays = hasDates ? calculateRentalDays(source.startDate, source.endDate) : 0
   const crossYear = hasDates && source.startDate.slice(0, 4) !== source.endDate.slice(0, 4)
   const formatDay = date => crossYear ? date : formatMonthDay(date)
 
@@ -105,7 +110,8 @@ function buildBookingSummary(form, carName) {
     dateText: hasDates
       ? `${formatDay(source.startDate)} → ${formatDay(source.endDate)}`
       : "待选择日期",
-    durationText: hasDates ? `共 ${calculateRentalDays(source.startDate, source.endDate)} 天（含首尾）` : "待选择日期",
+    durationText: hasDates ? `共 ${rentalDays} 天（含首尾）` : "待选择日期",
+    requiresSplitQuote: rentalDays > MAX_SINGLE_QUOTE_DAYS,
     contactText: String(source.userName || "").trim()
       ? `${String(source.userName).trim()} · ${maskPhone(source.phone)}`
       : maskPhone(source.phone),
@@ -258,7 +264,7 @@ Page(themedPage({
       if (validTripRange(startDate, endDate, today)) range = { startDate, endDate }
       else initialData.availabilityText = "带入的日期无效或已过期，请重新选择取还车日期。"
     } else {
-      const days = Math.max(1, Math.min(90, Math.floor(Number(options && options.days) || 0)))
+      const days = Math.max(1, Math.min(MAX_AVAILABILITY_DAYS, Math.floor(Number(options && options.days) || 0)))
       if (days > 1) range = { startDate: today, endDate: addDays(today, days - 1) }
     }
     if (range && !this.data.form.startDate && !this.data.form.endDate) {
@@ -617,12 +623,12 @@ Page(themedPage({
     this.checkVehicleAvailability({ startDate: nextForm.startDate, endDate: nextForm.endDate })
   },
 
-  resetAvailability(message) {
+  resetAvailability(message, state = "idle") {
     this.clearAvailabilityCheckTimer()
     this._availabilityRevision = undefined
     this._availabilityCheckedAt = undefined
     this.applyState({
-      availabilityState: "idle",
+      availabilityState: state,
       availabilityText: message || "选好日期后自动查询档期和租金，取还车当天均计入租期。",
       dailyRatesExpanded: false,
       availabilityConflictCount: 0,
@@ -658,6 +664,13 @@ Page(themedPage({
     }
     if (!vehicleId || !isDateRangeValid(startDate, endDate)) {
       this.resetAvailability()
+      return
+    }
+    if (calculateRentalDays(startDate, endDate) > MAX_AVAILABILITY_DAYS) {
+      this.resetAvailability(
+        `单次最多查询 ${MAX_AVAILABILITY_DAYS} 天。可提交完整行程，请与顾问分段核验档期和费用，每段报价最多覆盖 ${MAX_SINGLE_QUOTE_DAYS} 天。`,
+        "outOfRange"
+      )
       return
     }
 

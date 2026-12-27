@@ -8,6 +8,7 @@ const { getPageController, disposePageController } = require("../../shared/pageC
 const { formatToastTitle } = require("../../shared/core/uiFeedback")
 const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
 const { buildVehicleDisplayIdentity } = require("../../shared/domains/vehicle")
+const { formatDateSpan } = require("../../shared/core/dateUtils")
 const {
   beginPageNativeAction,
   isPageNativeActionActive,
@@ -19,6 +20,8 @@ const {
   canCancelBooking,
   buildStatusGuidance,
   buildJourneyProgress,
+  buildProgressSteps,
+  buildCancellationMessage,
   buildListSummary,
   filterBookings
 } = require("../../shared/domains/bookingStatus")
@@ -30,6 +33,19 @@ const FILTER_LABELS = {
   ongoing: "进行中",
   completed: "已完成",
   cancelled: "已取消"
+}
+
+function bookingState(status) {
+  return {
+    status,
+    statusText: mapStatusText(status),
+    statusClass: mapStatusClass(status),
+    canCancel: canCancelBooking(status),
+    statusGuidance: buildStatusGuidance(status),
+    journeyProgress: buildJourneyProgress(status),
+    progressSteps: buildProgressSteps(status),
+    detailAction: status === "quoted" ? "核对报价" : "查看预约单"
+  }
 }
 
 Page(themedPage({
@@ -271,11 +287,8 @@ Page(themedPage({
           ...item,
           ...vehicleIdentity,
           vehicleReference: item.vehicleReference || vehicleIdentity.vehicleReference,
-          statusText: mapStatusText(item.status),
-          statusClass: mapStatusClass(item.status),
-          canCancel: canCancelBooking(item.status),
-          statusGuidance: buildStatusGuidance(item.status),
-          journeyProgress: buildJourneyProgress(item.status)
+          journeySpanText: formatDateSpan(item.startDate, item.endDate, { fallback: "待确认" }),
+          ...bookingState(item.status)
         }
       })
       const nextList = append ? this.data.list.concat(list) : list
@@ -418,8 +431,9 @@ Page(themedPage({
     const revision = getCacheRevision("booking:")
     let confirmationSettled = false
     wx.showModal({
-      title: "取消预约",
-      content: "已完成的预约不可取消。确认取消当前预约吗？",
+      title: "确定取消预约？",
+      content: buildCancellationMessage(this.data.list.find(item => item.id === id)),
+      cancelText: "保留预约",
       confirmText: "确认取消",
       confirmColor: "#d46868",
       success: (res) => {
@@ -514,12 +528,7 @@ Page(themedPage({
 
         const nextList = this.data.list.map((item) => item.id === bookingId ? {
           ...item,
-          status: "cancelled",
-          statusText: mapStatusText("cancelled"),
-          statusClass: mapStatusClass("cancelled"),
-          canCancel: false,
-          statusGuidance: buildStatusGuidance("cancelled"),
-          journeyProgress: buildJourneyProgress("cancelled")
+          ...bookingState("cancelled")
         } : item)
         this._preserveBookingCancelResult = true
         this.applyBookingList(nextList, { loading: false })

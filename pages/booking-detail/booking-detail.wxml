@@ -217,7 +217,7 @@
     <view class="quote-boundary">确认有效报价成功后，将为您保留所选档期；不代表已经付款或签署合同。</view>
     <view wx:if="{{bookingOccupancyTooLong}}" class="quote-boundary">本次行程超过47个占用日期（含取还车当天），请联系顾问分段安排后再确认报价。</view>
     <view wx:if="{{booking.status === 'quoted' && latestQuote.status === 'sent'}}" class="quote-response">
-      <button class="quote-confirm-btn ui-btn ui-btn-primary" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding}}" bindtap="handleConfirmQuote">确认报价（尚未付款）</button>
+      <button class="quote-confirm-btn ui-btn ui-btn-primary" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding}}" bindtap="handleConfirmQuote">确认报价（不扣款）</button>
       <view class="quote-adjustment-form">
         <view class="quote-rule-label">需要调整？</view>
         <textarea class="quote-adjustment-input" maxlength="200" value="{{adjustmentNote}}" disabled="{{loading || quoteResponding}}" bindinput="handleAdjustmentInput" placeholder="请说明需要调整的费用或安排" aria-label="报价调整说明" />
@@ -225,7 +225,7 @@
         <button class="quote-adjust-btn ui-btn ui-btn-ghost" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding || !adjustmentNote}}" bindtap="handleRequestQuoteAdjustment">申请调整报价</button>
       </view>
     </view>
-    <view wx:elif="{{booking.status === 'confirmed'}}" class="quote-response-state quote-response-confirmed">当前报价已确认，尚未付款。</view>
+    <view wx:elif="{{booking.status === 'confirmed'}}" class="quote-response-state quote-response-confirmed">当前报价已确认，档期已保留。</view>
     <view wx:elif="{{booking.status === 'adjustment_requested'}}" class="quote-response-state quote-response-adjustment">调整申请已提交，请等待顾问重新报价。</view>
     <view wx:elif="{{latestQuote.status === 'expired'}}" class="quote-response-state">当前报价已失效，请联系顾问重新报价。</view>
   </view>

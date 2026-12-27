@@ -32,7 +32,8 @@
       </view>
     </view>
     <view class="success-title">预约意向已提交</view>
-    <view class="success-desc">顾问将尽快与您确认车辆档期、价格和取还车安排，请保持手机畅通。</view>
+    <view wx:if="{{submittedSummary.requiresSplitQuote}}" class="success-desc">已提交完整行程，尚未锁车。请与顾问分段确认档期和费用。</view>
+    <view wx:else class="success-desc">顾问将尽快与您确认车辆档期、价格和取还车安排，请保持手机畅通。</view>
     <view class="success-status">
       <view class="success-status-dot"></view>
       <text>当前状态 · 等待顾问联系</text>
@@ -162,6 +163,9 @@
       <button class="date-shortcut" data-action="tomorrow" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">明天取车</button>
       <button class="date-shortcut" data-action="three-days" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">连租 3 天</button>
     </view>
+    <view wx:if="{{bookingSummary.requiresSplitQuote && availabilityState !== 'outOfRange'}}" class="split-quote-tip" aria-live="polite">
+      单次报价最多覆盖 47 天。您可提交完整行程，再与顾问分段确认档期和费用。
+    </view>
     <view class="availability-card availability-{{availabilityState}}">
       <view class="availability-icon">
         <view wx:if="{{availabilityState === 'checking'}}" class="availability-spinner"></view>
@@ -171,7 +175,8 @@
         <view wx:else class="availability-calendar-icon" aria-hidden="true"></view>
       </view>
       <view class="availability-copy">
-        <view class="availability-title">
+        <view wx:if="{{availabilityState === 'outOfRange'}}" class="availability-title" aria-live="polite">租期超出在线查询范围</view>
+        <view wx:else class="availability-title">
           {{availabilityState === 'checking' ? '正在查询档期' : availabilityState === 'clear' ? '所选档期可预约' : availabilityState === 'conflict' ? '所选档期不可用' : availabilityState === 'unknown' ? '档期待确认' : '档期与价格预览'}}
         </view>
         <view wx:if="{{availabilityState !== 'checking' && (availabilityState !== 'clear' || availabilityInquiryCount || availabilityText !== '所选日期当前可预约')}}" class="availability-desc">{{availabilityText}}</view>
@@ -369,6 +374,7 @@
         <text wx:elif="{{availabilityState === 'conflict'}}"> · 档期有冲突，请调整日期或咨询顾问</text>
         <text wx:else> · 档期和租金待确认</text>
       </view>
+      <view wx:if="{{bookingSummary.requiresSplitQuote}}" class="confirmation-subvalue">长租行程需分段确认，提交意向不锁车。</view>
     </view>
   </view>
   <view wx:if="{{servicePhone}}" class="booking-concierge-card ui-card" bindtap="handleCallServicePhone" hover-class="booking-card-pressed" aria-role="button" aria-label="致电专属管家咨询 {{servicePhone}}">

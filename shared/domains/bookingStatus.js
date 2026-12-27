@@ -28,6 +28,14 @@ function canCancelBooking(status) {
   const value = String(status || "").trim()
   return ["pending", "contacted", "quoted", "adjustment_requested", "confirmed"].includes(value)
 }
+
+function buildCancellationMessage(booking = {}) {
+  const vehicle = booking.vehicleName || "本次预约"
+  const period = booking.startDate && booking.endDate ? " · " + booking.startDate + " 至 " + booking.endDate : ""
+  const notice = booking.status === "confirmed" ? "取消成功后将释放已保留的档期。" : "取消后如仍需用车，请重新提交预约。"
+  return vehicle + period + "\n" + notice
+}
+
 function canEditBooking(status) {
   const value = String(status || "").trim()
   return value === "pending" || value === "contacted"
@@ -89,7 +97,7 @@ const WORKBENCH_PRIORITY_OPTIONS = [
 const GUIDANCE_LIST_MAP = {
   pending: {
     title: "等待顾问联系",
-    desc: "预约已提交，请保持手机畅通；联系前可修改资料或取消预约。",
+    desc: "请保持手机畅通。联系前可修改资料或取消预约。",
     tone: "pending"
   },
   contacted: {
@@ -97,9 +105,9 @@ const GUIDANCE_LIST_MAP = {
     desc: "顾问已联系，请按沟通结果确认档期、价格与取还车安排。",
     tone: "contacted"
   },
-  quoted: { title: "报价待确认", desc: "请进入详情核对费用并确认或申请调整。", tone: "quoted" },
+  quoted: { title: "报价待确认", desc: "请核对费用和有效期，再确认或申请调整。", tone: "quoted" },
   adjustment_requested: { title: "报价调整中", desc: "顾问正在根据你的说明重新报价。", tone: "adjustment" },
-  confirmed: { title: "报价已确认", desc: "所选档期已保留，尚未付款或签署合同，请关注后续安排。", tone: "confirmed" },
+  confirmed: { title: "已保留档期", desc: "确认报价仅保留档期，付款和签约请与顾问核对。", tone: "confirmed" },
   completed: {
     title: "本次行程已完成",
     desc: "预约流程已结束，可返回车库继续浏览其他车辆。",
@@ -115,7 +123,7 @@ const GUIDANCE_LIST_MAP = {
 const GUIDANCE_DETAIL_MAP = {
   pending: {
     title: "等待顾问联系",
-    desc: "意向已提交，尚未付款。顾问将联系你确认档期，请保持手机畅通。",
+    desc: "提交意向无需付款。顾问将联系你确认档期，请保持手机畅通。",
     tone: "pending"
   },
   contacted: {
@@ -135,7 +143,7 @@ const GUIDANCE_DETAIL_MAP = {
   },
   confirmed: {
     title: "报价已确认",
-    desc: "报价已确认，所选档期已为你保留；尚未付款或签署合同，请与顾问确认后续安排。",
+    desc: "确认报价已为你保留档期，不代表付款或签约。请与顾问确认取还车安排。",
     tone: "confirmed"
   },
   completed: {
@@ -225,10 +233,15 @@ function buildProgressSteps(status) {
   const cancelled = value === "cancelled"
   const indexMap = { pending: 0, contacted: 1, quoted: 2, adjustment_requested: 2, confirmed: 3, completed: 4 }
   const activeIndex = cancelled ? 1 : (indexMap[value] === undefined ? 0 : indexMap[value])
+  // The list and receipt share one timeline. A cancellation ends at its own marker.
   const labels = cancelled
-    ? ["预约已提交", "预约已取消", "流程已结束"]
-    : ["预约已提交", "顾问联系", "收到报价", "确认方案", "行程完成"]
-  return labels.map((label, index) => {
+    ? [["预约已提交", "已提交"], ["预约已取消", "已取消"]]
+    : [
+        ["预约已提交", "提交"], ["顾问联系", "联系"],
+        value === "adjustment_requested" ? ["报价调整中", "调整中"] : ["收到报价", "报价"],
+        ["确认方案", "确认"], ["行程完成", "完成"]
+      ]
+  return labels.map(([label, shortLabel], index) => {
     let stateClass = "progress-upcoming"
     if (index < activeIndex) {
       stateClass = "progress-done"
@@ -238,6 +251,7 @@ function buildProgressSteps(status) {
     return {
       key: `${value}-${index}`,
       label,
+      shortLabel,
       marker: `${index + 1}`,
       showCheck: index < activeIndex,
       showCancelledMark: cancelled && index === activeIndex,
@@ -423,6 +437,7 @@ module.exports = {
   mapPriorityText,
   mapCoordinationText,
   canCancelBooking,
+  buildCancellationMessage,
   canEditBooking,
   buildStatusGuidance,
   buildJourneyProgress,

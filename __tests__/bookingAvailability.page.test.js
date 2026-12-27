@@ -106,6 +106,45 @@ describe("pages/booking availability advisory", () => {
     page.onUnload()
   })
 
+  test("超过 90 天清空估价、停止在线查询，改回短租后过期回调不能覆盖当前档期", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-29T16:00:00Z"))
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition(), {
+      carId: "vehicle_1", form: { startDate: "2026-12-31", endDate: "2026-12-31" }
+    })
+    page.loadOperationConfig = jest.fn()
+    const pickEnd = value => page.handleDateChange({ currentTarget: { dataset: { field: "endDate" } }, detail: { value } })
+    page.checkVehicleAvailability()
+    const priceSummary = { daily: [{ date: "2026-12-31", dailyRate: 100 }] }
+    requests[0].success({ result: { ok: true, available: true, priceSummary, inquiryCount: 1 } })
+    page.handleToggleDailyRates()
+    expect(page.data.dailyRatesExpanded).toBe(true)
+    pickEnd("2027-03-31")
+    expect(page.data).toMatchObject({
+      availabilityState: "outOfRange", dailyRatesExpanded: false, priceCalendarSummary: null,
+      availabilityConflictCount: 0, availabilityInquiryCount: 0
+    })
+    expect(page.data.availabilityText).toContain("最多查询 90 天")
+    jest.advanceTimersByTime(65000)
+    page.onShow()
+    page.checkVehicleAvailability()
+    expect(requests).toHaveLength(1)
+    pickEnd("2027-03-30")
+    expect(requests[1].data.endDate).toBe("2027-03-30")
+    pickEnd("2027-03-31")
+    expect(requests).toHaveLength(2)
+    expect(page.data.availabilityState).toBe("outOfRange")
+    pickEnd("2026-12-31")
+    expect(requests).toHaveLength(3)
+    requests[2].success({ result: { ok: true, available: true, priceSummary } })
+    requests[1].success({ result: { ok: true, available: false, conflictCount: 1 } })
+    expect(page.data.availabilityState).toBe("clear")
+    expect(page.data.priceCalendarSummary).toEqual(priceSummary)
+    expect(page.data.bookingSummary.requiresSplitQuote).toBe(false)
+    page.onUnload()
+  })
+
   test("选完整日期后自动显示同期咨询提醒", () => {
     global.wx = {
       cloud: {
@@ -318,6 +357,7 @@ describe("pages/booking availability advisory", () => {
       carName: "Porsche 911",
       dateText: "08月10日 → 08月12日",
       durationText: "共 3 天（含首尾）",
+      requiresSplitQuote: false,
       contactText: "张先生 · 138****8000",
       cityText: "杭州"
     })

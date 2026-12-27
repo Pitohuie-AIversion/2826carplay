@@ -2,7 +2,7 @@
 
 查看[从选车到预约的设计说明](docs/design/README.md)，或直接对照[浅色](docs/design/booking-flow-light.png)、[深色](docs/design/booking-flow-dark.png)和[窄屏](docs/design/booking-flow-compact.png)三组本地预览。
 
-车辆详情另有[交付与保障说明预览](docs/design/delivery-terms.png)，可对照已填写、未配置和读取失败时的显示与操作。
+车辆详情另有[交付与保障说明预览](docs/design/delivery-terms.png)，可对照已填写、未配置和读取失败时的显示与操作。[我的预约预览](docs/design/my-bookings.png)展示顾客如何核对报价、确认行程与查看取消记录。
 
 ## 当前改版与验收
 

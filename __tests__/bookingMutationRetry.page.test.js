@@ -128,17 +128,19 @@ describe("预约创建和响应重试保持实际业务结果", () => {
     expect(page.data.latestQuote.totalText).toBe("1234.56")
     expect(page.data.latestQuote.baseRentalText).toBe("1200.00")
     expect(page.data.canCancel).toBe(action === "confirm")
-    expect(storage.get("booking_detail_b1").booking.status).toBe(page.data.booking.status)
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:b1").booking.status).toBe(page.data.booking.status)
     page.onUnload()
   })
 
   test("报价缓存重开及详情刷新失败都不把已保存金额改成0", () => {
     const { page, requests, storage } = setup("booking-detail")
-    const cached = storage.get("booking_detail_b1")
+    const cached = require("../shared/services/cloudDataCache").getCached("booking:detail:b1")
     expect(cached.latestQuote.totalText).toBe("1234.56")
     // A fresh module gives this second page its own setData receiver.
     jest.resetModules()
     const reopened = loadPage("booking-detail")
+    require("../shared/services/cloudDataCache").setCache("booking:detail:b1", cached)
+    expect(storage.has("booking_detail_b1")).toBe(false)
     global.getCurrentPages = () => [reopened]
     reopened.onLoad({ id: "b1" })
     reopened.loadDetail()

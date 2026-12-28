@@ -16,7 +16,7 @@ describe("全局交互视觉基础", () => {
     expect(source).toMatch(/\.ui-input:focus\s*\{[^}]*box-shadow:/s)
     expect(source).toMatch(/page\s*\{[^}]*font-variant-numeric:\s*tabular-nums/s)
     expect(source).toMatch(/page\s*\{[^}]*font-feature-settings:\s*"tnum"\s+1/s)
-    expect(source).toMatch(/input,\s*textarea\s*\{[^}]*caret-color:\s*var\(--day-accent,\s*#6e9fea\)/s)
+    expect(source).toMatch(/input,\s*textarea\s*\{[^}]*caret-color:\s*var\(--accent,\s*#6e9fea\)/s)
   })
 
   test("四个核心页面正文同时适配左右与底部安全区", () => {
@@ -42,7 +42,7 @@ describe("全局交互视觉基础", () => {
       "../pages-admin/vehicle-form.wxss",
       "../pages-admin/audit-log-manage/audit-log-manage.wxss",
       "../pages-admin/analytics-manage/analytics-manage.wxss",
-      "../pages/booking-workbench/booking-workbench.wxss",
+      "../pages-admin/booking-workbench/booking-workbench.wxss",
       "../pages-admin/config-manage/config-manage.wxss",
       "../pages-admin/vehicle-manage/vehicle-manage.wxss",
       "../pages-admin/privacy-data-inventory/privacy-data-inventory.wxss",
@@ -50,11 +50,11 @@ describe("全局交互视觉基础", () => {
       "../pages-admin/role-manage/role-manage.wxss",
       "../pages-admin/vehicle-detail-manage/vehicle-detail-manage.wxss",
       "../pages-admin/error-log-manage/error-log-manage.wxss",
-      "../pages/booking-manage-detail/booking-manage-detail.wxss",
+      "../pages-admin/booking-manage-detail/booking-manage-detail.wxss",
       "../pages-admin/privacy-request-manage/privacy-request-manage.wxss",
       "../pages/booking-calendar/booking-calendar.wxss",
       "../pages-admin/system-health/system-health.wxss",
-      "../pages/booking-manage/booking-manage.wxss"
+      "../pages-admin/booking-manage/booking-manage.wxss"
     ]
 
     managementStyles.forEach((relativePath) => {

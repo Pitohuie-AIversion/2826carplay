@@ -22,7 +22,7 @@ describe.each([["booking-detail", 15000], ["booking-manage-detail", 20000]])("%s
       page.setData = jest.fn((patch) => Object.assign(page.data, patch))
       page.applyState = (patch) => page.setData(patch)
     }
-    require(`../pages/${name}/${name}`)
+    require(`../${["booking-manage", "booking-manage-detail", "booking-workbench"].includes(name) ? "pages-admin" : "pages"}/${name}/${name}`)
     pages = [page]
     global.getCurrentPages = () => pages
     page.loadDetail = jest.fn()

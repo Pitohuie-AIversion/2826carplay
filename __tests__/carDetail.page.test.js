@@ -1,4 +1,4 @@
-jest.mock("../shared/analytics", () => ({
+jest.mock("../shared/services/analytics", () => ({
   trackEvent: jest.fn()
 }))
 
@@ -126,7 +126,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       cloud: { callFunction: jest.fn((options) => requests.push(options)) }
     }
     const page = createPage(loadPageDefinition())
-    const { requestOperationConfig } = require("../shared/operationConfigRequest")
+    const { requestOperationConfig } = require("../shared/services/operationConfigRequest")
     page.applyCar({ id: "car", images: [], location: "杭州" })
     page.loadOperationConfig()
     page.onShow()
@@ -144,7 +144,9 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       requests[1].fail({ errMsg: "offline" })
     }
     page.onShow()
+    expect(requests).toHaveLength(3)
     if (completion === "failed") requests[2].fail({ errMsg: "offline" })
+    else requests[2].success({ result: { ok: true, config: {} } })
     expect(page.data.servicePhone).toBe("")
     expect(page.data.serviceHoursText).toBe("")
     expect(page.data.canNavigate).toBe(false)
@@ -171,22 +173,115 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     expect(page.setData).not.toHaveBeenCalled()
   })
 
-  test("返回详情页的缓存读取失效后清空旧联系方式", () => {
+  test("返回详情页核验配置后，再次失效也立即清空旧联系方式", () => {
     jest.useFakeTimers()
-    global.wx = { setNavigationBarTitle: jest.fn(), cloud: { callFunction: ({ success }) => success({ result: { ok: true, config: {
+    global.wx = { openCustomerServiceChat: jest.fn(), setNavigationBarTitle: jest.fn(), cloud: { callFunction: ({ success }) => success({ result: { ok: true, config: {
       servicePhone: "18800001111", wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/sample"
     } } }) } }
     const page = createPage(loadPageDefinition())
-    const { clearOperationConfigCache } = require("../shared/operationConfigRequest")
+    const { clearOperationConfigCache } = require("../shared/services/operationConfigRequest")
     page.loadOperationConfig()
     page.onShow()
     page.onHide()
     page.onShow()
-    expect(jest.getTimerCount()).toBe(1)
+    expect(page.data.servicePhone).toBe("18800001111")
+    expect(page.data.wxKfReady).toBe(true)
     clearOperationConfigCache()
     expect(page.data.servicePhone).toBe("")
     expect(page.data.wxKfReady).toBe(false)
     expect(jest.getTimerCount()).toBe(0)
+    page.onUnload()
+  })
+
+  test("说明弹窗只展示复核过的条款，失败可重试，清空或失效后立即撤回", () => {
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) }, setNavigationBarTitle: jest.fn() }
+    const page = createPage(loadPageDefinition())
+    const { clearOperationConfigCache } = require("../shared/services/operationConfigRequest")
+    page.applyCar({ id: "car-terms", priceDay: 145 })
+    page.onShow()
+    page.loadOperationConfig()
+    const saved = { rentalTerms: {
+      protectionText: "核对保障范围", deliveryFeeText: "核对交付方式", depositText: "核对退还规则", energyText: "核对还车油量"
+    } }
+    requests[0].success({ result: { ok: true, config: saved } })
+    expect(page.data.pricingOverview.deliveryTerms.map(item => item.key)).toEqual(["protection", "delivery", "deposit", "energy"])
+    page.handleTogglePrivilegeModal()
+    expect(page.data).toMatchObject({ privilegeModalVisible: true, serviceConfigState: "loading" })
+    expect(page.data.pricingOverview.deliveryTerms).toEqual([])
+    requests[1].fail({ errMsg: "offline" })
+    expect(page.data.serviceConfigState).toBe("failed")
+    page.handleRetryServiceConfig()
+    page.handleRetryServiceConfig()
+    expect(requests).toHaveLength(3)
+    requests[2].success({ result: { ok: true, config: { rentalTerms: {
+      protectionText: "更新后的说明", deliveryFeeText: ["错误类型"], depositText: "  "
+    } } } })
+    expect(page.data.pricingOverview.deliveryTerms).toEqual([{ key: "protection", label: "保障说明", text: "更新后的说明" }])
+    clearOperationConfigCache()
+    expect(page.data.pricingOverview.deliveryTerms).toEqual([])
+    page.handleRetryServiceConfig()
+    requests[3].success({ result: { ok: true, config: {} } })
+    expect(page.data.serviceConfigState).toBe("ready")
+    expect(page.data.pricingOverview).toMatchObject({ deliveryTerms: [], baseDailyRateText: "￥145" })
+    page.handleClosePrivilegeModal()
+    page.onUnload()
+    page.setData.mockClear()
+    clearOperationConfigCache()
+    expect(page.setData).not.toHaveBeenCalled()
+  })
+
+  test("企业会话失败回查不复用旧条款和电话，同一链接重新打开弹窗仍使用原生客服", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = {
+      cloud: { callFunction: request => requests.push(request) },
+      openCustomerServiceChat: jest.fn(), showToast: jest.fn()
+    }
+    const page = createPage(loadPageDefinition())
+    page.data.car = { id: "car" }
+    const provider = { wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/a" }
+    const old = { ...provider, servicePhone: "18800001111", rentalTerms: { protectionText: "旧说明" } }
+    page.loadOperationConfig()
+    requests[0].success({ result: { ok: true, config: old } })
+    page.handleOpenCustomerService()
+    expect(wx.openCustomerServiceChat).not.toHaveBeenCalled()
+    requests[1].success({ result: { ok: true, config: old } })
+    wx.openCustomerServiceChat.mock.calls[0][0].fail({ errMsg: "unsupported" })
+    requests[2].success({ result: { ok: true, config: { ...provider, servicePhone: "无号码" } } })
+    expect(page.data).toMatchObject({ servicePhone: "", wxKfReady: false })
+    expect(page.data.pricingOverview.deliveryTerms).toEqual([])
+    expect(wx.showToast.mock.calls[0][0].title).not.toContain("电话")
+    page.handleTogglePrivilegeModal()
+    requests[3].success({ result: { ok: true, config: provider } })
+    expect(page.data.wxKfReady).toBe(false)
+    page.loadOperationConfig()
+    requests[4].success({ result: { ok: true, config: { ...provider, wxKfExtInfo: "https://work.weixin.qq.com/kfid/b" } } })
+    expect(page.data.wxKfReady).toBe(true)
+    page.onUnload()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("切走又返回后，较早的企业客服失败回调不得覆盖新的配置", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = {
+      cloud: { callFunction: request => requests.push(request) },
+      openCustomerServiceChat: jest.fn(), showToast: jest.fn()
+    }
+    const page = createPage(loadPageDefinition())
+    page.onShow()
+    page.handleOpenCustomerService()
+    requests[0].success({ result: { ok: true, config: { wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/a" } } })
+    const chat = wx.openCustomerServiceChat.mock.calls[0][0]
+    page.onHide()
+    expect(jest.getTimerCount()).toBe(0)
+    page.onShow()
+    requests[1].success({ result: { ok: true, config: { servicePhone: "18800002222" } } })
+    chat.fail({ errMsg: "late" })
+    expect(requests).toHaveLength(2)
+    expect(page.data.servicePhone).toBe("18800002222")
+    expect(wx.showToast).not.toHaveBeenCalled()
     page.onUnload()
   })
 
@@ -285,7 +380,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       setNavigationBarTitle: jest.fn()
     }
     const page = createPage(loadPageDefinition())
-    const { trackEvent } = require("../shared/analytics")
+    const { trackEvent } = require("../shared/services/analytics")
     trackEvent.mockClear()
     page.data.carId = "vehicle-pricing"
     page.data.rentalTerms = { estimateDisclaimer: "本报价仅供参考，不会自动锁定车辆" }
@@ -334,7 +429,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
   test("可信档案按需展开并只记录一次匿名查看", () => {
     global.wx = { setNavigationBarTitle: jest.fn() }
     const page = createPage(loadPageDefinition())
-    const { trackEvent } = require("../shared/analytics")
+    const { trackEvent } = require("../shared/services/analytics")
     trackEvent.mockClear()
     page.data.carId = "vehicle-trust"
     page.applyCar({
@@ -462,7 +557,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     }))
   })
 
-  test("运营配置不可用时保留默认客服电话", () => {
+  test("运营配置不可用时不提供客服电话", () => {
     global.wx = {
       cloud: {
         callFunction: jest.fn(({ success }) => {
@@ -603,10 +698,11 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     lateSuccess({ result: { ok: true, favorited: true } })
 
     expect(page.data.favorited).toBe(false)
-    expect(page._favoriteStatusTimer).toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test("初始收藏状态接口失败时保持默认值并清理计时器", () => {
+    jest.useFakeTimers()
     global.wx = {
       cloud: {
         callFunction: jest.fn((options) => {
@@ -620,10 +716,11 @@ describe("pages/car-detail 客户侧车辆状态", () => {
 
     expect(() => page.loadFavoriteStatus("vehicle-status-fail")).not.toThrow()
     expect(page.data.favorited).toBe(false)
-    expect(page._favoriteStatusTimer).toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test("初始收藏状态同步异常时保持默认值并清理计时器", () => {
+    jest.useFakeTimers()
     global.wx = {
       cloud: {
         callFunction: jest.fn(() => {
@@ -635,7 +732,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
 
     expect(() => page.loadFavoriteStatus("vehicle-status-error")).not.toThrow()
     expect(page.data.favorited).toBe(false)
-    expect(page._favoriteStatusTimer).toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test("详情页离开后初始收藏状态不再回写", () => {
@@ -710,6 +807,8 @@ describe("pages/car-detail 客户侧车辆状态", () => {
     expect(wxml).toContain("favoriteLoading ? '处理中…'")
     expect(wxml).toContain("favoriteLoading ? '正在更新收藏状态'")
     expect(wxml).toContain('disabled="{{favoriteLoading}}"')
+    // WeChat v2 gives ordinary buttons a fixed width. Leave room for the rate.
+    expect(wxss).toMatch(/\.summary-actions \.poster-button,\s*\.summary-actions \.favorite-button\s*\{[^}]*\bwidth:\s*auto;[^}]*max-width:\s*\d+rpx;/)
     expect(wxml).toContain('hover-class="hero-image-pressed"')
     expect(wxml).toContain('aria-label="预览第 {{index + 1}} 张车辆图片，共 {{car.imageItems.length}} 张"')
     expect(wxml).toContain('circular="{{car.imageItems.length > 1}}"')
@@ -747,7 +846,7 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       setClipboardData: jest.fn(),
       showModal: jest.fn(),
       showToast: jest.fn(),
-      openCustomerServiceChat: jest.fn(),
+      openCustomerServiceChat: jest.fn(({ success }) => success()),
       cloud: { callFunction: jest.fn(({ success }) => success({ result: { ok: true, config: {
         wxKfCorpId: "ww123456", wxKfExtInfo: "https://work.weixin.qq.com/kfid/test-link"
       } } })) }
@@ -1126,13 +1225,13 @@ describe("pages/car-detail 客户侧车辆状态", () => {
       throw new Error("Simulated callback error")
     })
     page._carDetailLoadDone = done
-    page.clearCarDetailLoadTimer = jest.fn()
+    page.controller = { cancelRead: jest.fn() }
 
     expect(() => {
       page.finishCarDetailLoadEffects()
     }).not.toThrow()
 
-    expect(page.clearCarDetailLoadTimer).toHaveBeenCalled()
+    expect(page.controller.cancelRead).toHaveBeenCalledWith("detail")
     expect(page._carDetailLoadDone).toBeNull()
     expect(done).toHaveBeenCalledTimes(1)
     page.finishCarDetailLoadEffects()

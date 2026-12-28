@@ -200,11 +200,14 @@ async function writeErrorLogBestEffort(payload) {
 
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
   const month = normalizeMonth(event && event.month)
 
   try {
-    if (!(await canView(openid))) {
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    if (!(web ? hasAccess(webRole) : await canView(openid))) {
       return createError("FORBIDDEN", "权限不足")
     }
     if (!month) {

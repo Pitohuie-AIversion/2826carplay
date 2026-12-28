@@ -157,7 +157,7 @@ console.log(`${c.bold}${c.cyan}  爱迦租车小程序 实际使用场景真实�
 console.log(`${c.bold}${c.cyan}======================================================${c.reset}\n`)
 
 async function runRealWorldJourneyTest() {
-  const imageCache = require("../shared/imageCache")
+  const imageCache = require("../shared/core/imageCache")
 
   // ----------------------------------------------------
   // 场景 1：用户首次启动小程序，进入车库主页
@@ -291,9 +291,9 @@ async function runRealWorldJourneyTest() {
   assert(Boolean(savedConfirmed && savedConfirmed.includes(coverUrl)), "已确认加载的 URL 集合持久化保存在 Storage 中")
 
   // 清除所有 JS 内存变量（模拟重新加载模块）
-  delete require.cache[require.resolve("../shared/imageCache")]
+  delete require.cache[require.resolve("../shared/core/imageCache")]
   delete require.cache[require.resolve("../pages/car-detail/car-detail")]
-  const freshImageCache = require("../shared/imageCache")
+  const freshImageCache = require("../shared/core/imageCache")
 
   assert(freshImageCache.isImageLocallyCached(coverUrl) === true, "冷启动后依然直接识别本地磁盘缓存")
   assert(freshImageCache.isImageLoaded(coverUrl) === true, "冷启动后 isImageLoaded 立即返回 true")

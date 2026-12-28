@@ -1,29 +1,32 @@
-const { themedPage } = require("../../shared/appearance")
-const { createPerformanceHelpers } = require('../../shared/performance');
-const { trackEvent } = require("../../shared/analytics")
-const { sanitizeAttribution } = require("../../shared/contentAttribution")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const { getCityHubs, normalizeCity } = require("../../shared/locations")
-const { normalizeServiceConfig } = require("../../shared/serviceConfig")
+const { invalidateBookingData, getCacheRevision } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const { getPageController, disposePageController } = require("../../shared/pageController")
+const { trackEvent } = require("../../shared/services/analytics")
+const { sanitizeAttribution } = require("../../shared/domains/contentAttribution")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
+const { getCityHubs, normalizeCity } = require("../../shared/domains/locations")
+const { normalizeServiceConfig } = require("../../shared/domains/serviceConfig")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
   isPageCurrent,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { onNetworkReconnect } = require("../../shared/networkStatus")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
-const { formatDate, addDays, getDateSpanText, formatMonthDay } = require("../../shared/dateUtils")
-const { maskPhone } = require("../../shared/bookingStatus")
-const { calculateDynamicRentalPricing } = require("../../shared/rentalPricing")
+} = require("../../shared/core/pageNativeAction")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { getChinaToday, addDays, formatMonthDay, calculateRentalDays, isDateRangeValid, validTripRange } = require("../../shared/core/dateUtils")
+const { maskPhone } = require("../../shared/domains/bookingStatus")
+const { calculateDynamicRentalPricing } = require("../../shared/domains/rentalPricing")
 
 const LAST_BOOKING_CONTACT_KEY = "lastBookingContact"
 const BOOKING_CAR_LOAD_TIMEOUT_MS = 15 * 1000
 const AVAILABILITY_CHECK_TIMEOUT_MS = 12 * 1000
+const AVAILABILITY_TTL_MS = 60 * 1000
 const BOOKING_SUBMIT_TIMEOUT_MS = 15 * 1000
+// This limit applies to quote confirmation, not to submitting an enquiry.
+const MAX_SINGLE_QUOTE_DAYS = 47
+// vehicleAvailabilityCheck accepts at most 90 dates, including both endpoints.
+const MAX_AVAILABILITY_DAYS = 90
 
 function normalizedSubmission(form, vehicleId, attribution) {
   const limits = { userName: 20, phone: 20, startDate: 20, endDate: 20, city: 20, pickupLocation: 60, returnLocation: 60, note: 200 }
@@ -45,35 +48,24 @@ function createBookingRequestId() {
 
 function buildFormProgress(form, privacyAgreed) {
   const source = form && typeof form === "object" ? form : {}
-  const checks = [
-    { key: "userName", label: "填写姓名", complete: Boolean(String(source.userName || "").trim()) },
-    {
-      key: "phone",
-      label: "填写正确手机号",
-      complete: /^1\d{10}$/.test(String(source.phone || "").trim())
-    },
-    {
-      key: "startDate",
-      label: "选择取车日期",
-      complete: Boolean(String(source.startDate || "").trim())
-    },
-    {
-      key: "endDate",
-      label: "选择有效还车日期",
-      complete: Boolean(
-        source.startDate &&
-          source.endDate &&
-          String(source.endDate) >= String(source.startDate)
-      )
-    },
-    { key: "city", label: "填写或选择取车城市", complete: Boolean(String(source.city || "").trim()) },
-    { key: "privacy", label: "阅读并同意隐私政策", complete: Boolean(privacyAgreed) }
+  const contact = [
+    { label: "填写姓名", complete: Boolean(String(source.userName || "").trim()) },
+    { label: "填写正确手机号", complete: /^1\d{10}$/.test(String(source.phone || "").trim()) }
   ]
+  const trip = [
+    { label: "选择取车日期", complete: Boolean(source.startDate) },
+    { label: "选择有效还车日期", complete: isDateRangeValid(source.startDate, source.endDate) },
+    { label: "填写或选择取车城市", complete: Boolean(String(source.city || "").trim()) }
+  ]
+  const privacyComplete = Boolean(privacyAgreed)
+  const contactComplete = contact.every(item => item.complete)
+  const datesComplete = trip.every(item => item.complete)
+  // 优先引导选行程，已开始填联系资料时先补齐联系人。
+  const contactInProgress = !contactComplete && Boolean(source.userName || source.phone)
+  const checks = contactInProgress ? [...contact, ...trip] : [...trip, ...contact]
+  checks.push({ label: "阅读并同意隐私政策", complete: privacyComplete })
   const completed = checks.filter((item) => item.complete).length
-  const nextCheck = checks.find((item) => !item.complete)
-  const contactComplete = checks[0].complete && checks[1].complete
-  const datesComplete = checks[2].complete && checks[3].complete && checks[4].complete
-  const privacyComplete = checks[5].complete
+  const nextCheck = checks.find(item => !item.complete)
   const ready = completed === checks.length
 
   return {
@@ -81,19 +73,19 @@ function buildFormProgress(form, privacyAgreed) {
     total: checks.length,
     percent: Math.round((completed / checks.length) * 100),
     ready,
-    userNameComplete: checks[0].complete,
-    phoneComplete: checks[1].complete,
-    startDateComplete: checks[2].complete,
-    endDateComplete: checks[3].complete,
+    userNameComplete: contact[0].complete,
+    phoneComplete: contact[1].complete,
+    startDateComplete: trip[0].complete,
+    endDateComplete: trip[1].complete,
     privacyComplete,
     nextLabel: nextCheck ? nextCheck.label : "可以提交预约",
     submitHint: ready ? "信息已完整，可以提交预约" : `还需完成：${nextCheck.label}`,
-    contactStepClass: contactComplete ? "form-step-complete" : "form-step-current",
+    contactStepClass: contactComplete
+      ? "form-step-complete"
+      : datesComplete || contactInProgress ? "form-step-current" : "form-step-upcoming",
     dateStepClass: datesComplete
       ? "form-step-complete"
-      : contactComplete
-        ? "form-step-current"
-        : "form-step-upcoming",
+      : contactInProgress ? "form-step-upcoming" : "form-step-current",
     privacyStepClass: privacyComplete
       ? "form-step-complete"
       : contactComplete && datesComplete
@@ -108,14 +100,18 @@ function buildFormProgress(form, privacyAgreed) {
 
 function buildBookingSummary(form, carName) {
   const source = form && typeof form === "object" ? form : {}
-  const hasDates = Boolean(source.startDate && source.endDate && source.endDate >= source.startDate)
+  const hasDates = isDateRangeValid(source.startDate, source.endDate)
+  const rentalDays = hasDates ? calculateRentalDays(source.startDate, source.endDate) : 0
+  const crossYear = hasDates && source.startDate.slice(0, 4) !== source.endDate.slice(0, 4)
+  const formatDay = date => crossYear ? date : formatMonthDay(date)
 
   return {
     carName: String(carName || "").trim() || "—",
     dateText: hasDates
-      ? `${formatMonthDay(source.startDate)} → ${formatMonthDay(source.endDate)}`
+      ? `${formatDay(source.startDate)} → ${formatDay(source.endDate)}`
       : "待选择日期",
-    durationText: getDateSpanText(source.startDate, source.endDate),
+    durationText: hasDates ? `共 ${rentalDays} 天（含首尾）` : "待选择日期",
+    requiresSplitQuote: rentalDays > MAX_SINGLE_QUOTE_DAYS,
     contactText: String(source.userName || "").trim()
       ? `${String(source.userName).trim()} · ${maskPhone(source.phone)}`
       : maskPhone(source.phone),
@@ -124,18 +120,11 @@ function buildBookingSummary(form, carName) {
 }
 
 function calculateRentalEstimate(startDate, endDate, priceDay, options) {
-  const hasDates = Boolean(startDate && endDate && endDate >= startDate)
-  if (!hasDates) {
+  if (!isDateRangeValid(startDate, endDate)) {
     return { rentalDays: 0, estimateTotal: 0, estimateText: "", hasDiscount: false, savingsAmount: 0 }
   }
-  const start = new Date(`${startDate}T00:00:00`)
-  const end = new Date(`${endDate}T00:00:00`)
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
-    return { rentalDays: 0, estimateTotal: 0, estimateText: "", hasDiscount: false, savingsAmount: 0 }
-  }
-  const diffDays = Math.round((end.getTime() - start.getTime()) / 86400000)
   // Fallback only: match vehicleAvailabilityCheck, which prices each selected date (inclusive).
-  const rentalDays = diffDays + 1
+  const rentalDays = calculateRentalDays(startDate, endDate)
   const dailyRate = Number(priceDay) || 0
   if (dailyRate <= 0) {
     return { rentalDays, estimateTotal: 0, estimateText: "", hasDiscount: false, savingsAmount: 0 }
@@ -153,7 +142,7 @@ function calculateRentalEstimate(startDate, endDate, priceDay, options) {
         hasDiscount: true,
         savingsAmount: dynamic.savingsAmount,
         discountLabel: dynamic.discountLabel,
-        estimateText: `预估参考 ￥${dynamic.discountedTotal}（已享${discountText}，省 ￥${dynamic.savingsAmount}）`
+        estimateText: `预估参考 ￥${dynamic.discountedTotal}（按${discountText}试算）`
       }
     }
   }
@@ -163,7 +152,6 @@ function calculateRentalEstimate(startDate, endDate, priceDay, options) {
   return { rentalDays, estimateTotal, estimateText, hasDiscount: false, savingsAmount: 0 }
 }
 
-const { reportDiagnostic } = require("../../shared/diagnostics")
 
 Page(themedPage({
   data: {
@@ -175,8 +163,8 @@ Page(themedPage({
     loadingCar: true,
     loadError: false,
     loadErrorText: "车辆信息加载失败，请稍后重试",
-    today: formatDate(new Date()),
-    endMinDate: formatDate(new Date()),
+    today: getChinaToday(),
+    endMinDate: getChinaToday(),
     notFoundText: "未找到该车辆，请返回车库重新选择",
     submitText: "预约信息已提交，客服将尽快联系您",
     submitButtonText: "提交预约",
@@ -206,10 +194,11 @@ Page(themedPage({
     subscriptionEnabled: false,
     savedContactAvailable: false,
     availabilityState: "idle",
-    availabilityText: "选好取还车日期后，将自动查看真实档期与每日参考价",
+    availabilityText: "选好日期后自动查询档期和租金，取还车当天均计入租期。",
     availabilityConflictCount: 0,
     availabilityInquiryCount: 0,
     priceCalendarSummary: null,
+    dailyRatesExpanded: false,
     privacyTip:
       "提交预约即表示您同意我们仅将所填信息用于本次车辆预约沟通与联系确认。您可在【我的预约】查看、修改联系信息与取消；如需查询、更正或删除其他个人信息，请前往【个人信息申请】。车辆档期、价格、押金及取还车规则以客服最终确认为准。",
     form: {
@@ -227,8 +216,15 @@ Page(themedPage({
   applyState(patch) { this.setData(patch) },
 
   onLoad(options) {
-    const perf = createPerformanceHelpers(this); this._perf = perf; this.applyState = perf.applyState; this.flushStateNow = perf.flushStateNow;
-    activatePageNativeActions(this)
+    getPageController(this, {
+      onNetworkReconnect() {
+        if (this.data.operationConfigFailed) this.handleRetryServiceConfig()
+        if (this.data.loadError && this.data.carId) {
+          this.loadBookingCar(this.data.carId)
+        }
+        if (this.data.availabilityState === "unknown" && !this.data.submitSuccess) this.checkVehicleAvailability()
+      }
+    })
     const app = getApp()
     const env =
       app &&
@@ -248,18 +244,33 @@ Page(themedPage({
 
     const attribution = sanitizeAttribution(options)
     const carId = attribution.vehicleId || String((options && options.carId) || "").trim()
-    this._initialCity = String((options && options.city) || "").trim()
-    const requestedDays = Math.max(1, Math.min(90, Number(options && options.days) || 0))
+    // WeChat can pass the percent-encoded query value directly to onLoad.
+    try {
+      this._initialCity = decodeURIComponent(String((options && options.city) || "")).trim()
+    } catch (error) {
+      this._initialCity = "" // Fall back to the vehicle's city for malformed links.
+    }
+    const today = getChinaToday()
     const initialData = {
+      today,
+      endMinDate: today,
       carId,
       attribution: sanitizeAttribution({ ...attribution, vehicleId: carId })
     }
-    if (requestedDays > 1 && !this.data.form.startDate && !this.data.form.endDate) {
-      const today = formatDate(new Date())
-      const end = addDays(today, requestedDays - 1)
-      const nextForm = { ...this.data.form, startDate: today, endDate: end }
+    const explicitDates = options && ["startDate", "endDate"].some(key => Object.prototype.hasOwnProperty.call(options, key))
+    let range
+    if (explicitDates) {
+      const { startDate, endDate } = options
+      if (validTripRange(startDate, endDate, today)) range = { startDate, endDate }
+      else initialData.availabilityText = "带入的日期无效或已过期，请重新选择取还车日期。"
+    } else {
+      const days = Math.max(1, Math.min(MAX_AVAILABILITY_DAYS, Math.floor(Number(options && options.days) || 0)))
+      if (days > 1) range = { startDate: today, endDate: addDays(today, days - 1) }
+    }
+    if (range && !this.data.form.startDate && !this.data.form.endDate) {
+      const nextForm = { ...this.data.form, ...range }
+      initialData.endMinDate = range.startDate
       initialData.form = nextForm
-      initialData.endMinDate = today
       initialData.formProgress = buildFormProgress(nextForm, this.data.privacyAgreed)
       initialData.bookingSummary = buildBookingSummary(nextForm, this.data.carName)
     }
@@ -268,18 +279,11 @@ Page(themedPage({
     this.loadSavedContact()
     this.loadOperationConfig()
     this.loadBookingCar(carId)
-    if (requestedDays > 1) {
-      this.checkVehicleAvailability()
-    }
+    if (initialData.form) this.checkVehicleAvailability(initialData.form)
     trackEvent("booking_start", carId)
     if (attribution.contentId) trackEvent("content_booking_start", carId, this.data.attribution)
 
-    this._unsubscribeNetwork = onNetworkReconnect(() => {
-      if (this.data.operationConfigFailed) this.handleRetryServiceConfig()
-      if (this.data.loadError && this.data.carId) {
-        this.loadBookingCar(this.data.carId)
-      }
-    })
+
   },
 
   onShow() {
@@ -287,6 +291,18 @@ Page(themedPage({
     if (this._bookingSubmissionInterrupted) {
       this._bookingSubmissionInterrupted = false
       this.applyState({ isSubmitting: false, submitButtonText: "提交预约" })
+    }
+    if (!this.data.isSubmitting && !this.data.submitSuccess) {
+      const today = getChinaToday()
+      const dayChanged = this.data.today !== today
+      const { startDate, endDate } = this.data.form
+      if (dayChanged) this.applyState({ today, endMinDate: startDate > today ? startDate : today })
+      const vehicleChanged = this._vehicleRevision !== undefined && this._vehicleRevision !== getCacheRevision("vehicle:")
+      const calendarChanged = this._availabilityRevision !== undefined && this._availabilityRevision !== getCacheRevision("calendar:")
+      const age = Date.now() - this._availabilityCheckedAt
+      const expired = age >= AVAILABILITY_TTL_MS || age < 0
+      if (vehicleChanged) this.loadBookingCar(this.data.carId)
+      if (calendarChanged || vehicleChanged || dayChanged || expired) this.checkVehicleAvailability({ startDate, endDate })
     }
     this.updateBookingNavigationTitle()
     const refreshConfig = this._operationConfigSeenOnShow || this.data.operationConfigFailed
@@ -408,110 +424,42 @@ Page(themedPage({
   },
 
   loadBookingCar(carId) {
-    const requestId = Number(this._bookingCarRequestId || 0) + 1
-    this._bookingCarRequestId = requestId
-    if (this._bookingCarLoadTimer) {
-      clearTimeout(this._bookingCarLoadTimer)
-      this._bookingCarLoadTimer = null
-    }
-
-    if (!carId) {
-      this.applyCar(null)
-      return
-    }
-
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      this.setLoadError("云能力未初始化，请稍后重试")
-      return
-    }
-
-    this.applyState({
-      loadingCar: true,
-      loadError: false
-    })
-
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestId !== this._bookingCarRequestId) {
-        return false
-      }
-      settled = true
-      if (this._bookingCarLoadTimer) {
-        clearTimeout(this._bookingCarLoadTimer)
-        this._bookingCarLoadTimer = null
-      }
+    const controller = getPageController(this)
+    controller.cancelRead("vehicle")
+    if (!carId) return this.applyCar(null)
+    this._vehicleRevision = getCacheRevision("vehicle:")
+    const stale = () => {
+      if (this._vehicleRevision === getCacheRevision("vehicle:")) return false
+      if (isPageCurrent(this) && !this.data.isSubmitting && !this.data.submitSuccess) this.loadBookingCar(this.data.carId)
       return true
     }
-    const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
-      this.setLoadError(message)
-    }
-
-    this._bookingCarLoadTimer = setTimeout(() => {
-      handleFailure("车辆信息加载超时，请检查网络后重试")
-    }, BOOKING_CAR_LOAD_TIMEOUT_MS)
-
-    const requestOptions = {
+    this.applyState({ loadingCar: true, loadError: false })
+    controller.read("vehicle", {
       name: "vehiclePublicDetail",
-      data: {
-        id: carId
+      data: { id: carId },
+      timeoutMs: BOOKING_CAR_LOAD_TIMEOUT_MS,
+      onSuccess: result => {
+        if (stale()) return
+        if (result.car) this.applyCar(result.car)
+        else this.setLoadError(result.message || "车辆信息加载失败，请稍后重试")
       },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
-        }
-        const result = res && res.result ? res.result : null
-        const car = result && result.ok ? result.car : null
-        if (car) {
-          this.applyCar(car)
-          return
-        }
-
-        if (result && result.code === "NOT_FOUND") {
-          this.applyCar(null)
-          return
-        }
-
-        this.setLoadError((result && result.message) || "车辆信息加载失败，请稍后重试")
-      },
-      fail: (error) => {
-        handleFailure((error && (error.errMsg || error.message)) || "车辆信息加载失败，请稍后重试")
+      onFailure: (error = {}) => {
+        if (stale()) return
+        if (error.code === "NOT_FOUND") return this.applyCar(null)
+        if (error.code === "TIMEOUT") return this.setLoadError("车辆信息加载超时，请检查网络后重试")
+        if (error.code === "CLOUD_UNAVAILABLE") return this.setLoadError("云能力未初始化，请稍后重试")
+        this.setLoadError(error.errMsg || error.message || "车辆信息加载失败，请稍后重试")
       }
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure((error && (error.errMsg || error.message)) || "车辆信息加载失败，请稍后重试")
-    }
+    })
   },
 
   onUnload() {
     disposeUnsavedChanges(this)
-    cancelPageNativeActions(this)
-    if (typeof this._unsubscribeNetwork === "function") {
-      this._unsubscribeNetwork()
-      this._unsubscribeNetwork = null
-    }
-    this._bookingCarRequestId = Number(this._bookingCarRequestId || 0) + 1
-    this.availabilityRequestSerial = Number(this.availabilityRequestSerial || 0) + 1
+    disposePageController(this, "booking")
     this._bookingSubmitSerial = Number(this._bookingSubmitSerial || 0) + 1
     this.cancelOperationConfigRequest()
-    if (this._bookingCarLoadTimer) {
-      clearTimeout(this._bookingCarLoadTimer)
-      this._bookingCarLoadTimer = null
-    }
     this.clearAvailabilityCheckTimer()
     this.clearBookingSubmitTimer()
-    if (this._perf && typeof this._perf.dispose === 'function') {
-      try {
-        this._perf.dispose();
-      } catch (e) {
-        reportDiagnostic("[booking] perf dispose failed")
-      }
-    }
   },
 
   cancelOperationConfigRequest() {
@@ -584,6 +532,12 @@ Page(themedPage({
     if (!this.data.isSubmitting) this.setData({ noteExpanded: !this.data.noteExpanded })
   },
 
+  handleToggleDailyRates() {
+    if (this.data.priceCalendarSummary && this.data.availabilityState === "clear") {
+      this.applyState({ dailyRatesExpanded: !this.data.dailyRatesExpanded })
+    }
+  },
+
   handleInput(event) {
     if (this.data.isSubmitting) {
       return
@@ -624,47 +578,12 @@ Page(themedPage({
     const { field } = event.currentTarget.dataset
     const value = event.detail.value
 
-    if (!field || !value) {
+    if (!["startDate", "endDate"].includes(field) || !value) {
       return
     }
-
-    if (field === "startDate") {
-      const nextForm = {
-        ...this.data.form,
-        startDate: value
-      }
-      const nextData = {
-        "form.startDate": value,
-        endMinDate: value,
-        submitRequestId: ""
-      }
-
-      if (this.data.form.endDate && this.data.form.endDate < value) {
-        nextData["form.endDate"] = ""
-        nextForm.endDate = ""
-      }
-
-      nextData.formProgress = buildFormProgress(nextForm, this.data.privacyAgreed)
-      nextData.bookingSummary = buildBookingSummary(nextForm, this.data.carName)
-      nextData.rentalEstimate = calculateRentalEstimate(nextForm.startDate, nextForm.endDate, this.data.priceDay || this._carPriceDay, { tiers: this._rentalDiscountTiers })
-      this.setData(nextData)
-      this.checkVehicleAvailability()
-      return
-    }
-
-    const nextForm = {
-      ...this.data.form,
-      [field]: value
-    }
-    this.setData({
-      [`form.${field}`]: value,
-      submitRequestId: "",
-      formProgress: buildFormProgress(nextForm, this.data.privacyAgreed),
-      bookingSummary: buildBookingSummary(nextForm, this.data.carName),
-      rentalEstimate: calculateRentalEstimate(nextForm.startDate, nextForm.endDate, this.data.priceDay || this._carPriceDay, { tiers: this._rentalDiscountTiers })
-    })
-    markUnsaved(this)
-    this.checkVehicleAvailability()
+    const next = { ...this.data.form, [field]: value }
+    if (field === "startDate" && next.endDate < value) next.endDate = ""
+    this.applyDateSelection(next, getChinaToday())
   },
 
   handleDateShortcut(event) {
@@ -672,7 +591,7 @@ Page(themedPage({
       return
     }
     const action = String(event.currentTarget.dataset.action || "")
-    const today = this.data.today
+    const today = getChinaToday()
     const nextForm = { ...this.data.form }
     if (action === "today" || action === "tomorrow") {
       nextForm.startDate = action === "today" ? today : addDays(today, 1)
@@ -680,30 +599,38 @@ Page(themedPage({
         nextForm.endDate = ""
       }
     } else if (action === "three-days") {
-      nextForm.startDate = nextForm.startDate || today
+      if (!nextForm.startDate || nextForm.startDate < today) nextForm.startDate = today
       nextForm.endDate = addDays(nextForm.startDate, 2)
     } else {
       return
     }
 
-    this.setData({
+    this.applyDateSelection(nextForm, today)
+  },
+
+  applyDateSelection(nextForm, today) {
+    this.applyState({
+      today,
       "form.startDate": nextForm.startDate,
       "form.endDate": nextForm.endDate,
-      endMinDate: nextForm.startDate || today,
+      endMinDate: nextForm.startDate > today ? nextForm.startDate : today,
       submitRequestId: "",
       formProgress: buildFormProgress(nextForm, this.data.privacyAgreed),
       bookingSummary: buildBookingSummary(nextForm, this.data.carName),
       rentalEstimate: calculateRentalEstimate(nextForm.startDate, nextForm.endDate, this.data.priceDay || this._carPriceDay, { tiers: this._rentalDiscountTiers })
-    }, () => this.checkVehicleAvailability())
+    })
     markUnsaved(this)
+    this.checkVehicleAvailability({ startDate: nextForm.startDate, endDate: nextForm.endDate })
   },
 
-  resetAvailability() {
-    this.availabilityRequestSerial = Number(this.availabilityRequestSerial || 0) + 1
+  resetAvailability(message, state = "idle") {
     this.clearAvailabilityCheckTimer()
-    this.setData({
-      availabilityState: "idle",
-      availabilityText: "选好取还车日期后，将自动查看真实档期与每日参考价",
+    this._availabilityRevision = undefined
+    this._availabilityCheckedAt = undefined
+    this.applyState({
+      availabilityState: state,
+      availabilityText: message || "选好日期后自动查询档期和租金，取还车当天均计入租期。",
+      dailyRatesExpanded: false,
       availabilityConflictCount: 0,
       availabilityInquiryCount: 0,
       priceCalendarSummary: null
@@ -711,11 +638,7 @@ Page(themedPage({
   },
 
   clearAvailabilityCheckTimer() {
-    if (!this._availabilityCheckTimer) {
-      return
-    }
-    clearTimeout(this._availabilityCheckTimer)
-    this._availabilityCheckTimer = null
+    if (this.controller) this.controller.cancelRead("availability")
   },
 
   clearBookingSubmitTimer() {
@@ -726,27 +649,38 @@ Page(themedPage({
     this._bookingSubmitTimer = null
   },
 
-  checkVehicleAvailability() {
-    if (this.data.isSubmitting) {
+  checkVehicleAvailability(input = {}) {
+    if (this.data.isSubmitting || this.data.submitSuccess) {
       return
     }
-    const form = this.data.form || {}
+    const form = input && typeof input.startDate === "string" && typeof input.endDate === "string" ? input : this.data.form || {}
     const vehicleId = String(this.data.carId || "").trim()
     const startDate = String(form.startDate || "").trim()
     const endDate = String(form.endDate || "").trim()
 
-    if (!vehicleId || !startDate || !endDate || endDate < startDate) {
+    if (startDate && startDate < getChinaToday()) {
+      this.resetAvailability("取车日期已过，请重新选择日期")
+      return
+    }
+    if (!vehicleId || !isDateRangeValid(startDate, endDate)) {
       this.resetAvailability()
       return
     }
+    if (calculateRentalDays(startDate, endDate) > MAX_AVAILABILITY_DAYS) {
+      this.resetAvailability(
+        `单次最多查询 ${MAX_AVAILABILITY_DAYS} 天。可提交完整行程，请与顾问分段核验档期和费用，每段报价最多覆盖 ${MAX_SINGLE_QUOTE_DAYS} 天。`,
+        "outOfRange"
+      )
+      return
+    }
 
-    const requestSerial = Number(this.availabilityRequestSerial || 0) + 1
-    this.availabilityRequestSerial = requestSerial
     this.clearAvailabilityCheckTimer()
+    this._availabilityCheckedAt = Date.now()
 
     if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
       this.applyState({
         availabilityState: "unknown",
+        dailyRatesExpanded: false,
         availabilityText: "暂时无法查看档期，仍可提交并由顾问确认",
         availabilityConflictCount: 0,
         availabilityInquiryCount: 0,
@@ -758,74 +692,53 @@ Page(themedPage({
 
     this.applyState({
       availabilityState: "checking",
+      dailyRatesExpanded: false,
       availabilityText: "正在查看真实档期与每日参考价…",
       availabilityConflictCount: 0,
       availabilityInquiryCount: 0,
       priceCalendarSummary: null
     })
 
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestSerial !== this.availabilityRequestSerial) {
-        return false
+    this._availabilityRevision = getCacheRevision("calendar:")
+    const stale = () => {
+      if (this.data.submitSuccess || this.data.carId !== vehicleId ||
+          this.data.form.startDate !== startDate || this.data.form.endDate !== endDate) return true
+      if (startDate < getChinaToday()) {
+        this.resetAvailability("取车日期已过，请重新选择日期")
+        return true
       }
-      settled = true
-      this.clearAvailabilityCheckTimer()
+      if (this._availabilityRevision === getCacheRevision("calendar:")) return false
+      if (isPageCurrent(this) && !this.data.submitSuccess) this.checkVehicleAvailability()
       return true
     }
-    const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
+    const unavailable = message => {
       this.applyState({
-        availabilityState: "unknown",
-        availabilityText: message || "档期查询暂时失败，仍可提交并由顾问确认",
-        availabilityConflictCount: 0,
-        availabilityInquiryCount: 0,
-        priceCalendarSummary: null
+        availabilityState: "unknown", availabilityText: message,
+        availabilityConflictCount: 0, availabilityInquiryCount: 0, priceCalendarSummary: null
       })
       trackEvent("availability_unknown", vehicleId)
     }
-
-    this._availabilityCheckTimer = setTimeout(() => {
-      handleFailure("档期查询超时，仍可提交并由顾问确认")
-    }, AVAILABILITY_CHECK_TIMEOUT_MS)
-
-    const requestOptions = {
+    getPageController(this).read("availability", {
       name: "vehicleAvailabilityCheck",
-      data: {
-        vehicleId,
-        startDate,
-        endDate
-      },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
+      data: { vehicleId, startDate, endDate },
+      timeoutMs: AVAILABILITY_CHECK_TIMEOUT_MS,
+      onSuccess: result => {
+        if (stale()) return
+        const conflictCount = result.conflictCount === undefined ? 0 : result.conflictCount
+        const inquiryCount = result.inquiryCount === undefined ? 0 : result.inquiryCount
+        const summary = result.priceSummary
+        if ((result.vehicleId !== undefined && result.vehicleId !== vehicleId) ||
+            (result.startDate !== undefined && result.startDate !== startDate) ||
+            (result.endDate !== undefined && result.endDate !== endDate) ||
+            !Number.isInteger(conflictCount) || conflictCount < 0 ||
+            !Number.isInteger(inquiryCount) || inquiryCount < 0 ||
+            typeof result.available !== "boolean" || (result.available && conflictCount > 0) ||
+            (summary && (!Array.isArray(summary.daily) || summary.daily.length !== calculateRentalDays(startDate, endDate) ||
+              !summary.daily.every((day, index) => day && day.date === addDays(startDate, index) &&
+                Number.isSafeInteger(day.dailyRate) && day.dailyRate >= 0)))) {
+          return unavailable("档期或价格与所选日期不一致，请重试")
         }
-
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok) {
-          this.applyState({
-            availabilityState: "unknown",
-            availabilityText: (result && result.message) || "暂时无法查看档期，仍可提交并由顾问确认",
-            availabilityConflictCount: 0,
-            availabilityInquiryCount: 0,
-            priceCalendarSummary: null
-          })
-          trackEvent("availability_unknown", vehicleId)
-          return
-        }
-
-        const conflictCount = Math.max(0, Number(result.conflictCount || 0))
-        const inquiryCount = Math.max(0, Number(result.inquiryCount || 0))
-        const priceSummary = result.priceSummary && typeof result.priceSummary === "object"
-          ? {
-              ...result.priceSummary,
-              dailyPreview: Array.isArray(result.priceSummary.daily)
-                ? result.priceSummary.daily.filter((item) => item.label !== "基础日租").slice(0, 4)
-                : []
-            }
-          : null
+        const priceSummary = result.available && summary ? summary : null
         const availabilityState =
           result.available === true
             ? "clear"
@@ -851,16 +764,12 @@ Page(themedPage({
           trackEvent("price_change_view", vehicleId)
         }
       },
-      fail: () => {
-        handleFailure()
+      onFailure: (error = {}) => {
+        if (stale()) return
+        unavailable(error.code === "TIMEOUT" ? "档期查询超时，仍可提交并由顾问确认"
+          : "档期查询暂时失败，仍可提交并由顾问确认")
       }
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure()
-    }
+    })
   },
 
   handleCityChange(event) {
@@ -1059,9 +968,16 @@ Page(themedPage({
     }
 
     const candidate = normalizedSubmission(this.data.form, this.data.carId, this.data.attribution)
-    const { attribution, ...businessContent } = candidate
-    const key = JSON.stringify(businessContent)
+    // Object rest requires a missing SWC helper in the WeChat subpackage.
+    // Keep attribution on the submitted snapshot, outside its retry key.
+    const key = JSON.stringify({ ...candidate, attribution: undefined })
     if (!this._bookingSubmitSnapshot || this._bookingSubmitSnapshot.key !== key) {
+      // Preserve an exact retry after a lost reply, even across China midnight.
+      if (candidate.startDate < getChinaToday()) {
+        this.resetAvailability("取车日期已过，请重新选择日期")
+        wx.showToast({ title: "请重新选择取车日期", icon: "none" })
+        return
+      }
       this._bookingSubmitSnapshot = { key, requestId: createBookingRequestId(), submission: candidate }
     }
     const submission = this._bookingSubmitSnapshot.submission
@@ -1161,6 +1077,7 @@ Page(themedPage({
           requestId
         },
         success: (res) => {
+          if (res && res.result && res.result.ok) invalidateBookingData()
           if (!finishRequest()) {
             return
           }

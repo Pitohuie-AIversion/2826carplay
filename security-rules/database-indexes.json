@@ -11,6 +11,16 @@
       "fields": [{ "field": "openid", "order": "asc" }, { "field": "expiresAt", "order": "asc" }]
     }
   ],
+  "booking_quotes": [
+    {
+      "name": "idx_bookingId_version",
+      "unique": false,
+      "fields": [
+        { "field": "bookingId", "order": "asc" },
+        { "field": "version", "order": "asc" }
+      ]
+    }
+  ],
   "content_guides": [
     {
       "name": "content_guides_status_id",
@@ -47,6 +57,11 @@
       "name": "roles_openid_unique",
       "unique": true,
       "fields": [{ "field": "openid", "order": "asc" }]
+    },
+    {
+      "name": "roles_web_uid",
+      "unique": false,
+      "fields": [{ "field": "webUid", "order": "asc" }]
     }
   ],
   "vehicles": [

@@ -9,7 +9,7 @@ function createPage() {
     showModal: jest.fn(),
     cloud: { callFunction: jest.fn() }
   }
-  require("../pages/booking-manage-detail/booking-manage-detail")
+  require("../pages-admin/booking-manage-detail/booking-manage-detail")
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {
     Object.entries(patch).forEach(([key, value]) => {

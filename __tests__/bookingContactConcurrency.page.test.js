@@ -63,7 +63,7 @@ describe("客户联系信息编辑基线与保存回填", () => {
     if (result === "success") {
       expect(page.data.editing).toBe(false)
       expect(page.data.booking).toMatchObject({ status: "contacted", pickupLocation: "顾问最新取车点", returnLocation: "顾问最新还车点", location: "" })
-      expect(wx.setStorageSync.mock.calls.at(-1)[1].booking.returnLocation).toBe("顾问最新还车点")
+      expect(require("../shared/services/cloudDataCache").getCached("booking:detail:" + page.data.booking.id).booking.returnLocation).toBe("顾问最新还车点")
     } else expect(page.data.editing).toBe(true)
   })
 

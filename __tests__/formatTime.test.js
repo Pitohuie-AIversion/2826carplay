@@ -1,4 +1,4 @@
-const { formatDisplayTime, formatShortTime, formatRelativeTime, formatShortDate } = require("../shared/formatTime")
+const { formatDisplayTime, formatShortTime, formatRelativeTime, formatShortDate } = require("../shared/core/formatTime")
 
 describe("formatTime shared module", () => {
   describe("formatDisplayTime", () => {

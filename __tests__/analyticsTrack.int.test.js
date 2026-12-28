@@ -25,6 +25,16 @@ function loadModule(openid) {
 }
 
 describe("cloudfunctions/analyticsTrack integration", () => {
+  test("仅接收标准朋友圈渠道，客户端不能直接上报旧渠道或报价确认", async () => {
+    const { mod, set, serverDateValue } = loadModule("user_openid")
+    const event = { eventType: "share_open", channel: "moments", vehicleId: "car_1", contentId: "guide_1", scene: "weekend_trip" }
+    expect(await mod.main({ ...event, channel: "timeline_share" })).toMatchObject({ ok: false, code: "VALIDATION_ERROR" })
+    expect(await mod.main({ ...event, eventType: "content_booking_confirmed" })).toMatchObject({ ok: false, code: "VALIDATION_ERROR" })
+    expect(await mod.main(event)).toEqual({ ok: true })
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(set).toHaveBeenCalledWith({ data: { ...event, createdAt: serverDateValue } })
+  })
+
   test("只写入事件类型、车辆 ID 和时间", async () => {
     const mocks = loadModule("user_openid")
 

@@ -1,1 +1,11 @@
-{"navigationBarTitleText":"车辆详情","enablePullDownRefresh":true,"backgroundColor":"@canvas","backgroundTextStyle":"@refresh"}
+{
+  "navigationBarTitleText": "车辆详情",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "@canvas",
+  "backgroundTextStyle": "@refresh",
+  "usingComponents": {
+    "date-calendar": "/components/date-calendar/date-calendar",
+    "loading-skeleton": "/components/loading-skeleton/loading-skeleton",
+    "trust-profile": "./trust-profile/trust-profile"
+  }
+}

@@ -10,8 +10,13 @@ function createMockDb() {
   const rules = new Map()
   const vehicles = new Map(["vehicle_1", "vehicle_2"].map((id) => [id, { status: "idle", brandModel: "BMW M4", priceDay: 800 }]))
   const bookings = new Map([["booking_1", { vehicleId: "vehicle_1", vehicleName: "BMW M4", startDate: "2026-09-01", endDate: "2026-09-02", status: "confirmed" }]])
-  const maps = { vehicle_calendar_days: days, vehicle_availability_blocks: blocks, vehicle_price_rules: rules, vehicles, bookings }
+  const quotes = new Map()
+  const maps = {
+    vehicle_calendar_days: days, vehicle_availability_blocks: blocks, vehicle_price_rules: rules,
+    vehicles, bookings, booking_quotes: quotes, app_configs: new Map()
+  }
   const auditAdd = jest.fn().mockResolvedValue({ _id: "audit_1" })
+  const analyticsAdd = jest.fn().mockResolvedValue({ _id: "analytics_1" })
   const operationCounts = []
   function stateDoc(map, id, operation = () => {}) {
     const api = {
@@ -29,6 +34,7 @@ function createMockDb() {
     return api
   }
   const db = {
+    command: { in: values => ({ matches: key => values.includes(key) }) },
     serverDate: jest.fn(() => ({ __type: "serverDate" })),
     runTransaction: jest.fn(async (callback) => {
       // Model CloudBase doc-only transactions, a 100-operation limit, atomic writes,
@@ -65,6 +71,11 @@ function createMockDb() {
       if (maps[name]) return {
         doc: (id) => stateDoc(maps[name], id),
         where: (filter) => {
+          if (name === "vehicle_calendar_days" && filter._id) {
+            return { field: () => ({ limit: size => ({ get: async () => ({
+              data: [...days.keys()].filter(key => filter._id.matches(key)).slice(0, size).map(_id => ({ _id }))
+            }) }) }) }
+          }
           let offset = 0
           let limit = 100
           const chain = {
@@ -72,17 +83,22 @@ function createMockDb() {
             field: () => chain, orderBy: () => chain,
             skip: (value) => { offset = value; return chain },
             limit: (value) => { limit = value; return chain },
-            get: async () => ({ data: [...maps[name].entries()].filter(([, value]) => Object.entries(filter).every(([key, match]) => value[key] === match)).sort(([a], [b]) => a.localeCompare(b)).slice(offset, offset + limit).map(([id, value]) => ({ _id: id, ...value })) })
+            get: async () => {
+              const data = [...maps[name].entries()].filter(([, value]) => Object.entries(filter).every(([key, match]) => value[key] === match)).sort(([a], [b]) => a.localeCompare(b)).slice(offset, offset + limit).map(([id, value]) => ({ _id: id, ...value }))
+              if (name === "vehicle_price_rules" && db.afterRulePage) return db.afterRulePage({ data, offset })
+              return { data }
+            }
           }
           return chain
         }
       }
       if (name === "audit_logs") return { add: auditAdd }
+      if (name === "analytics_events") return { add: analyticsAdd }
       if (name === "error_logs") return { add: jest.fn().mockResolvedValue({ _id: "error_1" }) }
       throw new Error(`Unexpected collection: ${name}`)
     })
   }
-  return { db, days, blocks, rules, vehicles, bookings, auditAdd, operationCounts }
+  return { db, days, blocks, rules, vehicles, bookings, quotes, auditAdd, analyticsAdd, operationCounts }
 }
 
 async function loadModule(db) {
@@ -96,14 +112,111 @@ async function loadModule(db) {
   return mod
 }
 
-function failCalendarDayReads(db, error) {
+function seedOldPrices(mocks, count) {
+  for (let i = 0; i < count; i++) {
+    const day = new Date(Date.UTC(2010, 0, 1 + i)).toISOString().slice(0, 10)
+    mocks.rules.set("a" + String(i).padStart(4, "0"), {
+      vehicleId: "vehicle_1", status: "active", startDate: day, endDate: day,
+      label: "历史价", dailyPrice: 999, version: 1, reason: "原价"
+    })
+  }
+}
+
+const today = "2027-01-01"
+const special = { vehicleId: "vehicle_1", startDate: today, endDate: today, label: "今日价", dailyPrice: 1234, reason: "检验" }
+
+describe("管理、公开档期与预约估价的价格规则一致性", () => {
+  beforeEach(() => jest.useFakeTimers().setSystemTime(new Date("2026-12-31T16:05:00Z")))
+  afterEach(() => jest.useRealTimers())
+
+  test("三个可独立部署的函数采用相同的分页与回执检查", () => {
+    const read = name => require("node:fs").readFileSync(require.resolve("../cloudfunctions/" + name + "/priceRuleScan"), "utf8")
+    expect(read("vehiclePublicDetail")).toBe(read("vehicleCalendarManage"))
+    expect(read("vehicleAvailabilityCheck")).toBe(read("vehicleCalendarManage"))
+  })
+
+  test.each(["vehiclePublicDetail", "vehicleAvailabilityCheck", "vehicleCalendarManage"])("第一页读完后释放历史价，不漏掉原第 101 条今日价 (%s)", async name => {
+    const mocks = createMockDb()
+    const mod = await loadModule(mocks.db)
+    seedOldPrices(mocks, 100)
+    mocks.rules.set("z-special", { ...special, status: "active", version: 1 })
+    let released
+    mocks.db.afterRulePage = async ({ data }) => {
+      mocks.db.afterRulePage = null
+      released = await mod.main({ action: "releasePriceRule", id: "a0000", expectedVersion: 1, reason: "已过期" })
+      return { data }
+    }
+    let reader
+    jest.isolateModules(() => { reader = require("../cloudfunctions/" + name) })
+    const result = await reader.main({ ...special, action: "createPriceRule", id: special.vehicleId, includeCalendar: true })
+    expect(released).toMatchObject({ ok: true })
+    if (name === "vehiclePublicDetail") expect(result.calendar[0]).toMatchObject({ date: today, dailyRate: 1234, special: true })
+    else if (name === "vehicleAvailabilityCheck") expect(result.priceSummary.estimatedTotal).toBe(1234)
+    else expect(result).toMatchObject({ ok: false, code: "PRICE_RULE_CONFLICT" })
+  })
+
+  test.each(["vehiclePublicDetail", "vehicleAvailabilityCheck"])("连续变更时有界停止且不报基础低价 (%s)", async name => {
+    const mocks = createMockDb()
+    await loadModule(mocks.db)
+    seedOldPrices(mocks, 101)
+    let pageCount = 0
+    mocks.db.afterRulePage = ({ data, offset }) => {
+      if (++pageCount > 5) throw new Error("Too many pages")
+      if (offset) {
+        const vehicle = mocks.vehicles.get("vehicle_1")
+        vehicle.priceRuleVersion = (vehicle.priceRuleVersion || 0) + 1
+      }
+      return { data }
+    }
+    let reader
+    jest.isolateModules(() => { reader = require("../cloudfunctions/" + name) })
+    const result = await reader.main({ ...special, id: special.vehicleId, includeCalendar: true })
+    expect(pageCount).toBeLessThanOrEqual(5)
+    if (name === "vehiclePublicDetail") expect(result).toMatchObject({ ok: true, calendar: null })
+    else {
+      expect(result).toMatchObject({ ok: false, code: "PRICE_RULES_INCOMPLETE" })
+      expect(result).not.toHaveProperty("priceSummary")
+    }
+  })
+
+  test.each([{ success: false, data: [] }, { data: null }, { data: [{ _id: "bad", startDate: "2025-02-29" }] }])("规则候选读取异常不能覆盖已有价格 (case %#)", async receipt => {
+    const mocks = createMockDb()
+    const mod = await loadModule(mocks.db)
+    mocks.rules.set("existing", { ...special, status: "active" })
+    mocks.db.afterRulePage = () => receipt
+    expect(await mod.main({ ...special, action: "createPriceRule" })).toMatchObject({ ok: false })
+    expect(mocks.rules.size).toBe(1)
+    expect(mocks.auditAdd).not.toHaveBeenCalled()
+  })
+
+  test("第 2000 条可保存和重放，可原车编辑，但拒绝新增和从其他车迁入", async () => {
+    const mocks = createMockDb()
+    const mod = await loadModule(mocks.db)
+    seedOldPrices(mocks, 1999)
+    const create = { ...special, action: "createPriceRule", requestId: "rule_limit_replay" }
+    const created = await mod.main(create)
+    expect(created.ok).toBe(true)
+    expect(await mod.main(create)).toMatchObject({ ok: true, duplicate: true })
+    const edit = { ...special, action: "updatePriceRule", id: created.ruleId, expectedVersion: 1, dailyPrice: 1567 }
+    expect(await mod.main(edit)).toMatchObject({ ok: true })
+    const next = { ...special, startDate: "2099-03-01", endDate: "2099-03-01" }
+    expect(await mod.main({ ...next, action: "createPriceRule" })).toMatchObject({ code: "PRICE_RULE_LIMIT" })
+    mocks.rules.set("other", { ...next, vehicleId: "vehicle_2", version: 1, status: "active" })
+    expect(await mod.main({ ...next, action: "updatePriceRule", id: "other", expectedVersion: 1 })).toMatchObject({ code: "PRICE_RULE_LIMIT" })
+    expect(mocks.rules.get("other").vehicleId).toBe("vehicle_2")
+    expect(mocks.vehicles.get("vehicle_1").priceRuleVersion).toBe(2)
+    expect(mocks.auditAdd).toHaveBeenCalledTimes(2)
+  })
+})
+
+function mockCalendarDayReads(db, readDay) {
   const runTransaction = db.runTransaction.getMockImplementation()
   db.runTransaction.mockImplementation((callback) => runTransaction((transaction) => callback({
     collection: (name) => {
       const collection = transaction.collection(name)
       if (name !== "vehicle_calendar_days") return collection
       return { doc: (id) => {
-        const doc = { ...collection.doc(id), get: async () => { throw error } }
+        const doc = { ...collection.doc(id), get: async () => readDay(id) }
         doc.field = () => doc
         return doc
       } }
@@ -236,7 +349,7 @@ describe("cloudfunctions/vehicleCalendarManage integration", () => {
     const savedBlock = { ...mocks.blocks.get(created.blockId) }
     const savedDays = [...mocks.days.entries()]
     mocks.auditAdd.mockClear()
-    failCalendarDayReads(mocks.db, error)
+    mockCalendarDayReads(mocks.db, () => { throw error })
     expect(await mod.main({ action: "createBlock", ...input, vehicleId: "vehicle_2" })).toMatchObject({ ok: false, code: "INTERNAL_ERROR" })
     expect(await mod.main({ action: "releaseBlock", id: created.blockId, expectedVersion: 1, reason: "取消" })).toMatchObject({ ok: false, code: "INTERNAL_ERROR" })
     expect(mocks.blocks.size).toBe(1)
@@ -248,7 +361,7 @@ describe("cloudfunctions/vehicleCalendarManage integration", () => {
   test.each([{ code: "DOCUMENT_NOT_FOUND" }, { errCode: "DATABASE_DOCUMENT_NOT_EXIST" }])("明确缺文档 %p 仍允许创建新的日历占用", async (error) => {
     const mocks = createMockDb()
     const mod = await loadModule(mocks.db)
-    failCalendarDayReads(mocks.db, error)
+    mockCalendarDayReads(mocks.db, () => { throw error })
     expect(await mod.main({ action: "createBlock", vehicleId: "vehicle_1", kind: "hold", startDate: "2099-08-01", endDate: "2099-08-02", reason: "核对" })).toMatchObject({ ok: true })
     expect(mocks.blocks.size).toBe(1)
     expect(mocks.days.size).toBe(2)
@@ -527,5 +640,141 @@ describe("cloudfunctions/vehicleCalendarManage integration", () => {
     const mod = await loadModule(mocks.db)
     expect(await mod.main({ action: "createPriceRule", vehicleId: "vehicle_1", label: "假日", startDate: "2026-10-01", endDate: "2026-10-03", dailyPrice, reason: "调整" })).toMatchObject({ ok: false, code: "VALIDATION_ERROR" })
     expect(mocks.rules.size).toBe(0)
+  })
+})
+
+// Each handler captures its own mocked runtime identity. All handlers share the
+// same transactional documents, so this exercises the actual day-key protocol.
+function handlerFor(db, openid, load) {
+  jest.resetModules()
+  const cloud = require("wx-server-sdk")
+  cloud.__reset()
+  cloud.__setMockContext({ OPENID: openid })
+  cloud.__setMockDb(db)
+  return load().main
+}
+
+describe("跨云函数 47 天档期、公开日历与确认归因", () => {
+  const range = { vehicleId: "vehicle_1", startDate: "2099-08-01", endDate: "2099-09-16" }
+  beforeEach(() => jest.spyOn(Date, "now").mockReturnValue(Date.parse("2099-08-01T03:00:00Z")))
+  afterEach(() => jest.restoreAllMocks())
+
+  test.each(["owner", "advisor"])("%s 先提交时另一方回滚，释放后公开日历恢复", async first => {
+    const { db, days, bookings, quotes, blocks, analyticsAdd, operationCounts } = createMockDb()
+    bookings.set("booking_1", {
+      ...range, status: "quoted", latestQuoteId: "quote_1", openid: "owner",
+      attribution: { contentId: "guide_1", scene: "weekend_trip", channel: "wechat_share" }
+    })
+    quotes.set("quote_1", { bookingId: "booking_1", status: "sent", version: 2, validUntil: "2099-08-03" })
+    const manage = handlerFor(db, "advisor", () => require("../cloudfunctions/vehicleCalendarManage"))
+    const respond = handlerFor(db, "owner", () => require("../cloudfunctions/bookingQuoteRespond"))
+    const detail = handlerFor(db, "owner", () => require("../cloudfunctions/vehiclePublicDetail"))
+    const finish = handlerFor(db, "advisor", () => require("../cloudfunctions/bookingUpdateStatus"))
+    const cancel = handlerFor(db, "owner", () => require("../cloudfunctions/bookingCancel"))
+    const confirm = () => respond({ action: "confirm", bookingId: "booking_1", quoteId: "quote_1" })
+    const reserve = () => manage({
+      ...range, action: "createBlock", kind: "hold", reason: "人工保留", requestId: "race_hold_vehicle_1"
+    })
+    const checkPublicCalendar = async occupied => {
+      const result = await detail({ id: range.vehicleId, includeCalendar: true })
+      expect(result.calendar).toHaveLength(47)
+      expect(result.calendar[0].date).toBe(range.startDate)
+      expect(result.calendar[46].date).toBe(range.endDate)
+      for (const day of result.calendar) {
+        expect(day).toEqual({ date: expect.any(String), occupied, dailyRate: 800, special: false })
+      }
+    }
+
+    await checkPublicCalendar(false)
+    // Interleave two transactions after the outer one has staged all 47 writes.
+    // Its commit must conflict and the retry must see the inner transaction.
+    let committed
+    db.beforeTransactionCommit = async () => {
+      db.beforeTransactionCommit = null
+      committed = await (first === "owner" ? confirm() : reserve())
+    }
+    const rejected = await (first === "owner" ? reserve() : confirm())
+    expect(committed.ok).toBe(true)
+    expect(rejected).toMatchObject({ ok: false, code: "AVAILABILITY_CONFLICT" })
+    expect(operationCounts.slice(0, 2)).toEqual(first === "owner" ? [97, 100] : [100, 97])
+    expect(days.size).toBe(47)
+    expect(blocks.size).toBe(1)
+    const [blockId] = blocks.keys()
+    const bookingId = first === "owner" ? "booking_1" : ""
+    for (const day of days.values()) expect(day).toMatchObject({ blockId, bookingId })
+    await checkPublicCalendar(true)
+    if (first === "advisor") {
+      expect(bookings.get("booking_1").status).toBe("quoted")
+      expect(quotes.get("quote_1").status).toBe("sent")
+      expect(analyticsAdd).not.toHaveBeenCalled()
+      expect(await manage({ action: "releaseBlock", id: blockId, expectedVersion: 1, reason: "释放" }))
+        .toMatchObject({ ok: true })
+      expect(days.size).toBe(0)
+      await checkPublicCalendar(false)
+      expect(await confirm()).toMatchObject({ ok: true, updated: true })
+    }
+    expect(bookings.get("booking_1").status).toBe("confirmed")
+    expect(quotes.get("quote_1").status).toBe("confirmed")
+    expect(await confirm()).toMatchObject({ ok: true, updated: false })
+    expect(analyticsAdd).toHaveBeenCalledTimes(1)
+    expect(analyticsAdd.mock.calls[0][0].data).toEqual({
+      eventType: "content_booking_confirmed", contentId: "guide_1", vehicleId: range.vehicleId,
+      scene: "weekend_trip", channel: "wechat_share", createdAt: expect.anything()
+    })
+    if (first === "owner") {
+      expect(await cancel({ id: "booking_1" })).toMatchObject({ ok: true, status: "cancelled" })
+    } else {
+      const complete = () => finish({ id: "booking_1", status: "completed" })
+      expect(await complete()).toMatchObject({ ok: false, code: "HANDOVER_NOT_CONFIRMED" })
+      expect(days.size).toBe(47)
+      bookings.set("booking_1", {
+        ...bookings.get("booking_1"), latestPickupHandoverId: "pickup", latestReturnHandoverId: "return",
+        pickupHandoverConfirmedAt: "2099-08-01", returnHandoverConfirmedAt: "2099-09-16"
+      })
+      expect(await complete()).toMatchObject({ ok: true, status: "completed" })
+    }
+    expect(days.size).toBe(0)
+    expect([...blocks.values()].some(block => block.status === "active")).toBe(false)
+    expect(Math.max(...operationCounts)).toBe(100)
+    await checkPublicCalendar(false)
+  })
+
+  test.each([
+    ["集合缺失", () => { throw Object.assign(new Error("collection not found"), { errCode: -502005 }) }],
+    ["无回执", () => undefined],
+    ["无 data", () => ({})],
+    ["失败回执", () => ({ data: null, errCode: -502005 })],
+    ["文档类型异常", () => ({ data: [] })],
+    ["文档不匹配", () => ({ data: { _id: "unexpected_day" } })]
+  ])("%s 时顾问保留和客户确认均不得写入日锁或改变报价", async (_, readDay) => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    const { db, days, bookings, quotes, blocks, analyticsAdd, auditAdd } = createMockDb()
+    bookings.set("booking_1", { ...range, status: "quoted", latestQuoteId: "quote_1", openid: "owner" })
+    quotes.set("quote_1", { bookingId: "booking_1", status: "sent", version: 2, validUntil: "2099-08-03" })
+    mockCalendarDayReads(db, readDay)
+    const manage = handlerFor(db, "advisor", () => require("../cloudfunctions/vehicleCalendarManage"))
+    const respond = handlerFor(db, "owner", () => require("../cloudfunctions/bookingQuoteRespond"))
+    expect(await manage({ ...range, action: "createBlock", kind: "hold", reason: "人工保留" }))
+      .toMatchObject({ ok: false, code: "INTERNAL_ERROR" })
+    expect(await respond({ action: "confirm", bookingId: "booking_1", quoteId: "quote_1" }))
+      .toMatchObject({ ok: false, code: "INTERNAL_ERROR" })
+    expect(days.size).toBe(0)
+    expect(blocks.size).toBe(0)
+    expect(bookings.get("booking_1").status).toBe("quoted")
+    expect(quotes.get("quote_1").status).toBe("sent")
+    expect(analyticsAdd).not.toHaveBeenCalled()
+    expect(auditAdd).not.toHaveBeenCalled()
+  })
+
+  test("日锁归属字段缺失时禁止用新的人工锁覆盖原记录", async () => {
+    const { db, days, blocks } = createMockDb()
+    const mod = await loadModule(db)
+    const key = mod._test.dayDocumentId(range.vehicleId, range.endDate)
+    const unknown = { date: range.endDate, bookingId: "legacy" }
+    days.set(key, unknown)
+    const result = await mod.main({ ...range, action: "createBlock", kind: "hold", reason: "人工保留" })
+    expect(result).toMatchObject({ ok: false, code: "AVAILABILITY_CONFLICT" })
+    expect(days).toEqual(new Map([[key, unknown]]))
+    expect(blocks.size).toBe(0)
   })
 })

@@ -8,7 +8,7 @@ const ALLOWED_BLOCK_KINDS = ["maintenance", "hold", "unavailable"]
 const MAX_RANGE_DAYS = 90
 const MAX_OCCUPANCY_DAYS = 47
 const MAX_TRANSACTION_OPERATIONS = 100
-const MAX_PRICE_RULES = 2000
+const { MAX_PRICE_RULES, readDocument, readActivePrices, priceRuleVersion } = require("./priceRuleScan")
 const PRICE_RULE_RETRIES = 3
 const CREATE_REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{12,64}$/
 const BLOCK_CREATE_FIELDS = ["vehicleId", "kind", "startDate", "endDate", "reason"]
@@ -90,8 +90,7 @@ async function getDocOrNull(collection, id, fields) {
   try {
     let query = collection.doc(id)
     if (fields) query = query.field(fields)
-    const res = await query.get()
-    return res && res.data ? res.data : null
+    return readDocument(await query.get(), id)
   } catch (error) {
     if (documentMissing(error)) return null
     throw error
@@ -193,7 +192,8 @@ async function ensureDatesFree(transaction, vehicleId, dates, ignoredBlockId, da
   for (const date of dates) {
     const id = dayDocumentId(vehicleId, date)
     const occupied = dayCache.has(id) ? dayCache.get(id) : await getDocOrNull(transaction.collection("vehicle_calendar_days"), id, { blockId: true, kind: true, date: true })
-    if (occupied && String(occupied.blockId || "") !== ignoredBlockId) {
+    // Only a known existing block may reuse its own days during an edit.
+    if (occupied && (!ignoredBlockId || occupied.blockId !== ignoredBlockId)) {
       return createError("AVAILABILITY_CONFLICT", `${date} 已被占用，请调整区间`, { date, kind: occupied.kind || "unavailable" })
     }
   }
@@ -371,21 +371,8 @@ function validatePriceInput(input) {
   return result
 }
 
-function priceRuleVersion(vehicle) {
-  return Number(vehicle && vehicle.priceRuleVersion || 0)
-}
-
-async function readActivePriceRules(vehicleId) {
-  const list = []
-  for (let skip = 0; skip <= MAX_PRICE_RULES; skip += 100) {
-    const res = await db.collection("vehicle_price_rules").where({ vehicleId, status: "active" })
-      .field({ _id: true, startDate: true, endDate: true }).orderBy("_id", "asc").skip(skip).limit(100).get()
-    const batch = res && Array.isArray(res.data) ? res.data : []
-    list.push(...batch)
-    if (list.length > MAX_PRICE_RULES) return { error: createError("PRICE_RULE_LIMIT", "当前价格规则过多，请先停用已过期规则") }
-    if (batch.length < 100) return { list }
-  }
-  return { list }
+function priceRuleLimitError() {
+  return { error: createError("PRICE_RULE_LIMIT", "当前价格规则过多，请先停用已过期规则") }
 }
 
 async function savePriceRule(input, openid, isUpdate) {
@@ -407,9 +394,12 @@ async function savePriceRule(input, openid, isUpdate) {
     // in the same transaction as its rule, so a changed query snapshot cannot be committed.
     const fetchedVehicles = await Promise.all(vehicleIds.map(id => getDocOrNull(db.collection("vehicles"), id, VEHICLE_FIELDS)))
     vehicleIds.forEach((id, index) => expectedVehicles.set(id, fetchedVehicles[index]))
-    const activeRules = await readActivePriceRules(input.vehicleId)
-    if (activeRules.error) return activeRules
-    const overlapping = activeRules.list.find((item) => String(item._id || "") !== ruleId && String(item.startDate || "") <= input.endDate && String(item.endDate || item.startDate || "") >= input.startDate)
+    const activeRules = await readActivePrices(db, input.vehicleId, {
+      fields: { _id: true, startDate: true, endDate: true },
+      transactionGuard: true, editingId: isUpdate ? ruleId : ""
+    })
+    if (!activeRules) return priceRuleLimitError()
+    const overlapping = activeRules.some(item => item._id !== ruleId && item.startDate <= input.endDate && (item.endDate || item.startDate) >= input.startDate)
     const outcome = await db.runTransaction(async (transaction) => {
       if (!isUpdate && input.requestId) {
         const existing = await readCreatedRequest(transaction.collection("vehicle_price_rules"), identity, openid, "ruleId")
@@ -433,6 +423,7 @@ async function savePriceRule(input, openid, isUpdate) {
       }
       if (current && (current.vehicleId !== expectedRule.vehicleId || Number(current.version || 0) !== Number(expectedRule.version || 0))) return { retry: true }
       if (overlapping) return { error: createError("PRICE_RULE_CONFLICT", "所选日期已有特殊价格规则，请调整或先停用原规则") }
+      if (activeRules.length >= MAX_PRICE_RULES && (!current || current.vehicleId !== input.vehicleId)) return priceRuleLimitError()
       // A shared vehicle write serializes both new rules and changes to existing rules.
       for (const vehicleId of vehicleIds) {
         const guard = vehicles.get(vehicleId)
@@ -487,10 +478,15 @@ async function writeErrorLogBestEffort(payload) {
 
 exports.main = async (event) => {
   const context = cloud.getWXContext()
-  const openid = String(context && context.OPENID || "").trim()
+  let openid = String(context && context.OPENID || "").trim()
   const input = normalizeEvent(event)
   try {
-    if (!(await canManage(openid))) return createError("FORBIDDEN", "权限不足")
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    if (!(web ? hasAccess(webRole) : await canManage(openid))) return createError("FORBIDDEN", "权限不足")
+    if (web && !["createBlock", "releaseBlock"].includes(input.action)) return createError("FORBIDDEN", "桌面端仅开放人工占用和释放")
+    if (web && input.action === "createBlock" && !input.requestId) return createError("VALIDATION_ERROR", "缺少操作标识")
     if (["createBlock", "createPriceRule"].includes(input.action) && input.requestId && !CREATE_REQUEST_ID_PATTERN.test(input.requestId)) {
       return createError("VALIDATION_ERROR", "请求标识格式不正确")
     }

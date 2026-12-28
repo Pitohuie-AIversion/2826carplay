@@ -10,7 +10,7 @@ function setup(size = 9, options = {}) {
     getFileSystemManager: () => fs,
     cloud: { callFunction: jest.fn((options) => calls.push(options)), uploadFile: jest.fn() }
   }
-  const { uploadAdminImage } = require("../shared/adminImageUpload")
+  const { uploadAdminImage } = require("../pages-admin/adminImageUpload")
   const success = jest.fn()
   const fail = jest.fn()
   const progress = jest.fn()
@@ -128,6 +128,53 @@ describe("管理员图片分块上传客户端", () => {
     jest.advanceTimersByTime(20000)
     expect(t.fail).toHaveBeenCalledTimes(1)
     expect(t.calls.filter((call) => call.data.action === "abort")).toHaveLength(1)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  const saved = { kind: "handover", targetId: "booking_1", stage: "pickup", resumable: true, requestId: "image_request_12345" }
+
+  test.each(["timeout", "offline", "busy", "internal", "suspend"])("已落盘交接请求 %s 保留会话，忽略迟到成品", mode => {
+    const t = setup(6, saved)
+    t.begin(); t.read(0); t.respond(1, { ok: true })
+    if (mode === "timeout") jest.advanceTimersByTime(65000)
+    if (mode === "offline") t.calls[2].fail({ errMsg: "offline" })
+    if (mode === "busy") t.respond(2, { ok: false, code: "UPLOAD_BUSY" })
+    if (mode === "internal") t.respond(2, { ok: false, code: "INTERNAL_ERROR" })
+    if (mode === "suspend") t.task.suspend()
+    t.respond(2, { ok: true, fileID: "cloud://env/recovered.jpg" })
+    expect(t.calls.map(c => c.data.action)).toEqual(["begin", "chunk", "complete"])
+    expect(t.fail).toHaveBeenCalledWith(expect.objectContaining({ resumeRequestId: saved.requestId }))
+    expect(t.fail).toHaveBeenCalledTimes(1)
+    expect(t.success).not.toHaveBeenCalled()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("已落盘交接 begin 断网，迟到回执不会清理恢复中的成品", () => {
+    const t = setup(6, saved)
+    t.calls[0].fail({ errMsg: "offline" })
+    t.begin({ fileID: "cloud://env/recovered.jpg" })
+    expect(t.fail).toHaveBeenCalledWith(expect.objectContaining({ resumeRequestId: saved.requestId }))
+    expect(t.calls).toHaveLength(1)
+    expect(t.reads).toHaveLength(0)
+  })
+
+  test("恢复交接时服务端已收齐所有块，直接请求完成", () => {
+    const t = setup(6, saved)
+    t.begin({ readyToComplete: true })
+    expect(t.reads).toHaveLength(0)
+    expect(t.calls[1].data).toEqual({ action: "complete", uploadId: "upload_1" })
+    t.respond(1, { ok: true, fileID: "cloud://env/recovered.jpg" })
+    expect(t.success).toHaveBeenCalledWith({ fileID: "cloud://env/recovered.jpg" })
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test.each(["abort", "rejected"])("已落盘交接 %s 时仍然终止会话", mode => {
+    const t = setup(6, saved)
+    t.begin(); t.read(0)
+    if (mode === "abort") t.task.abort()
+    else t.respond(1, { ok: false, code: "FORBIDDEN" })
+    expect(t.fail.mock.calls[0][0]).not.toHaveProperty("resumeRequestId")
+    expect(t.calls[2].data.action).toBe("abort")
     expect(jest.getTimerCount()).toBe(0)
   })
 

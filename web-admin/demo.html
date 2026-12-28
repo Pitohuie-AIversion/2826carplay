@@ -2432,7 +2432,7 @@
           </select>
         </div>
         <div class="modal-field">
-          <label>季节/周末动态定价策略 (shared/rentalPricing.js)</label>
+          <label>季节/周末动态定价策略 (shared/domains/rentalPricing.js)</label>
           <select class="search-input" id="simPricingSeasonSelect" style="width: 100%; padding: 0.65rem;" onchange="updateSimulation()">
             <option value="standard">🟢 平时标准基础日租 (Multiplier 1.0x)</option>
             <option value="weekend">🔥 含周末峰值动态溢价 (五/六/日 +15%)</option>
@@ -2855,7 +2855,7 @@
       </div>
 
       <div class="modal-field">
-        <label>座驾提车整备核对卡与 400 应急专线 (对齐 shared/vehicleChecklist.js)</label>
+        <label>座驾提车整备核对卡与 400 应急专线 (对齐 shared/domains/vehicleChecklist.js)</label>
         <div id="handoverReadinessBox" style="background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0.65rem; font-size: 0.74rem; color: var(--text-main); line-height: 1.55;">
           <!-- Populated by JS -->
         </div>
@@ -2897,7 +2897,7 @@
       </div>
 
       <div style="background: rgba(56, 189, 248, 0.08); border-left: 3px solid var(--primary); padding: 0.65rem 0.85rem; border-radius: var(--radius-sm); font-size: 0.75rem; color: var(--text-muted); line-height: 1.55;">
-        <strong style="color: #38bdf8;">架构边界守卫 (shared/vehicleCalendar.js)：</strong>为防止单次事务锁表超限，云端强制约束单次档期屏蔽最大跨度 <code>MAX_CALENDAR_BLOCK_SPAN_DAYS = 47</code> 天，且写入前对 <code>vehicle_calendar_days</code> 执行逐日冲突原子扫描。
+        <strong style="color: #38bdf8;">架构边界守卫 (cloudfunctions/vehicleCalendarManage/index.js)：</strong>为防止单次事务锁表超限，云端强制约束单次档期屏蔽最大跨度 <code>MAX_OCCUPANCY_DAYS = 47</code> 天，且写入前对 <code>vehicle_calendar_days</code> 执行逐日冲突原子扫描。
       </div>
 
       <div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0.85rem;">
@@ -3093,7 +3093,7 @@
         <button class="modal-close" onclick="closeMaintenanceAlertModal()">×</button>
       </div>
       <div class="modal-subtitle">
-        对齐 <code style="color:#fbbf24;">shared/vehicleMaintenance.js</code> 与 <code style="color:#38bdf8;">shared/operationAlerts.js</code>，实时核算保养/年检倒计时及四维运营超时预警（待跟进 &gt;24h / 报价临期 ≤48h / 维保临期 ≤30d / 协调超时 &gt;48h）。
+        对齐 <code style="color:#fbbf24;">pages-admin/vehicleMaintenance.js</code> 与 <code style="color:#38bdf8;">pages-admin/operationAlerts.js</code>，实时核算保养/年检倒计时及四维运营超时预警（待跟进 &gt;24h / 报价临期 ≤48h / 维保临期 ≤30d / 协调超时 &gt;48h）。
       </div>
 
       <div id="maintenanceSummaryCards" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.65rem; margin-bottom:0.9rem;">
@@ -3146,7 +3146,7 @@
         <button class="modal-close" onclick="closeWorkbenchServiceModal()">×</button>
       </div>
       <div class="modal-subtitle">
-        对齐 <code style="color:#38bdf8;">shared/bookingWorkbench.js</code> (8 维筛选与紧急度 Score 排序) 与 <code style="color:#34d399;">shared/serviceConfig.js</code> (最大 30 网点 / 20 城市 / 企微 HTTPS 成对守卫)。
+        对齐 <code style="color:#38bdf8;">pages-admin/bookingWorkbench.js</code> (8 维筛选与紧急度 Score 排序) 与 <code style="color:#34d399;">shared/domains/serviceConfig.js</code> (最大 30 网点 / 20 城市 / 企微 HTTPS 成对守卫)。
       </div>
 
       <div class="modal-field">
@@ -3198,7 +3198,7 @@
         <button class="modal-close" onclick="closeVehicleOnboardModal()">×</button>
       </div>
       <div class="modal-subtitle">
-        对齐 <code style="color:#38bdf8;">shared/vehicle.js</code> (蓝牌/新能源大小车牌正则、性能参数正则与注册日期防未来守卫)、<code style="color:#fbbf24;">shared/vehicleFormProgress.js</code> (5项必填进度) 与 <code style="color:#34d399;">shared/vehicleLabels.js</code> (7大营销角标预设)。
+        对齐 <code style="color:#38bdf8;">shared/domains/vehicle.js</code> (蓝牌/新能源大小车牌正则、性能参数正则与注册日期防未来守卫)、<code style="color:#fbbf24;">pages-admin/vehicleFormProgress.js</code> (5项必填进度) 与 <code style="color:#34d399;">shared/domains/vehicleLabels.js</code> (7大营销角标预设)。
       </div>
 
       <div id="vehicleOnboardProgressBanner" style="background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0.65rem 0.85rem; margin-bottom: 0.75rem; font-size: 0.75rem;">
@@ -3272,7 +3272,7 @@
         <button class="modal-close" onclick="closeMonthCalendarModal()">×</button>
       </div>
       <div class="modal-subtitle">
-        对齐 <code style="color:#c084fc;">shared/bookingCalendar.js</code> (月度网格、同车重叠冲突与 ARIA 无障碍播报标签)、<code style="color:#38bdf8;">shared/locations.js</code> (城市单门店智能消歧) 与 <code style="color:#34d399;">shared/csvFile.js</code> (128KB/100行/30列有界 CSV 解析)。
+        对齐 <code style="color:#c084fc;">pages/booking-calendar/bookingCalendar.js</code> (月度网格、同车重叠冲突与 ARIA 无障碍播报标签)、<code style="color:#38bdf8;">shared/domains/locations.js</code> (城市单门店智能消歧) 与 <code style="color:#34d399;">shared/core/csvFile.js</code> (128KB/100行/30列有界 CSV 解析)。
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
@@ -3314,7 +3314,7 @@
         <button class="modal-close" onclick="closeArchitectureGuardModal()">×</button>
       </div>
       <div class="modal-subtitle">
-        对齐 <code style="color:#38bdf8;">shared/bookingStatus.js</code> (7态引导与5步旅程)、<code style="color:#34d399;">shared/performance.js</code> (applyState 内存同步优先与原型链污染防御) 及 <code style="color:#fbbf24;">shared/pageNativeAction.js</code> (切页脏写拦截)。
+        对齐 <code style="color:#38bdf8;">shared/domains/bookingStatus.js</code> (7态引导与5步旅程)、<code style="color:#34d399;">shared/core/performance.js</code> (applyState 内存同步优先与原型链污染防御) 及 <code style="color:#fbbf24;">shared/core/pageNativeAction.js</code> (切页脏写拦截)。
       </div>
 
       <div class="modal-field">
@@ -4663,7 +4663,7 @@
       }
     }
 
-    // ==================== 智能客户画像标签引擎 (对齐 shared/bookingTags.js) ====================
+    // ==================== 智能客户画像标签引擎 (对齐 pages-admin/bookingTags.js) ====================
     const BOOKING_TAG_DEFINITIONS = [
       { key: 'long_term', label: '长租意向' },
       { key: 'delivery', label: '需要送车' },
@@ -6425,7 +6425,7 @@
           spanDays: range.spanDays,
           maxAllowedDays: MAX_CALENDAR_BLOCK_SPAN_DAYS,
           conflictDays: [],
-          message: `请求锁定期跨度为 ${range.spanDays} 天，超出 shared/vehicleCalendar.js 单次事务最大上限 (${MAX_CALENDAR_BLOCK_SPAN_DAYS} 天)`
+          message: `请求锁定期跨度为 ${range.spanDays} 天，超出 cloudfunctions/vehicleCalendarManage/index.js 单次事务最大上限 (${MAX_CALENDAR_BLOCK_SPAN_DAYS} 天)`
         };
       }
 
@@ -6753,7 +6753,7 @@
       showToast('已复制 17 集合合规个人数据台账 JSON 到剪贴板！', '📋');
     }
 
-    // ==================== 15C. FLEET MAINTENANCE HEALTH & 4-DIMENSIONAL OPERATION ALERTS (对齐 shared/vehicleMaintenance.js & shared/operationAlerts.js) ====================
+    // ==================== 15C. FLEET MAINTENANCE HEALTH & 4-DIMENSIONAL OPERATION ALERTS (对齐 pages-admin/vehicleMaintenance.js & pages-admin/operationAlerts.js) ====================
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const OVERDUE_PENDING_HOURS = 24;
     const QUOTE_EXPIRY_WARNING_HOURS = 48;
@@ -6877,7 +6877,7 @@
           urgency: 'high',
           title: `${overduePending.length} 条预约超 ${OVERDUE_PENDING_HOURS}h 未联系`,
           desc: `最早一条已等待 ${hoursAgo} 小时，建议尽快跟进`,
-          actionRoute: '/pages/booking-workbench/booking-workbench',
+          actionRoute: '/pages-admin/booking-workbench/booking-workbench',
           actionLabel: '进入工作台',
           relatedId: oldest._id || oldest.id || '',
           count: overduePending.length
@@ -6901,7 +6901,7 @@
           urgency: 'medium',
           title: `${expiringQuotes.length} 条报价即将过期`,
           desc: `最近一条将在 ${hoursLeft} 小时后失效`,
-          actionRoute: '/pages/booking-manage/booking-manage',
+          actionRoute: '/pages-admin/booking-manage/booking-manage',
           actionLabel: '查看报价',
           relatedId: soonest._id || soonest.id || '',
           count: expiringQuotes.length
@@ -6943,7 +6943,7 @@
           urgency: 'medium',
           title: `${overdueCoordination.length} 条协调超 ${COORDINATION_OVERDUE_HOURS}h 未处理`,
           desc: '长时间待协调可能影响客户体验',
-          actionRoute: '/pages/booking-workbench/booking-workbench',
+          actionRoute: '/pages-admin/booking-workbench/booking-workbench',
           actionLabel: '进入工作台',
           relatedId: overdueCoordination[0]._id || overdueCoordination[0].id || '',
           count: overdueCoordination.length
@@ -7076,7 +7076,7 @@
       return { vehicle: target, summary: updatedState.summary };
     }
 
-    // ==================== 15D. HANDOVER REPORT CSV, VEHICLE CHECKLIST, BOOKING WORKBENCH & SERVICE CONFIG (对齐 shared/handoverReport.js, vehicleChecklist.js, bookingWorkbench.js, serviceConfig.js) ====================
+    // ==================== 15D. HANDOVER REPORT CSV, VEHICLE CHECKLIST, BOOKING WORKBENCH & SERVICE CONFIG (对齐 shared/domains/handoverReport.js, vehicleChecklist.js, bookingWorkbench.js, serviceConfig.js) ====================
     const ANGLE_LABELS = {
       front: '车头',
       rear: '车尾',
@@ -7287,7 +7287,7 @@
       return csv;
     }
 
-    // Vehicle Readiness Checklist (对齐 shared/vehicleChecklist.js)
+    // Vehicle Readiness Checklist (对齐 shared/domains/vehicleChecklist.js)
     const EMERGENCY_HOTLINE = '400-888-2826';
     const CATEGORY_NAMES = {
       supercar: '超级跑车',
@@ -7341,7 +7341,7 @@
       };
     }
 
-    // Booking Coordination Workbench (对齐 shared/bookingWorkbench.js)
+    // Booking Coordination Workbench (对齐 pages-admin/bookingWorkbench.js)
     const OVERDUE_MS = 24 * 60 * 60 * 1000;
     const WORKBENCH_PRIORITY_VALUES = ['priority', 'normal', 'standby'];
     const WORKBENCH_COORDINATION_VALUES = ['pending', 'coordinating', 'resolved'];
@@ -7548,7 +7548,7 @@
       };
     }
 
-    // Service Hub & WeChat KF Config Validator (对齐 shared/serviceConfig.js)
+    // Service Hub & WeChat KF Config Validator (对齐 shared/domains/serviceConfig.js)
     const SERVICE_TEXT_LIMITS = { serviceHoursText: 120, emergencyPhone: 20, wxKfCorpId: 64, wxKfExtInfo: 512 };
     const HUB_TEXT_LIMITS = { id: 64, city: 20, name: 60, address: 200, feeText: 100 };
     const HUB_TYPES = ['store', 'hub', 'delivery'];
@@ -7762,7 +7762,7 @@
       if (modal) modal.classList.remove('open');
     }
 
-    // ==================== 15E. VEHICLE SCHEMA, FORM PROGRESS, LABELS, PRIVACY JOURNEY & ATTRIBUTION (对齐 shared/vehicle.js, vehicleFormProgress.js, vehicleLabels.js, privacy.js, contentAttribution.js) ====================
+    // ==================== 15E. VEHICLE SCHEMA, FORM PROGRESS, LABELS, PRIVACY JOURNEY & ATTRIBUTION (对齐 shared/domains/vehicle.js, vehicleFormProgress.js, vehicleLabels.js, privacy.js, contentAttribution.js) ====================
     const VEHICLE_TYPES = ['sedan', 'suv', 'mpv', 'sports', 'truck', 'other'];
     const VEHICLE_STATUSES = ['active', 'idle', 'maintenance', 'retired'];
     const TRANSMISSION_TYPES = ['manual', 'automatic'];
@@ -8148,7 +8148,7 @@
       return res;
     }
 
-    // ==================== 15F. MONTHLY BOOKING CALENDAR, LOCATION RESOLVER, BOUNDED CSV PARSER & DATE UTILS (对齐 shared/bookingCalendar.js, locations.js, csvFile.js, dateUtils.js) ====================
+    // ==================== 15F. MONTHLY BOOKING CALENDAR, LOCATION RESOLVER, BOUNDED CSV PARSER & DATE UTILS (对齐 pages/booking-calendar/bookingCalendar.js, locations.js, csvFile.js, dateUtils.js) ====================
     function padTwo(value) {
       return String(value).padStart(2, '0');
     }
@@ -8320,7 +8320,7 @@
       };
     }
 
-    // Location & Hub Disambiguation (对齐 shared/locations.js)
+    // Location & Hub Disambiguation (对齐 shared/domains/locations.js)
     function normalizeCity(value) {
       return String(value || '').trim().replace(/市$/, '');
     }
@@ -8366,7 +8366,7 @@
       return String(value || '').trim().slice(0, 60);
     }
 
-    // Bounded CSV Preview Parser (对齐 shared/csvFile.js)
+    // Bounded CSV Preview Parser (对齐 shared/core/csvFile.js)
     const CSV_PREVIEW_MAX_BYTES = 128 * 1024;
     const CSV_PREVIEW_MAX_ROWS = 100;
     const CSV_PREVIEW_MAX_COLUMNS = 30;
@@ -8434,7 +8434,7 @@
       return { rows, truncated };
     }
 
-    // Date & Span Utilities (对齐 shared/dateUtils.js)
+    // Date & Span Utilities (对齐 shared/core/dateUtils.js)
     function isValidDateFormat(value) {
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
       const [year, month, day] = value.split('-').map(Number);
@@ -8563,7 +8563,7 @@
       if (modal) modal.classList.remove('open');
     }
 
-    // ==================== 15G. BOOKING STATUS JOURNEY & AGENTS.MD RUNTIME GUARDRAILS (对齐 shared/bookingStatus.js, performance.js, pageNativeAction.js, cloudDataCache.js) ====================
+    // ==================== 15G. BOOKING STATUS JOURNEY & AGENTS.MD RUNTIME GUARDRAILS (对齐 shared/domains/bookingStatus.js, performance.js, pageNativeAction.js, cloudDataCache.js) ====================
     const BOOKING_STATUS_TEXT_MAP = {
       pending: '待联系',
       contacted: '已联系',
@@ -8605,21 +8605,21 @@
     }
 
     const GUIDANCE_LIST_MAP = {
-      pending: { title: '等待顾问联系', desc: '预约已提交，请保持手机畅通；联系前可修改资料或取消预约。', tone: 'pending' },
+      pending: { title: '等待顾问联系', desc: '请保持手机畅通。联系前可修改资料或取消预约。', tone: 'pending' },
       contacted: { title: '正在确认行程', desc: '顾问已联系，请按沟通结果确认档期、价格与取还车安排。', tone: 'contacted' },
-      quoted: { title: '报价待确认', desc: '请进入详情核对费用并确认或申请调整。', tone: 'quoted' },
+      quoted: { title: '报价待确认', desc: '请核对费用和有效期，再确认或申请调整。', tone: 'quoted' },
       adjustment_requested: { title: '报价调整中', desc: '顾问正在根据你的说明重新报价。', tone: 'adjustment' },
-      confirmed: { title: '报价已确认', desc: '所选档期已保留，尚未付款或签署合同，请关注后续安排。', tone: 'confirmed' },
+      confirmed: { title: '已保留档期', desc: '确认报价仅保留档期，付款和签约请与顾问核对。', tone: 'confirmed' },
       completed: { title: '本次行程已完成', desc: '预约流程已结束，可返回车库继续浏览其他车辆。', tone: 'completed' },
       cancelled: { title: '本次预约已取消', desc: '该记录已结束，如仍有用车需求可重新选择车辆提交预约。', tone: 'cancelled' }
     };
 
     const GUIDANCE_DETAIL_MAP = {
-      pending: { title: '等待顾问联系', desc: '预约已提交，请保持手机畅通；联系前仍可修改本次预约的联系信息。', tone: 'pending' },
+      pending: { title: '等待顾问联系', desc: '提交意向无需付款。顾问将联系你确认档期，请保持手机畅通。', tone: 'pending' },
       contacted: { title: '正在确认行程', desc: '顾问已联系，请按沟通结果确认车辆档期、价格与取还车安排。', tone: 'contacted' },
       quoted: { title: '报价等待确认', desc: '顾问已发送费用明细，请核对报价后确认或提出调整；确认不代表付款。', tone: 'quoted' },
       adjustment_requested: { title: '顾问正在调整报价', desc: '调整申请已提交，顾问重新发送报价后可再次确认。', tone: 'adjustment' },
-      confirmed: { title: '报价已确认', desc: '报价已确认，所选档期已为你保留；尚未付款或签署合同，请与顾问确认后续安排。', tone: 'confirmed' },
+      confirmed: { title: '报价已确认', desc: '确认报价已为你保留档期，不代表付款或签约。请与顾问确认取还车安排。', tone: 'confirmed' },
       completed: { title: '本次行程已完成', desc: '预约流程已经结束，感谢使用爱迦租车服务。', tone: 'completed' },
       cancelled: { title: '本次预约已取消', desc: '该预约已结束，如仍有用车需求，可返回车库重新选择车辆。', tone: 'cancelled' }
     };
@@ -8651,15 +8651,20 @@
       const indexMap = { pending: 0, contacted: 1, quoted: 2, adjustment_requested: 2, confirmed: 3, completed: 4 };
       const activeIndex = cancelled ? 1 : (indexMap[value] === undefined ? 0 : indexMap[value]);
       const labels = cancelled
-        ? ['预约已提交', '预约已取消', '流程已结束']
-        : ['预约已提交', '顾问联系', '收到报价', '确认方案', '行程完成'];
-      return labels.map((label, index) => {
+        ? [['预约已提交', '已提交'], ['预约已取消', '已取消']]
+        : [
+            ['预约已提交', '提交'], ['顾问联系', '联系'],
+            value === 'adjustment_requested' ? ['报价调整中', '调整中'] : ['收到报价', '报价'],
+            ['确认方案', '确认'], ['行程完成', '完成']
+          ];
+      return labels.map(([label, shortLabel], index) => {
         let stateClass = 'progress-upcoming';
         if (index < activeIndex) stateClass = 'progress-done';
         else if (index === activeIndex) stateClass = cancelled ? 'progress-cancelled' : 'progress-current';
         return {
           key: `${value}-${index}`,
           label,
+          shortLabel,
           marker: `${index + 1}`,
           showCheck: index < activeIndex,
           showCancelledMark: cancelled && index === activeIndex,
@@ -8694,7 +8699,7 @@
       return /^1\d{10}$/.test(phone) ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : phone || '—';
     }
 
-    // AGENTS.md Guardrails: applyState & deepMergePatch (对齐 shared/performance.js)
+    // AGENTS.md Guardrails: applyState & deepMergePatch (对齐 shared/core/performance.js)
     function isPlainObject(value) {
       if (value === null || typeof value !== 'object') return false;
       const proto = Object.getPrototypeOf(value);
@@ -8737,7 +8742,7 @@
       });
     }
 
-    // AGENTS.md Guardrails: pageNativeAction (对齐 shared/pageNativeAction.js)
+    // AGENTS.md Guardrails: pageNativeAction (对齐 shared/core/pageNativeAction.js)
     function activatePageNativeActions(page) {
       if (!page || typeof page !== 'object') return;
       page._nativeActionsUnloaded = false;
@@ -8800,7 +8805,7 @@
       { collection: 'bookings', fields: ['status', 'createdAt'], unique: false, category: 'performance', priority: 'medium' },
       { collection: 'bookings', fields: ['status', 'coordinationStatus'], unique: false, category: 'performance', priority: 'low' },
       { collection: 'bookings', fields: ['startDate', 'endDate'], unique: false, category: 'performance', priority: 'high' },
-      { collection: 'booking_quotes', fields: ['bookingId', 'version'], unique: false, category: 'correctness', priority: 'high' },
+      { collection: 'booking_quotes', fields: ['bookingId', 'version'], orders: ['asc', 'asc'], unique: false, category: 'correctness', priority: 'high' },
       { collection: 'booking_quotes', fields: ['bookingId', 'status'], unique: false, category: 'performance', priority: 'medium' },
       { collection: 'booking_quotes', fields: ['sentAt'], unique: false, category: 'performance', priority: 'low' },
       { collection: 'booking_handovers', fields: ['bookingId', 'stage', 'version'], unique: false, category: 'correctness', priority: 'high' },
@@ -8817,6 +8822,7 @@
       { collection: 'privacy_requests', fields: ['openid', 'createdAt'], unique: false, category: 'performance', priority: 'medium' },
       { collection: 'privacy_requests', fields: ['createdAt'], unique: false, category: 'performance', priority: 'low' },
       { collection: 'roles', fields: ['openid'], unique: true, category: 'correctness', priority: 'blocking' },
+      { collection: 'roles', fields: ['webUid'], unique: false, category: 'performance', priority: 'high' },
       { collection: 'vehicles', fields: ['plateNumber'], unique: true, category: 'correctness', priority: 'blocking' },
       { collection: 'vehicles', fields: ['updatedAt'], unique: false, category: 'performance', priority: 'low' },
       { collection: 'app_configs', fields: ['key'], unique: true, category: 'correctness', priority: 'blocking' },
@@ -8921,7 +8927,7 @@
       return result;
     }
 
-    // Aligned with shared/imageCache.js, shared/operationConfigRequest.js, shared/cloudClient.js & shared/versionMigration.js
+    // Aligned with shared/core/imageCache.js, shared/services/operationConfigRequest.js, pages-admin/cloudClient.js & shared/core/versionMigration.js
     const MAX_MEMORY_CACHE = 80;
     const MAX_LOCAL_CACHE = 120;
     const CURRENT_VERSION = '1.2.0';
@@ -8938,7 +8944,7 @@
       ]
     };
 
-    // Aligned with shared/uiFeedback.js, shared/formatTime.js, shared/analytics.js, shared/customerService.js & shared/adminImageUpload.js
+    // Aligned with shared/core/uiFeedback.js, shared/core/formatTime.js, shared/services/analytics.js, shared/services/customerService.js & pages-admin/adminImageUpload.js
     const MAX_TOAST_TITLE_LENGTH = 10;
     const DEFAULT_TOAST_TITLE = '操作失败';
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -9391,10 +9397,7 @@
       'pages/favorites/favorites',
       'pages/booking-detail/booking-detail',
       'pages/content-page/content-page',
-      'pages/privacy-request/privacy-request',
-      'pages/booking-calendar/booking-calendar',
-      'pages/booking-workbench/booking-workbench',
-      'pages/booking-manage-detail/booking-manage-detail'
+      'pages/car-detail/car-detail'
     ];
     const ADMIN_SUBPACKAGE_PAGES = [
       'analytics-manage/analytics-manage',
@@ -9410,7 +9413,10 @@
       'operations-overview/operations-overview',
       'privacy-request-manage/privacy-request-manage',
       'privacy-data-inventory/privacy-data-inventory',
-      'guide-manage/guide-manage'
+      'guide-manage/guide-manage',
+      'booking-manage-detail/booking-manage-detail',
+      'booking-manage/booking-manage',
+      'booking-workbench/booking-workbench'
     ];
     const MINIPROGRAM_PRELOAD_RULE = {
       'pages/mine/mine': {

@@ -3,7 +3,7 @@ const path = require("path")
 
 function loadAnalyticsFresh() {
   jest.resetModules()
-  return require("../shared/analytics")
+  return require("../shared/services/analytics")
 }
 
 describe("Phase 16 analytics client", () => {

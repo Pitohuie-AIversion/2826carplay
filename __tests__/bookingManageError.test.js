@@ -8,7 +8,7 @@ describe("Booking Manage Error Utils", () => {
   let sandbox;
 
   beforeAll(() => {
-    const modulePath = path.join(__dirname, '../pages/booking-manage/booking-manage.js');
+    const modulePath = path.join(__dirname, '../pages-admin/booking-manage/booking-manage.js');
     const code = fs.readFileSync(modulePath, 'utf8');
     sandbox = {
       require: createRequire(modulePath),

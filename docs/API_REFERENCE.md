@@ -1,71 +1,52 @@
 # 共享架构库 API 规范与参考手册 (shared/ API Reference)
 
-运行时代码直接引用实际使用的模块；管理分包专用模块放在 `pages-admin/`。`shared/index.js` 和目前没有页面使用的 `shared/pageController.js` 仅用于本地架构示例和测试，不随小程序发布。
-
----
+`shared/index.js` 和 `shared/pageController.js` 随主包发布。车库从公共入口读取 `createPageController`，已有页面也可以直接引用具体模块。管理分包的 `callCloud` 和专用工具由 `pages-admin/index.js` 提供。
 
 ## 目录与模块索引
 
-```text
-shared/
-├── index.js                  # 统一门面导出 (Barrel Facade)
-├── pageController.js         # 声明式页面控制器工厂 (definePage, createPageController)
-├── cloudClient.js            # 标准化云函数通信客户端 (callCloud)
-├── dateUtils.js              # 日期、租期计算与时间重叠校验工具集
-├── vehicleLabels.js          # 车辆展示枚举、状态机与选择器选项
-├── bookingStatus.js          # 预约状态机、调度优先级与协调流转字典
-├── privacy.js                # 隐私权利申请与合规状态流转领域模型
-├── performance.js            # 内存同步优先的 applyState 状态调度器
-├── imageCache.js             # 两级 LRU + SWR 零闪烁图片预加载缓存
-├── pageNativeAction.js       # 微信系统级动作生命周期防穿透守卫
-├── unsavedChanges.js         # 表单脏状态与当前页面离开提醒同步
-├── handoverReport.js         # 交接事实、CSV 与独立导出文件名
-├── networkStatus.js          # 弱网监听与断网重连自愈
-└── uiFeedback.js             # 界面轻提示与 Toast 字符截断防溢出
-```
-
----
+| 路径 | 职责 |
+| --- | --- |
+| `shared/index.js` | 暴露 `core`、`services`、`domains`、`controllers` 命名空间及常用函数 |
+| `shared/pageController.js` | 注册页面、管理只读请求、监听重连、释放资源 |
+| `shared/core/` | 状态批处理、原生动作校验、图片缓存、网络、日期和反馈 |
+| `shared/services/` | 只读请求、数据缓存、公共配置、权限检查、客服和埋点 |
+| `shared/domains/` | 车辆与计价、订单状态、交接报告、隐私、内容归因等业务规则 |
+| `pages-admin/index.js` | 导出 `cloudClient`、`callCloud`、`vehicleMaintenance`、`vehicleFormProgress` 和 `operationAlerts` |
 
 ## 1. 页面控制器与生命周期 (pageController.js)
 
-### `definePage(pageOptions)`
-高阶工厂函数，自动为页面注入页面控制器、内存同步优先的 `applyState`，并在 `onUnload` 时自动清理所有挂载资源。
+### `definePage(pageOptions, controllerConfig)`
+
+`definePage` 返回页面配置。交给微信 `Page` 注册后，`onLoad` 会先挂载控制器，`onUnload` 会在页面原有清理逻辑结束后执行 `controller.dispose()`。
 
 ```javascript
-const { definePage, callCloud, calculateRentalDays } = require("../../shared")
+const { definePage } = require("../../shared/index")
 
 Page(definePage({
-  data: {
-    startDate: "2026-10-01",
-    endDate: "2026-10-03",
-    rentalDays: 3,
-    list: []
+  data: { keyword: "", cars: [], error: false },
+
+  onLoad() {
+    this.fetchCars({ keyword: "" })
   },
 
-  onLoad(options) {
-    // this.controller 与 this.applyState 已自动就绪
-    this.fetchData()
-  },
-
-  handleDateChange(e) {
-    const { startDate, endDate } = e.detail
-    const rentalDays = calculateRentalDays(startDate, endDate)
-    // 内存数据立即同步，并在 16ms 内合并排期渲染
-    this.applyState({ startDate, endDate, rentalDays })
-  },
-
-  async fetchData() {
-    const res = await callCloud("vehicleList", {}, { pageContext: this })
-    if (res.ok) {
-      this.applyState({ list: res.data })
-    }
+  fetchCars({ keyword }) {
+    this.applyState({ keyword, error: false })
+    this.controller.read("cars", {
+      name: "garageVehicleList",
+      data: { keyword, page: 0, pageSize: 20 },
+      onSuccess: result => this.applyState({ cars: result.list }),
+      onFailure: () => this.applyState({ error: true })
+    })
   }
-  // onUnload 自动触发 controller.dispose()，无需手动销毁定时器
+}, {
+  onNetworkReconnect() {
+    if (this.data.error) this.fetchCars({ keyword: this.data.keyword })
+  }
 }))
 ```
 
 ### `createPageController(pageInstance, options)`
-用于已有或自定义页面手动初始化生命周期控制器。
+可在 `onLoad` 手动创建控制器，保存到 `this.controller` 并在 `onUnload` 调用 `dispose()`。也可从 `shared/pageController.js` 引用 `getPageController(page, options)` 复用同一实例，配对调用 `disposePageController(page)`。保留原状态更新方法时传 `autoBindPage: false`。
 
 - `options.requiredPermission` 可传权限字段名或权限判断函数，校验结果写入 `pageAuthorized`；页面读取业务数据前应检查授权状态。
 - **`controller.applyState(patch)`**：内存同步优先的状态批处理更新。
@@ -73,11 +54,33 @@ Page(definePage({
 - **`controller.beginAction(options)`**：派发原生动作凭证，默认要求页面处于栈顶；支持 `exclusiveKey` 排他模式。只有可在后台完成的逻辑可显式设置 `requireCurrent: false`。
 - **`controller.isActionActive(actionToken)`**：校验当前动作代币及页面是否依然有效活跃。
 - **`controller.showToast(title, fallback)`**：仅在当前页面仍处于前台且控制器未销毁时展示提示。
-- **`controller.dispose()`**：主动销毁所有挂载的防抖器、定时器与监听器。
+- `controller.dispose()` 释放控制器创建的防抖、渲染定时器、重连监听和未完成的读取回调。额外创建的定时器或监听器须由页面自行释放。
+
+### `controller.read(key, options)`
+
+底层 `shared/services/cloudReadRequest.js` 的 `requestCloudRead(options)` 调用 `wx.cloud.callFunction`。`options` 接收 `name`、`data`、`timeoutMs`、`onSuccess` 和 `onFailure`。默认超时为 15 秒。成功回调收到整个 `response.result`，要求 `result.ok` 为真。失败回调可能收到云端业务错误、网络异常、`TIMEOUT`、`CLOUD_UNAVAILABLE` 或 `INVALID_RESULT`。
+
+同页同键只保留最近一次请求的回调。`read` 返回本次取消函数，也可调用 `controller.cancelRead(key)` 取消该键当前读取，用 `controller.isReading(key)` 查询状态。取消和超时会停止本地等待，云函数仍可能执行完成。写操作应按请求标识和版本核实结果。
 
 ---
 
-## 2. 云函数统一调用客户端 (cloudClient.js)
+## 2. 数据缓存和管理分包调用
+
+### `shared/services/cloudDataCache.js`
+
+| API | 行为 |
+| --- | --- |
+| `getCached(key, ttlMs)` | 先读内存，再尝试恢复允许持久化的条目。过期或未命中返回 `undefined`，调用方传入有效期毫秒数 |
+| `setCache(key, data, revision)` | 写入最多 80 项的内存缓存，可附加配置版本。持久化失败时保留内存结果 |
+| `fetchWithCache(key, fetcher, ttlMs)` | 命中时返回已解析的 Promise，未命中时合并并发的同键读取，默认有效期 5 分钟 |
+| `invalidateCache(key)` | 清除单键，省略参数时清空该模块管理的缓存 |
+| `invalidateCachePrefix(prefix)` | 清除指定前缀，例如 `vehicle:`。失效前启动的 `fetchWithCache` 请求不能回填新缓存 |
+| `getCacheRevision(domain)` | 读取域失效版本，供页面返回时比较，域名需带冒号 |
+| `invalidateBookingData()` | 同时清除 `booking:`、`calendar:`、`vehicle:` 三个域，供预约、报价和档期写入成功后调用 |
+
+公开车库快照 `GARAGE_KEY`（`vehicle:garage:latest`）包含 `cars`、`pagination`、`filters`、`savedAt`，页面按 60 秒校验。公共运营配置 `CONFIG_KEY`（`config:operation`）由 `operationConfigRequest.js` 管理，有效期 10 分钟。仅这两个键进入该服务的 Storage。我的预约列表与预约详情使用 30 秒内存缓存，权限、手机号和交接链接不得写入公开快照。
+
+### 管理分包 `pages-admin/cloudClient.js`
 
 ### `callCloud(name, data, options)`
 为微信 `wx.cloud.callFunction` 提供统一的超时中断保护、页面卸载守卫以及结构化错误码响应。
@@ -96,16 +99,16 @@ Page(definePage({
   - 失败或失效：`{ ok: false, code: "TIMEOUT" | "CLOUD_ERROR" | "CANCELLED" | "...", message: "...", raw?: ... }`
 
 ```javascript
-const { callCloud } = require("../cloudClient") // 管理分包页面
+const { callCloud } = require("../index") // 管理分包页面
 
-const res = await callCloud("bookingCreate", formPayload, {
+const res = await callCloud("bookingList", { page: 0, pageSize: 20 }, {
   pageContext: this,
   timeoutMs: 12000,
   showErrorToast: true
 })
 
 if (res.ok) {
-  wx.navigateTo({ url: `/pages/booking-detail/booking-detail?id=${res.data.id}` })
+  this.setData({ list: res.data.list })
 }
 ```
 
@@ -142,7 +145,7 @@ const {
   CLIENT_VEHICLE_STATUS_TEXT_MAP,
   CLIENT_VEHICLE_STATUS_CLASS_MAP,
   getClientVehicleStatusText
-} = require("../../shared/vehicleLabels")
+} = require("../../shared/domains/vehicleLabels")
 
 // 客户端状态文案格式化
 const text = getClientVehicleStatusText(car.status, "可预约") // "可预约" | "使用中" | "维护中" | "已预约"
@@ -174,7 +177,7 @@ const {
   buildProgressSteps,
   buildListSummary,
   filterBookings
-} = require("../../shared/bookingStatus")
+} = require("../../shared/domains/bookingStatus")
 ```
 
 - **`canCancelBooking(status)`**：判断当前预约单状态是否允许用户发起取消（`pending`, `contacted`, `quoted`, `adjustment_requested`, `confirmed` 为 true）。
@@ -200,7 +203,7 @@ const {
   getPrivacyStatusLabel,
   canCancelPrivacyRequest,
   buildRequestJourney
-} = require("../../shared/privacy")
+} = require("../../shared/domains/privacy")
 
 // 自动生成时间轴与流程进度样式
 const journey = buildRequestJourney(request.status)
@@ -212,23 +215,22 @@ const journey = buildRequestJourney(request.status)
 ## 7. 高并发批处理与渲染优化 (performance.js)
 
 ```javascript
-const { createPerformanceHelpers } = require("../../shared/performance")
+const { createPerformanceHelpers } = require("../../shared/core/performance")
 
-const { applyState, flushStateNow, clearPendingTimer } = createPerformanceHelpers(this)
-
-// 关键机制：先在当前同步 tick 内通过 applyPatchToTarget 修改内存，然后推入 wx.nextTick
-applyState({ filter: "luxury_sedan", totalCount: 12 })
-console.log(this.data.filter) // 立即读取到 "luxury_sedan"！杜绝时序差
+// 在 onLoad 创建，在 onUnload 调用 this._perf.dispose()
+this._perf = createPerformanceHelpers(this)
+this._perf.applyState({ filter: "luxury_sedan", totalCount: 12 })
+// 本次调用返回时 this.data.filter 已更新，视图更新会被合并排期
 ```
 
 ---
 
 ## 8. 两级 LRU + SWR 图片缓存 (imageCache.js)
 
-实现网络图片首屏零白屏与毫秒级即时呈现。
+`imageVariant(url, CARD_IMAGE)` 与 `imageVariant(url, DETAIL_IMAGE)` 可为不带查询参数或片段的远程图片生成不同尺寸的地址。保留签名链接、云文件 ID 和本地路径。卡片与详情切换时先显示已加载缩略图，再替换为大图。
 
 ```javascript
-const { preloadImages, clearExpiredCache } = require("../../shared/imageCache")
+const { preloadImages, clearExpiredCache } = require("../../shared/core/imageCache")
 
 // 批量预加载车辆封面，存入内存 LRU 并写入持久缓存
 preloadImages([car.coverUrl, car.bannerUrl])
@@ -247,14 +249,15 @@ clearExpiredCache()
 const {
   activatePageNativeActions,
   beginPageNativeAction,
-  isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
+  isPageNativeActionActive,
+  cancelPageNativeActions
+} = require("../../shared/core/pageNativeAction")
 
-// 1. 注册保护机制
+// 1. 未使用页面控制器时，在 onLoad 激活，在 onUnload 调用 cancelPageNativeActions(this)
 activatePageNativeActions(this)
 
 // 2. 发起动作
-const actionToken = beginPageNativeAction(this, { exclusiveKey: "callAdvisor" })
+const actionToken = beginPageNativeAction(this, { requireCurrent: true, exclusiveKey: "callAdvisor" })
 
 wx.makePhoneCall({
   phoneNumber: "400-xxx-xxxx",
@@ -276,6 +279,8 @@ wx.makePhoneCall({
 - 原生启用或关闭成功后才记录实际状态；旧请求回调不得覆盖更新的操作。
 
 ## 11. 交接报告 (handoverReport.js)
+
+管理端交接草稿由 `pages-admin/booking-manage-detail/handoverDraft.js` 单独维护，按环境和预约索引，保留 24 小时。每张照片成功后记录云存储 `fileID`。恢复时需先核对权限与服务端交接阶段，临时查看链接不作上传凭据。
 
 `buildHandoverReport(booking, handover)` 保留明确记录的零值。里程应为 0 至 5,000,000 的整数，能源百分比应为 0 至 100 的整数；缺失或非法值返回 `null`。`bookingMyDetail` 与 `bookingDetail` 的交接读取字段也遵守这一约定，调用方不能用 `value || 0` 将缺失值还原成零。
 

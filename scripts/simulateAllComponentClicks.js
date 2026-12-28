@@ -2,10 +2,10 @@
  * 爱迦租车小程序 - 全组件与全页面用户交互点击自动化仿真系统
  *
  * 覆盖范围：
- * 1. 全部自定义组件（2 个）：
+ * 1. 独立点击仿真的自定义组件（2 个）：
  *    - components/car-card (卡片点击、大图加载、错误兜底、属性更新)
  *    - components/core-nav (首页/收藏/预约/我的 四大 Tab 导航点击、栈内回退与重定向)
- * 2. 主包页面（9 个）及单页分包（4 个）：
+ * 2. 主包页面（6 个）及单页分包（4 个）：
  *    - pages/garage/garage (分类标签、城市筛选、排序、搜索、车型卡片、上拉触底、电话拨打、重试)
  *    - pages/car-detail/car-detail (轮播大图、收藏切换、海报生成/保存/关闭、租车规则/价格/保障折叠展开、预订、客服、电话、返回)
  *    - pages/booking/booking (姓名/电话/选填备注、城市选择、快捷租期/日期选择、隐私协议勾选/查看、提交、返回)
@@ -16,10 +16,10 @@
  *    - pages/privacy-request/privacy-request (申请类型选择、说明输入、表单提交、撤销申请、状态筛选)
  *    - pages/mine/mine (会员特权点击、权限刷新、复制 OpenID、快捷入口与管理员菜单跳转)
  *    - pages/booking-calendar/booking-calendar (月份切换/回本月、日期网格点击、停用锁定/解除、改价规则保存/重置)
- *    - pages/booking-workbench/booking-workbench (状态概览卡片、优先级与冲突项、快捷调度、快速拨号、备注编辑保存)
- *    - pages/booking-manage/booking-manage (关键字搜索/清除、状态/优先级/调度/城市筛选、重置、快速改状态、导出 CSV)
- *    - pages/booking-manage-detail/booking-manage-detail (状态流转变更、调度协调、外呼客户、报价发送/作废、交接环节推进与照片操作)
- * 3. 全部管理员分包页面（14 个）：
+ * 3. 全部管理员分包页面（17 个）：
+ *    - pages-admin/booking-workbench/booking-workbench (状态概览卡片、优先级与冲突项、快捷调度、快速拨号、备注编辑保存)
+ *    - pages-admin/booking-manage/booking-manage (关键字搜索/清除、状态/优先级/调度/城市筛选、重置、快速改状态、导出 CSV)
+ *    - pages-admin/booking-manage-detail/booking-manage-detail (状态流转变更、调度协调、外呼客户、报价发送/作废、交接环节推进与照片操作)
  *    - pages-admin/vehicle-manage/vehicle-manage (状态标签、搜索回车、编辑、下架/上架/报废/恢复、新增车型跳转)
  *    - pages-admin/vehicle-create/vehicle-create (字段输入、能源/排挡/车型选择、表单提交)
  *    - pages-admin/vehicle-edit/vehicle-edit (信息修改、归档日期/复核选择、图库管理跳转、提交修改)
@@ -39,6 +39,7 @@
 const path = require("path")
 const assert = require("node:assert/strict")
 const appConfig = require("../app.json")
+const { addDays, calculateRentalDays, getChinaToday } = require("../shared/core/dateUtils")
 const registeredRoutes = appConfig.pages.concat(appConfig.subPackages.flatMap(pkg => pkg.pages.map(page => `${pkg.root}/${page}`)))
 const guideManageRoute = "pages-admin/guide-manage/guide-manage"
 
@@ -61,6 +62,7 @@ let activeSimulatedPage = null
 const loadedPages = []
 const cloudCalls = []
 const mockUploadSessions = new Map()
+const customerQuote = { id: "quote-1", version: 1, status: "sent", totalCents: 560000, rentalDays: 2 }
 
 function logSuite(title) {
   console.log(`\n${c.bold}${c.cyan}┌── ${title}${c.reset}`)
@@ -180,7 +182,14 @@ global.wx = {
   showActionSheet: ({ success }) => { if (typeof success === "function") success({ tapIndex: 0 }) },
   stopPullDownRefresh: () => {},
   navigateTo: ({ url, success }) => {
-    pageStack.push({ route: url.replace(/^\//, "").split("?")[0], __route__: url.replace(/^\//, "").split("?")[0] })
+    const [route, query] = url.replace(/^\//, "").split("?")
+    // WeChat passes encoded values to onLoad. A browser's URLSearchParams
+    // would hide missing decoding in the target page.
+    const options = Object.fromEntries((query || "").split("&").filter(Boolean).map(pair => {
+      const separator = pair.indexOf("=")
+      return separator < 0 ? [pair, ""] : [pair.slice(0, separator), pair.slice(separator + 1)]
+    }))
+    pageStack.push({ route, __route__: route, options })
     if (typeof success === "function") success()
   },
   redirectTo: ({ url, success }) => {
@@ -305,6 +314,7 @@ global.wx = {
           category: "supercar",
           vehicleType: "sports",
           city: "上海",
+          location: "上海",
           priceDay: 2800,
           deposit: 10000,
           plateNumber: "沪A91100",
@@ -330,8 +340,17 @@ global.wx = {
           ],
           hasMore: false
         }
+      } else if (name === "vehicleAvailabilityCheck") {
+        const daily = Array.from({ length: calculateRentalDays(data.startDate, data.endDate) }, (_, i) => ({
+          date: addDays(data.startDate, i), dailyRate: 2800, label: "基础日租"
+        }))
+        const estimatedTotal = daily.length * 2800
+        result = {
+          ok: true, ...data, available: true, conflictCount: 0, inquiryCount: 0,
+          priceSummary: { daily, estimatedTotal, estimatedTotalText: `￥${estimatedTotal}`, specialDayCount: 0 }
+        }
       } else if (name === "bookingCreate") {
-        result = { ok: true, bookingId: "bk-2026-001", message: "预约已提交" }
+        result = { ok: true, id: "bk-2026-001", message: "预约已提交" }
       } else if (name === "bookingUpdateCoordination") {
         result = { ok: true, ...data }
       } else if (name === "bookingMyList" || name === "bookingList") {
@@ -357,6 +376,15 @@ global.wx = {
             }
           ]
         }
+      } else if (name === "bookingQuoteRespond") {
+        if (data.bookingId !== "bk-2026-001" || data.quoteId !== customerQuote.id || customerQuote.status !== "sent" ||
+            !["requestAdjustment", "confirm"].includes(data.action)) {
+          result = { ok: false, code: "VERSION_CONFLICT" }
+        } else {
+          customerQuote.status = data.action === "confirm" ? "confirmed" : "adjustment_requested"
+          customerQuote.adjustmentNote = data.adjustmentNote
+          result = { ok: true, bookingStatus: customerQuote.status, quoteId: customerQuote.id, adjustmentNote: data.adjustmentNote }
+        }
       } else if (name === "bookingMyDetail" || name === "bookingDetail") {
         const item = {
           id: "bk-2026-001",
@@ -375,11 +403,12 @@ global.wx = {
           adminRemarkDraft: "",
           tags: []
         }
+        if (name === "bookingMyDetail") item.status = customerQuote.status === "sent" ? "quoted" : customerQuote.status
         result = {
           ok: true,
           booking: item,
           detail: item,
-          latestQuote: {
+          latestQuote: name === "bookingMyDetail" ? { ...customerQuote } : {
             amount: 5600,
             validUntil: "2026-10-01 12:00",
             status: "pending"
@@ -728,6 +757,13 @@ simulateClick("点击当前激活的导航 Tab -> 自动拦截无需重复跳转
 logSuite("3. 主包页面: pages/garage/garage (车库首页)")
 const garagePage = loadPage("pages/garage/garage")
 
+simulateClick("展开车库热搜，再收起", () => {
+  garagePage.handleToggleHotSearch()
+  assert.equal(garagePage.data.showHotSearch, true)
+  garagePage.handleToggleHotSearch()
+  assert.equal(garagePage.data.showHotSearch, false)
+})
+
 simulateClick("点击分类 Tab:「超级跑车」(handleCategoryTap)", () => {
   garagePage.handleCategoryTap(makeEvent({ categoryId: "supercar" }))
   if (garagePage.data.currentCategory !== "supercar") throw new Error("选中分类状态不匹配")
@@ -806,12 +842,48 @@ simulateClick("点击网络异常或重试按钮 (handleRetryLoad)", () => {
   garagePage.handleRetryLoad()
 })
 
-simulateClick("点击车辆卡片进入详情 (handleCarTap)", () => {
-  garagePage.handleCarTap(makeEvent({ carId: "car-911" }))
+const tripStart = addDays(getChinaToday(), 1)
+const tripEnd = addDays(tripStart, 2)
+simulateClick("车库选择取车城市，再切回全部城市", () => {
+  const index = garagePage.data.cityChoices.indexOf("杭州")
+  assert.ok(index > 0)
+  garagePage.handleCityPick(makeEvent({}, { value: index }))
+  assert.equal(garagePage.data.selectedCity, "杭州")
+  garagePage.handleCityPick(makeEvent({}, { value: 0 }))
+  assert.equal(garagePage.data.selectedCity, "")
 })
 
-logSuite("4. 分包页面: pages/car-detail/car-detail (车辆详情)")
-const carDetailPage = loadPage("pages/car-detail/car-detail", { carId: "car-911" })
+simulateClick("先选单日再清除，不携带过期日期", () => {
+  garagePage.handleTripChange(makeEvent({ field: "startDate" }, { value: tripStart }))
+  assert.equal(garagePage.data.trip.days, 1)
+  garagePage.handleClearTrip()
+  assert.equal(garagePage.data.trip.days, 0)
+})
+
+simulateClick("车库预约明天起三天，不把日期写入分享链接", () => {
+  garagePage.handleTripChange(makeEvent({ field: "startDate" }, { value: tripStart }))
+  garagePage.handleTripChange(makeEvent({ field: "endDate" }, { value: tripEnd }))
+  assert.equal(garagePage.data.trip.days, 3)
+  assert.doesNotMatch(garagePage.onShareAppMessage().path, /startDate|endDate/)
+  assert.doesNotMatch(garagePage.onShareTimeline().query, /startDate|endDate/)
+})
+
+let detailOptions
+simulateClick("点击车辆卡片进入详情 (handleCarTap)", () => {
+  garagePage.handleCarTap(makeEvent({ carId: "car-911" }))
+  assert.equal(pageStack.at(-1).route, "pages/car-detail/car-detail")
+  detailOptions = pageStack.at(-1).options
+  assert.deepEqual(detailOptions, { carId: "car-911", startDate: tripStart, endDate: tripEnd })
+})
+
+logSuite("4. 主包页面: pages/car-detail/car-detail (车辆详情)")
+const carDetailPage = loadPage("pages/car-detail/car-detail", detailOptions)
+
+simulateClick("详情沿用车库日期，试算天数含首尾", () => {
+  assert.equal(carDetailPage.data.trip.startDate, tripStart)
+  assert.equal(carDetailPage.data.trip.endDate, tripEnd)
+  assert.equal(carDetailPage.data.trialDays, 3)
+})
 
 simulateClick("滑动切换车辆头图轮播 (handleHeroSwiperChange)", () => {
   carDetailPage.handleHeroSwiperChange(makeEvent({}, { current: 1 }))
@@ -837,9 +909,9 @@ simulateClick("点击切换车型配置参数模态:「奢享座舱」(handleSpe
   if (carDetailPage.data.specTab !== "perf") throw new Error("配置卡片未恢复至动力驾控")
 })
 
-simulateClick("点击展开/关闭爱迦尊享权益保障弹窗 (handleTogglePrivilegeModal)", () => {
+simulateClick("查看交付与保障说明并关闭弹窗 (handleTogglePrivilegeModal)", () => {
   carDetailPage.handleTogglePrivilegeModal()
-  if (!carDetailPage.data.privilegeModalVisible) throw new Error("权益保障弹窗未开启")
+  if (!carDetailPage.data.privilegeModalVisible) throw new Error("交付与保障说明未开启")
   carDetailPage.handleClosePrivilegeModal()
   if (carDetailPage.data.privilegeModalVisible) throw new Error("权益保障弹窗未关闭")
 })
@@ -907,8 +979,17 @@ simulateClick("点击详情重试加载按钮 (handleRetryLoad)", () => {
   carDetailPage.handleRetryLoad()
 })
 
-simulateClick("点击「立即预订」跳转预约单 (handleBookingTap)", () => {
+let bookingOptions
+simulateClick("详情修改还车日，按新租期进入预约表单", () => {
+  carDetailPage.handleTripDate(makeEvent({ field: "startDate" }, { value: tripStart }))
+  carDetailPage.handleTripDate(makeEvent({ field: "endDate" }, { value: addDays(tripStart, 3) }))
   carDetailPage.handleBookingTap()
+  assert.equal(pageStack.at(-1).route, "pages/booking/booking")
+  bookingOptions = pageStack.at(-1).options
+  assert.equal(bookingOptions.vehicleId, "car-911")
+  assert.equal(bookingOptions.city, encodeURIComponent("上海"))
+  assert.equal(bookingOptions.startDate, tripStart)
+  assert.equal(bookingOptions.endDate, addDays(tripStart, 3))
 })
 
 simulateClick("点击返回车库首页 (handleBackGarage)", () => {
@@ -916,7 +997,16 @@ simulateClick("点击返回车库首页 (handleBackGarage)", () => {
 })
 
 logSuite("5. 分包页面: pages/booking/booking (预约提交)")
-const bookingPage = loadPage("pages/booking/booking", { vehicleId: "car-911" })
+const bookingPage = loadPage("pages/booking/booking", bookingOptions)
+
+simulateClick("预约表单复核四天行程及参考租金，再改为今天取车", () => {
+  assert.equal(bookingPage.data.form.city, "上海")
+  assert.equal(bookingPage.data.form.startDate, tripStart)
+  assert.equal(bookingPage.data.form.endDate, addDays(tripStart, 3))
+  assert.equal(bookingPage.data.priceCalendarSummary.estimatedTotal, 11200)
+  bookingPage.handleDateShortcut(makeEvent({ action: "today" }))
+  assert.equal(bookingPage.data.form.startDate, getChinaToday())
+})
 
 simulateClick("网点配置读取失败后重新加载 (handleRetryServiceConfig)", () => {
   bookingPage.setData({ operationConfigLoading: false, operationConfigFailed: true })
@@ -954,10 +1044,19 @@ simulateClick("填写备注，收起再展开仍保留内容", () => {
 
 simulateClick("快捷点击租期天数: 3天 (handleDateShortcut: three-days)", () => {
   bookingPage.handleDateShortcut(makeEvent({ action: "three-days" }))
+  const today = getChinaToday()
+  assert.deepEqual(cloudCalls.filter(call => call.name === "vehicleAvailabilityCheck").at(-1).data, {
+    vehicleId: "car-911", startDate: today, endDate: addDays(today, 2)
+  })
+  assert.equal(bookingPage.data.availabilityState, "clear")
+  assert.equal(bookingPage.data.priceCalendarSummary.estimatedTotal, 8400)
 })
 
 simulateClick("选择取车/还车日期 (handleDateChange: startDate)", () => {
-  bookingPage.handleDateChange(makeEvent({ field: "startDate" }, { value: "2026-10-01" }))
+  const tomorrow = addDays(bookingPage.data.today, 1)
+  bookingPage.handleDateChange(makeEvent({ field: "startDate" }, { value: tomorrow }))
+  assert.equal(cloudCalls.filter(call => call.name === "vehicleAvailabilityCheck").at(-1).data.startDate, tomorrow)
+  assert.equal(bookingPage.data.priceCalendarSummary.estimatedTotal, 5600)
 })
 
 simulateClick("切换提车服务城市 (handleCityChange)", () => {
@@ -990,10 +1089,16 @@ simulateClick("展开租赁合同并看到正文和验车单，再收起返回�
 
 simulateClick("点击提交预约订单 (handleSubmit)", () => {
   bookingPage.handleSubmit()
+  assert.equal(bookingPage.data.submitSuccess, true)
+  assert.equal(bookingPage.data.submittedBookingId, "bk-2026-001")
+  const submission = cloudCalls.filter(call => call.name === "bookingCreate").at(-1).data
+  assert.equal(submission.vehicleId, "car-911")
+  assert.equal(submission.startDate, addDays(bookingPage.data.today, 1))
+  assert.equal(submission.endDate, addDays(bookingPage.data.today, 2))
+  assert.equal(submission.pickupLocation, "测试杭州门店")
 })
 
 simulateClick("预约成功后点击查看预约详情 (handleViewSubmittedBooking)", () => {
-  bookingPage.setData({ submittedBookingId: "bk-2026-001" })
   bookingPage.handleViewSubmittedBooking()
 })
 
@@ -1079,6 +1184,35 @@ simulateClick("点击展开/收起座驾驾享安全指南 (handleToggleReadines
   bookingDetailPage.handleToggleReadiness()
 })
 
+simulateClick("报价未确认时不显示出行凭证", () => {
+  if (bookingDetailPage.data.booking.status !== "quoted") throw new Error("未加载待确认报价")
+  bookingDetailPage.handleViewVoucherCard()
+  if (bookingDetailPage.data.showVoucherModal) throw new Error("提前打开了凭证")
+})
+
+simulateClick("输入议价/需求调整意见 (handleAdjustmentInput)", () => {
+  bookingDetailPage.handleAdjustmentInput(makeEvent({}, { value: "希望包含尊享保险" }))
+  if (bookingDetailPage.data.adjustmentNote !== "希望包含尊享保险") throw new Error("议价输入未保存")
+})
+
+simulateClick("点击申请重新议价调整 (handleRequestQuoteAdjustment)", () => {
+  bookingDetailPage.handleRequestQuoteAdjustment()
+  if (customerQuote.adjustmentNote !== "希望包含尊享保险" || bookingDetailPage.data.booking.status !== "adjustment_requested") {
+    throw new Error("未向当前报价提交调整意见")
+  }
+})
+
+simulateClick("顾问发送新版报价后重新加载预约", () => {
+  Object.assign(customerQuote, { id: "quote-2", version: 2, status: "sent", totalCents: 580000, adjustmentNote: "" })
+  bookingDetailPage.loadDetail()
+  if (bookingDetailPage.data.latestQuote.id !== "quote-2" || bookingDetailPage.data.adjustmentNote) throw new Error("未切换到新版报价")
+})
+
+simulateClick("点击接受最新报价明细 (handleConfirmQuote)", () => {
+  bookingDetailPage.handleConfirmQuote()
+  if (customerQuote.status !== "confirmed" || bookingDetailPage.data.booking.status !== "confirmed") throw new Error("未确认新版报价")
+})
+
 simulateClick("点击查看尊享出行凭证 (handleViewVoucherCard)", () => {
   bookingDetailPage.handleViewVoucherCard()
   if (!bookingDetailPage.data.showVoucherModal) throw new Error("出行凭证弹窗未打开")
@@ -1130,19 +1264,6 @@ await simulateClick("点击清理已导出留证单缓存 (handleDeleteExportedH
   if (!filePath || !mockLocalFiles.has(filePath)) throw new Error("未准备真实留证单缓存")
   await bookingDetailPage.handleDeleteExportedHandover()
   if (bookingDetailPage.data.exportedHandoverPath || mockLocalFiles.has(filePath)) throw new Error("留证单缓存未清空")
-})
-
-simulateClick("点击接受最新报价明细 (handleConfirmQuote)", () => {
-  bookingDetailPage.handleConfirmQuote()
-})
-
-simulateClick("输入议价/需求调整意见 (handleAdjustmentInput)", () => {
-  bookingDetailPage.handleAdjustmentInput(makeEvent({}, { value: "希望包含尊享保险" }))
-  if (bookingDetailPage.data.adjustmentNote !== "希望包含尊享保险") throw new Error("议价输入未保存")
-})
-
-simulateClick("点击申请重新议价调整 (handleRequestQuoteAdjustment)", () => {
-  bookingDetailPage.handleRequestQuoteAdjustment()
 })
 
 simulateClick("点击进入联系人修改模式 (handleStartEdit)", () => {
@@ -1342,7 +1463,7 @@ simulateClick("服务内容加载失败后重新读取已保存配置 (handleCon
   if (contentPage.data.contentLoading || contentPage.data.contentError) throw new Error("配置读取成功后未结束加载状态")
 })
 
-logSuite("10. 主包页面: pages/privacy-request/privacy-request (个人信息与隐私权申请)")
+logSuite("10. 分包页面: pages/privacy-request/privacy-request (个人信息与隐私权申请)")
 const privacyReqPage = loadPage("pages/privacy-request/privacy-request")
 
 simulateClick("点击选择权利类型:「删除信息」(handleTypeTap: deletion)", () => {
@@ -1443,7 +1564,7 @@ simulateClick("管理员点击内容维护菜单进入攻略管理页", () => {
   assert.equal(pageStack[pageStack.length - 1].route, guideManageRoute)
 })
 
-logSuite("12. 主包页面: pages/booking-calendar/booking-calendar (预约档期日历)")
+logSuite("12. 分包页面: pages/booking-calendar/booking-calendar (预约档期日历)")
 const calendarPage = loadPage("pages/booking-calendar/booking-calendar")
 calendarPage.setData({
   vehicles: [{ id: "car-911", name: "保时捷 911 Carrera S" }],
@@ -1530,8 +1651,11 @@ simulateClick("点击重试日历加载 (handleRetry)", () => {
   calendarPage.handleRetry()
 })
 
-logSuite("13. 主包页面: pages/booking-workbench/booking-workbench (预约运营工作台)")
-const wbPage = loadPage("pages/booking-workbench/booking-workbench")
+// ========================================================================
+// 3. 管理员分包页面交互点击仿真 (17 个页面)
+// ========================================================================
+logSuite("13. 分包页面: pages-admin/booking-workbench/booking-workbench (预约运营工作台)")
+const wbPage = loadPage("pages-admin/booking-workbench/booking-workbench")
 
 simulateClick("点击状态概览指标卡:「待确认」(handleSummaryTap: pending)", () => {
   wbPage.handleSummaryTap(makeEvent({ key: "pending" }))
@@ -1624,8 +1748,8 @@ simulateClick("点击按客户标签快速筛选待办 (handleTagFilter: 需要�
   if (wbPage.data.selectedTag !== "") throw new Error("取消标签筛选未生效")
 })
 
-logSuite("14. 分包页面: pages/booking-manage/booking-manage (预约管理列表)")
-const bmPage = loadPage("pages/booking-manage/booking-manage")
+logSuite("14. 分包页面: pages-admin/booking-manage/booking-manage (预约管理列表)")
+const bmPage = loadPage("pages-admin/booking-manage/booking-manage")
 
 simulateClick("输入管理台过滤关键词 (handleKeywordInput)", () => {
   bmPage.handleKeywordInput(makeEvent({}, { value: "bk-2026-001" }))
@@ -1710,8 +1834,8 @@ simulateClick("点击上拉触底翻页 (handleLoadMore)", () => {
   bmPage.handleLoadMore()
 })
 
-logSuite("15. 主包页面: pages/booking-manage-detail/booking-manage-detail (预约管理单据详情)")
-const bmdPage = loadPage("pages/booking-manage-detail/booking-manage-detail", { id: "bk-2026-001" })
+logSuite("15. 分包页面: pages-admin/booking-manage-detail/booking-manage-detail (预约管理单据详情)")
+const bmdPage = loadPage("pages-admin/booking-manage-detail/booking-manage-detail", { id: "bk-2026-001" })
 
 simulateClick("流转更新单据状态 (handleUpdateStatus: in_progress)", () => {
   bmdPage.handleUpdateStatus(makeEvent({ status: "in_progress" }))
@@ -1861,9 +1985,6 @@ simulateClick("点击重试拉取单据详情 (handleRetryLoad)", () => {
   bmdPage.handleRetryLoad()
 })
 
-// ========================================================================
-// 3. 管理员分包页面交互点击仿真 (14 个页面)
-// ========================================================================
 logSuite("16. 分包页面: pages-admin/vehicle-manage/vehicle-manage (车队管理列表)")
 const vmPage = loadPage("pages-admin/vehicle-manage/vehicle-manage")
 
@@ -2131,11 +2252,11 @@ simulateClick("点击快速跳转车队管理模块 (handleRouteTap: vehicleMana
 })
 
 simulateClick("点击快速跳转预约工作台模块 (handleRouteTap: bookingWorkbench)", () => {
-  ooPage.handleRouteTap(makeEvent({ url: "/pages/booking-workbench/booking-workbench" }))
+  ooPage.handleRouteTap(makeEvent({ url: "/pages-admin/booking-workbench/booking-workbench" }))
 })
 
 simulateClick("点击智能预警告警卡片跳转预约管理 (handleRouteTap: alertBookingManage)", () => {
-  ooPage.handleRouteTap(makeEvent({ url: "/pages/booking-manage/booking-manage" }))
+  ooPage.handleRouteTap(makeEvent({ url: "/pages-admin/booking-manage/booking-manage" }))
 })
 
 simulateClick("点击维保临期告警卡片跳转车辆管理 (handleRouteTap: alertVehicleManage)", () => {
@@ -2575,7 +2696,7 @@ if (failedCount > 0) {
   console.error(`\n${c.red}${c.bold}存在未通过项，请排查以上错误日志。${c.reset}`)
   process.exit(1)
 } else {
-  console.log(`\n${c.green}${c.bold}✓ 爱迦租车小程序所有自定义组件及 ${registeredRoutes.length} 个页面全量交互点击均正常工作！${c.reset}\n`)
+  console.log(`\n${c.green}${c.bold}✓ 爱迦租车小程序所测组件及 ${registeredRoutes.length} 个页面全量交互点击均正常工作！${c.reset}\n`)
 }
 }
 

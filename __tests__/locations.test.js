@@ -1,4 +1,4 @@
-const { getCityHubs, getDefaultHub, resolveServiceHub, hasHubCoordinates, formatLocationDisplay, normalizeBookingLocation } = require("../shared/locations")
+const { getCityHubs, getDefaultHub, resolveServiceHub, hasHubCoordinates, formatLocationDisplay, normalizeBookingLocation } = require("../shared/domains/locations")
 
 const hubs = [
   { id: "sh-store", city: "上海", name: "保存的上海门店", address: "上海门店真实地址", type: "store", latitude: 31.2, longitude: 121.4 },

@@ -19,20 +19,55 @@ const BOOKING_CANCEL_FIELDS = {
 }
 const MAX_TRANSACTION_OPERATIONS = 100
 
+function invalidRead(result) {
+  return !result || typeof result !== "object" || Array.isArray(result) ||
+    result.ok === false || result.success === false ||
+    Boolean(result.code && result.code !== "0") || Boolean(result.errCode && result.errCode !== "0")
+}
+
+function occupancyReadError() {
+  return createError("OCCUPANCY_REQUIRES_REVIEW", "预约档期数据异常，请联系顾问核对档期后重试")
+}
+
+function candidateDayIds(result) {
+  if (invalidRead(result) || !Array.isArray(result.data)) return null
+  const ids = new Set()
+  for (const day of result.data) {
+    const id = day && day._id
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || ids.has(id)) return null
+    ids.add(id)
+  }
+  return Array.from(ids)
+}
+
+function invalidOccupancy(doc, id) {
+  return doc !== null && (!doc || typeof doc !== "object" || Array.isArray(doc) ||
+    (doc._id !== undefined && doc._id !== id) ||
+    typeof doc.bookingId !== "string" || doc.bookingId.trim() !== doc.bookingId)
+}
+
 function bookingBlockId(bookingId) {
   const digest = crypto.createHash("sha256").update(String(bookingId || "")).digest("hex").slice(0, 24)
   return `booking_${digest}`
 }
 
 function documentMissing(error) {
+  const code = String(error && (error.code || error.errCode) || "").toUpperCase()
+  if (["DOCUMENT_NOT_FOUND", "DATABASE_DOCUMENT_NOT_EXIST"].includes(code)) return true
+  if (code && code !== "-1") return false
   const message = String(error && (error.errMsg || error.message) || error || "").toLowerCase()
-  return message.includes("not exist") || message.includes("not found") || message.includes("document_not_found") || message.includes("-502005")
+  // A failed collection/resource read cannot establish that an individual day is free.
+  if (/database_collection_not_exist|-502005|\b(?:collection|table|database|environment|resource)\b.*(?:not\s+found|not\s+exist)/.test(message)) return false
+  return /document_not_found|database_document_not_exist|document.*(?:not\s+found|not\s+exist)|文档不存在/.test(message)
 }
 
 async function readDocument(collection, id, fields) {
   try {
     const res = await collection.doc(id).field(fields).get()
-    return res && res.data || null
+    // Keep invalid receipts distinct from an explicitly missing document.
+    if (invalidRead(res)) return documentMissing(res) ? null : undefined
+    if (res.data && res.data._id !== undefined && res.data._id !== id) return undefined
+    return res.data
   } catch (error) {
     if (documentMissing(error)) return null
     throw error
@@ -145,9 +180,9 @@ exports.main = async (event) => {
     const releaseOccupancy = status === "confirmed" || status === "cancelled"
     if (releaseOccupancy) {
       const dayRes = await db.collection("vehicle_calendar_days").where({ bookingId: input.id }).limit(91).get()
-      const days = dayRes && Array.isArray(dayRes.data) ? dayRes.data : []
-      if (days.length > 90) return createError("OCCUPANCY_LIMIT", "预约占用数据异常，请联系顾问处理")
-      dayIds = [...new Set(days.map((day) => String(day && day._id || "")).filter(Boolean))]
+      dayIds = candidateDayIds(dayRes)
+      if (!dayIds) return occupancyReadError()
+      if (dayIds.length > 90) return createError("OCCUPANCY_LIMIT", "预约占用数据异常，请联系顾问处理")
     }
     const outcome = await db.runTransaction(async (transaction) => {
       const booking = await readDocument(transaction.collection("bookings"), input.id, BOOKING_CANCEL_FIELDS)
@@ -162,13 +197,15 @@ exports.main = async (event) => {
       const ownedDayIds = []
       for (const id of dayIds) {
         const day = await readDocument(transaction.collection("vehicle_calendar_days"), id, { bookingId: true })
-        if (day && String(day.bookingId || "") === input.id) ownedDayIds.push(id)
+        if (invalidOccupancy(day, id)) return occupancyReadError()
+        if (day && day.bookingId === input.id) ownedDayIds.push(id)
       }
       const blockId = bookingBlockId(input.id)
       const block = releaseOccupancy
         ? await readDocument(transaction.collection("vehicle_availability_blocks"), blockId, { bookingId: true, status: true })
         : null
-      const ownsBlock = Boolean(block && String(block.bookingId || "") === input.id)
+      if (invalidOccupancy(block, blockId)) return occupancyReadError()
+      const ownsBlock = Boolean(block && block.bookingId === input.id)
       const needsBlockRelease = ownsBlock && block.status !== "released"
       const operationCount = 1 + dayIds.length + (releaseOccupancy ? 1 : 0) +
         (status !== "cancelled" ? 1 : 0) + ownedDayIds.length + (needsBlockRelease ? 1 : 0)

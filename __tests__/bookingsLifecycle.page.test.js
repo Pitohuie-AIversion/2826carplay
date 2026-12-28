@@ -45,6 +45,69 @@ describe("my bookings cancellation and returning list requests", () => {
     delete global.getCurrentPages
   })
 
+  test.each(["filter", "append"])("a local %s does not extend first-page freshness", action => {
+    jest.advanceTimersByTime(31000)
+    if (action === "filter") {
+      page.handleFilterTap({ currentTarget: { dataset: { filter: "ongoing" } } })
+    } else {
+      page.handleLoadMore()
+      requests[0].success({ result: { ok: true, list: [{ ...booking, id: "booking_2" }], page: 1 } })
+    }
+    const count = requests.length
+    page.onShow()
+    expect(requests).toHaveLength(count + 1)
+    expect(requests[count].data.page).toBe(0)
+    requests[count].success({ result: { ok: true, list: [{ ...booking, status: "confirmed" }], page: 0 } })
+    expect(page.data.list[0].status).toBe("confirmed")
+  })
+
+  test.each(["append", "cancel", "refresh"])("access lost during %s purges private rows and snapshots", source => {
+    const cache = require("../shared/services/cloudDataCache")
+    if (source === "append") page.handleLoadMore()
+    else {
+      page.cancelBooking(booking.id)
+      if (source === "refresh") requests[0].success({ result: { ok: true } })
+    }
+    // The successful cancellation itself invalidates availability. Only check
+    // data present immediately before the following access denial.
+    cache.setCache("booking:detail:booking_1", { phone: "private" })
+    cache.setCache("vehicle:example", { id: "public" })
+    stack = [page, {}]
+    requests.at(-1).success({ result: { ok: false, code: source === "cancel" ? "FORBIDDEN" : "UNAUTHORIZED" } })
+    expect(page.data).toMatchObject({
+      list: [], visibleList: [], listSummary: { ongoing: 0, completed: 0, cancelled: 0 },
+      loadFailed: true, loading: false, hasMore: false
+    })
+    expect(cache.getCached("booking:myList")).toBeUndefined()
+    expect(cache.getCached("booking:detail:booking_1")).toBeUndefined()
+    expect(cache.getCached("vehicle:example")).toEqual({ id: "public" })
+    stack = [page]
+    page.onShow()
+    expect(requests.at(-1).data.page).toBe(0)
+    requests.at(-1).fail({ errMsg: "offline" })
+    expect(page.data.list).toEqual([])
+  })
+
+  test("detail denial stops an older list request, preview and cancellation dialog", () => {
+    const cache = require("../shared/services/cloudDataCache")
+    const event = { currentTarget: { dataset: { id: booking.id } } }
+    page.handleCancel(event)
+    page.handleViewDetail(event)
+    page.handleLoadMore()
+    stack = [page, {}]
+    cache.invalidateCachePrefix("booking:", { accessLost: true, bookingId: booking.id })
+    expect(page.data.list).toEqual([])
+    const channel = { emit: jest.fn() }
+    wx.navigateTo.mock.calls[0][0].success({ eventChannel: channel })
+    expect(channel.emit).not.toHaveBeenCalled()
+    requests[0].success({ result: { ok: true, list: [booking] } })
+    stack = [page]
+    modals[0].success({ confirm: true })
+    expect(requests).toHaveLength(1)
+    expect(page.data.visibleList).toEqual([])
+    expect(cache.getCached("booking:myList")).toBeUndefined()
+  })
+
   test.each([false, true])("returning from detail replaces the pending list read; append=%s", (append) => {
     const done = jest.fn()
     page.loadList({ append, done })
@@ -63,7 +126,7 @@ describe("my bookings cancellation and returning list requests", () => {
     expect(page.data.listSummary).toEqual({ ongoing: 0, completed: 0, cancelled: 1 })
     expect(page.data.page).toBe(0)
     expect(page.data.hasMore).toBe(false)
-    expect(storage.get("bookings_last_snapshot")[0].status).toBe("cancelled")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList")[0].status).toBe("cancelled")
     expect(done).toHaveBeenCalledTimes(1)
     expect(jest.getTimerCount()).toBe(0)
   })
@@ -82,7 +145,7 @@ describe("my bookings cancellation and returning list requests", () => {
     expect(page.data.list[0]).toMatchObject({ status: "cancelled", canCancel: false })
     expect(page.data.visibleList).toEqual([])
     expect(page.data.listSummary).toEqual({ ongoing: 0, completed: 0, cancelled: 1 })
-    expect(storage.get("bookings_last_snapshot")[0].status).toBe("cancelled")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList")[0].status).toBe("cancelled")
     if (background) {
       expect(wx.showToast).not.toHaveBeenCalled()
       expect(requests).toHaveLength(1)
@@ -98,13 +161,13 @@ describe("my bookings cancellation and returning list requests", () => {
     expect(page.data.visibleList).toEqual([])
     expect(page.data.loading).toBe(false)
     expect(page.data.loadFailed).toBe(true)
-    expect(storage.get("bookings_last_snapshot")[0].status).toBe("cancelled")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList")[0].status).toBe("cancelled")
     page.handleRetryLoad()
     expect(requests[2].data.page).toBe(0)
     requests[2].success({ result: { ok: true, page: 0, hasMore: false, list: [{ ...booking, status: "cancelled", note: "最新详情" }] } })
     expect(page.data.list[0]).toMatchObject({ status: "cancelled", note: "最新详情" })
     expect(page.data.loadFailed).toBe(false)
-    expect(storage.get("bookings_last_snapshot")[0].note).toBe("最新详情")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList")[0].note).toBe("最新详情")
   })
 
   test("cancelling an appended page preserves the row but keeps only the first page in the snapshot", () => {
@@ -115,13 +178,13 @@ describe("my bookings cancellation and returning list requests", () => {
     page.cancelBooking("booking_2")
     requests[1].success({ result: { ok: true, id: "booking_2", status: "cancelled" } })
     expect(page.data.list[1]).toMatchObject({ id: "booking_2", status: "cancelled", canCancel: false })
-    expect(storage.get("bookings_last_snapshot").map((item) => item.id)).toEqual(["booking_1"])
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList").map((item) => item.id)).toEqual(["booking_1"])
     expect(requests[2].data.page).toBe(0)
     requests[2].fail(new Error("refresh unavailable"))
     expect(page.data.list[1].status).toBe("cancelled")
     expect(page.data.page).toBe(1)
     expect(page.data.hasMore).toBe(false)
-    expect(storage.get("bookings_last_snapshot").map((item) => item.id)).toEqual(["booking_1"])
+    expect(require("../shared/services/cloudDataCache").getCached("booking:myList").map((item) => item.id)).toEqual(["booking_1"])
   })
 
   test("an automatic reload cannot unlock a cancellation still awaiting its server result", () => {

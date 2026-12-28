@@ -1,22 +1,22 @@
-const { themedPage } = require("../../shared/appearance")
-const { formatToastTitle } = require("../../shared/uiFeedback")
+const { themedPage } = require("../../shared/core/appearance")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { getPageController, disposePageController } = require("../../shared/pageController")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
   isPageCurrent,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { preloadImages, resolveImage } = require("../../shared/imageCache")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const { normalizeFavoriteVehicleStatus, getTransmissionLabel, getFuelTypeLabel, getVehicleTypeLabel } = require("../../shared/vehicleLabels")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { handleAlbumSaveError } = require("../../shared/albumPermission")
+} = require("../../shared/core/pageNativeAction")
+const { preloadImages, resolveImage } = require("../../shared/core/imageCache")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
+const { trackEvent } = require("../../shared/services/analytics")
+const { sanitizeAttribution, isShareLanding, LIST_SHARE_IMAGE } = require("../../shared/domains/contentAttribution")
+const { normalizeFavoriteVehicleStatus, getTransmissionLabel, getFuelTypeLabel, getVehicleTypeLabel } = require("../../shared/domains/vehicleLabels")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { handleAlbumSaveError } = require("../../shared/core/albumPermission")
 const {
   drawComparePosterRoundedRect,
   savePosterImageToPhotosAlbum
-} = require("../../shared/canvasPoster")
-const FAVORITES_LOAD_TIMEOUT_MS = 15 * 1000
+} = require("../../shared/core/canvasPoster")
 const FAVORITE_MUTATION_TIMEOUT_MS = 12 * 1000
 
 function normalizeFavoriteCar(car) {
@@ -221,8 +221,17 @@ Page(themedPage({
     })
   },
 
-  onLoad() {
-    activatePageNativeActions(this)
+  onLoad(options) {
+    const { channel } = sanitizeAttribution(options)
+    if ((channel === "moments" || channel === "wechat_share") && isShareLanding()) {
+      trackEvent("share_open", "", { channel })
+    }
+    getPageController(this, {
+      autoBindPage: false,
+      onNetworkReconnect() {
+        if (!this._favoritesPageHidden && isPageCurrent(this) && this.data.loadError) this.handleRetry()
+      }
+    })
     this.restoreFilterPreference()
     try {
       if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
@@ -284,10 +293,9 @@ Page(themedPage({
 
   onUnload() {
     this._favoritesPageHidden = true
-    cancelPageNativeActions(this)
+    disposePageController(this)
     this.cancelComparePosterGeneration()
     this.cancelOperationConfigRequest()
-    this._favoritesRequestId = Number(this._favoritesRequestId || 0) + 1
     this._favoriteRemoveSerial = Number(this._favoriteRemoveSerial || 0) + 1
     this._favoriteUndoSerial = Number(this._favoriteUndoSerial || 0) + 1
     this.finishFavoritesLoadEffects()
@@ -994,7 +1002,6 @@ Page(themedPage({
     const feedbackAction = beginPageNativeAction(this, { requireCurrent: true })
     const mutationSerial = Number(this._favoriteRemoveSerial || 0) + 1
     this._favoriteRemoveSerial = mutationSerial
-    this._favoritesRequestId = Number(this._favoritesRequestId || 0) + 1
     this.finishFavoritesLoadEffects()
     this.clearFavoriteRemoveTimer()
     this.setData({ removingId: targetVehicleId, loading: false })
@@ -1090,7 +1097,6 @@ Page(themedPage({
     const mutationSerial = Number(this._favoriteUndoSerial || 0) + 1
     const vehicleId = String(undo.car.id || "").trim()
     this._favoriteUndoSerial = mutationSerial
-    this._favoritesRequestId = Number(this._favoritesRequestId || 0) + 1
     this.finishFavoritesLoadEffects()
     this.clearFavoriteUndoTimer()
     this.pauseUndoFavoriteWindow()
@@ -1252,25 +1258,7 @@ Page(themedPage({
     }
     const append = Boolean(input.append) && !this._favoritesPaginationDirty
     const nextPage = append ? this.data.page + 1 : 0
-    const requestId = Number(this._favoritesRequestId || 0) + 1
-    this._favoritesRequestId = requestId
     this.finishFavoritesLoadEffects()
-
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      if (!append) this._favoritesPaginationDirty = true
-      this.setData({
-        initialLoading: false,
-        loading: false,
-        loadedOnce: true,
-        loadError: "云能力未初始化"
-      })
-      this.startUndoFavoriteWindow()
-      if (typeof input.done === "function") {
-        input.done()
-      }
-      return
-    }
-
     this._favoritesLoadDone = typeof input.done === "function" ? input.done : null
     this.setData({
       loading: true,
@@ -1278,19 +1266,7 @@ Page(themedPage({
     })
     this.startUndoFavoriteWindow()
 
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestId !== this._favoritesRequestId) {
-        return false
-      }
-      settled = true
-      this.finishFavoritesLoadEffects()
-      return true
-    }
     const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
       this.setData({
         initialLoading: false,
         loading: false,
@@ -1299,29 +1275,17 @@ Page(themedPage({
       })
       this.startUndoFavoriteWindow()
       if (!append) this._favoritesPaginationDirty = true
+      this.finishFavoritesLoadEffects()
     }
-
-    this._favoritesLoadTimer = setTimeout(() => {
-      handleFailure("收藏列表加载超时，请检查网络后重试")
-    }, FAVORITES_LOAD_TIMEOUT_MS)
-
-    const requestOptions = {
+    getPageController(this, { autoBindPage: false }).read("favorites", {
       name: "favoriteMyList",
       data: {
         page: nextPage,
         pageSize: this.data.pageSize
       },
-      success: (res) => {
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok) {
-          handleFailure((result && result.message) || "收藏列表加载失败")
-          return
-        }
+      onSuccess: (result) => {
         if (!Array.isArray(result.list) || result.list.some((car) => !car || typeof car.id !== "string" || !car.id.trim())) {
           handleFailure("收藏列表数据异常，请重新加载")
-          return
-        }
-        if (!finishRequest()) {
           return
         }
         const list = result.list
@@ -1344,24 +1308,18 @@ Page(themedPage({
           loadError: ""
         })
         this.startUndoFavoriteWindow()
+        this.finishFavoritesLoadEffects()
       },
-      fail: (error) => {
-        handleFailure((error && (error.errMsg || error.message)) || "收藏列表加载失败")
+      onFailure: (error) => {
+        if (error && error.code === "TIMEOUT") return handleFailure("收藏列表加载超时，请检查网络后重试")
+        if (error && error.code === "CLOUD_UNAVAILABLE") return handleFailure("云能力未初始化")
+        handleFailure(error && (error.errMsg || error.message))
       }
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure((error && (error.errMsg || error.message)) || "收藏列表加载失败")
-    }
+    })
   },
 
   finishFavoritesLoadEffects() {
-    if (this._favoritesLoadTimer) {
-      clearTimeout(this._favoritesLoadTimer)
-      this._favoritesLoadTimer = null
-    }
+    if (this.controller) this.controller.cancelRead("favorites")
     const done = this._favoritesLoadDone
     this._favoritesLoadDone = null
     if (typeof done === "function") {
@@ -1370,16 +1328,20 @@ Page(themedPage({
   },
 
   onShareAppMessage() {
+    trackEvent("share")
     return {
       title: "爱迦租车 · 心仪豪华座驾收藏",
+      imageUrl: LIST_SHARE_IMAGE,
       path: "/pages/favorites/favorites?channel=wechat_share"
     }
   },
 
   onShareTimeline() {
+    trackEvent("share")
     return {
       title: "爱迦租车 · 心仪豪华座驾收藏",
-      query: "channel=timeline_share"
+      imageUrl: LIST_SHARE_IMAGE,
+      query: "channel=moments"
     }
   }
 }))

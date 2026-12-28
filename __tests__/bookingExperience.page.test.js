@@ -122,9 +122,9 @@ describe("预约表单人性化体验", () => {
   })
 
   test("常用日期快捷按钮可安排三天行程并提供即时手机号提示", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-08-04T16:00:00Z"))
     global.wx = {}
     const page = createPage(loadPageDefinition())
-    page.data.today = "2026-08-05"
 
     page.handleDateShortcut({ currentTarget: { dataset: { action: "three-days" } } })
 
@@ -143,7 +143,7 @@ describe("预约表单人性化体验", () => {
     ["2026-08-29", "7", "2026-09-04"],
     ["2026-12-30", "3", "2027-01-01"]
   ])("详情试算 %s 的 %s 天带入预约后保持日期数量和参考金额", (today, days, expectedEnd) => {
-    jest.useFakeTimers().setSystemTime(new Date(`${today}T12:00:00`))
+    jest.useFakeTimers().setSystemTime(new Date(`${today}T12:00:00+08:00`))
     global.wx = {}
     global.getApp = () => ({ globalData: {} })
     const page = createPage(loadPageDefinition())
@@ -160,6 +160,128 @@ describe("预约表单人性化体验", () => {
     expect(checkedRanges).toEqual([expect.objectContaining({ startDate: today, endDate: expectedEnd })])
     expect(page.data.rentalEstimate.rentalDays).toBe(Number(days))
     expect(page.data.rentalEstimate.estimateTotal).toBe(Number(days) * (Number(days) >= 7 ? 90 : 100))
+    page.onUnload()
+  })
+
+  test.each([
+    ["2026-12-30", "2026-12-30", 1],
+    ["2026-12-31", "2027-01-02", 3],
+    ["2026-12-31", "2027-02-15", 47]
+  ])("显式行程 %s 到 %s 优先于 days，当次查询就使用选定行程和车辆", (startDate, endDate, days) => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-29T16:00:01Z"))
+    const calls = []
+    global.wx = { cloud: { callFunction: request => calls.push(request) } }
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = () => page.applyCar({ name: "行程车辆", location: "上海", priceDay: 100 })
+    page.onLoad({ carId: "car-trip", city: "杭州", startDate, endDate, days: "7", channel: "moments", contentId: "guide-1" })
+    const checks = calls.filter(item => item.name === "vehicleAvailabilityCheck")
+    expect(checks).toHaveLength(1)
+    expect(checks[0].data).toEqual({ vehicleId: "car-trip", startDate, endDate })
+    expect(page.data.form).toMatchObject({ city: "杭州", startDate, endDate })
+    expect(page.data.attribution).toMatchObject({ vehicleId: "car-trip", contentId: "guide-1", channel: "moments" })
+    expect(page.data.endMinDate).toBe(startDate)
+    expect(page.data.bookingSummary.durationText).toBe(`共 ${days} 天（含首尾）`)
+    if (days !== 1) expect(page.data.bookingSummary.dateText).toBe(`${startDate} → ${endDate}`)
+    expect(page.data.formProgress.nextLabel).toBe("填写姓名")
+    page.onUnload()
+  })
+
+  test.each([
+    ["2027-02-15", 47, false],
+    ["2027-02-16", 48, true],
+    ["2027-03-30", 90, true],
+    ["2027-03-31", 91, true]
+  ])("表单选择 %s 还车，共 %i 天，保留完整日期并在提交前后提示是否分段确认", (endDate, days, requiresSplitQuote) => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-29T16:00:00Z"))
+    const calls = []
+    global.wx = { cloud: { callFunction: request => calls.push(request) }, setNavigationBarTitle: jest.fn() }
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = () => page.applyCar({ name: "行程车辆", location: "杭州", priceDay: 100 })
+    page.onLoad({ carId: "car-trip", city: "杭州" })
+    const startDate = "2026-12-31"
+    const pick = (field, value) => page.handleDateChange({ currentTarget: { dataset: { field } }, detail: { value } })
+    pick("startDate", startDate)
+    pick("endDate", requiresSplitQuote ? "2027-02-15" : "2027-02-16")
+    expect(page.data.bookingSummary.requiresSplitQuote).toBe(!requiresSplitQuote)
+    pick("endDate", endDate)
+    const checks = () => calls.filter(request => request.name === "vehicleAvailabilityCheck")
+    if (days <= 90) {
+      const check = checks()[1]
+      expect(check.data).toMatchObject({ startDate, endDate })
+      check.success({ result: { ok: true, available: true, ...check.data } })
+      expect(page.data.availabilityState).toBe("clear")
+    } else {
+      expect(checks()).toHaveLength(1)
+      expect(page.data.availabilityState).toBe("outOfRange")
+      expect(page.data.availabilityText).toContain("分段核验")
+    }
+    page.handleInput({ currentTarget: { dataset: { field: "userName" } }, detail: { value: "张先生" } })
+    page.handleInput({ currentTarget: { dataset: { field: "phone" } }, detail: { value: "13800138000" } })
+    page.handlePrivacyAgreementChange({ detail: { value: ["agreed"] } })
+    expect(page.data.formProgress.ready).toBe(true)
+    const summary = { durationText: `共 ${days} 天（含首尾）`, requiresSplitQuote }
+    expect(page.data.bookingSummary).toMatchObject(summary)
+    page.handleSubmit()
+    const request = calls.find(item => item.name === "bookingCreate")
+    expect(request.data).toMatchObject({ startDate, endDate })
+    expect(request.data).not.toHaveProperty("requiresSplitQuote")
+    request.success({ result: { ok: true, id: "booking-long" } })
+    expect(page.data.submitSuccess).toBe(true)
+    expect(page.data.submittedSummary).toMatchObject(summary)
+    expect(checks()).toHaveLength(days <= 90 ? 2 : 1)
+    page.onUnload()
+  })
+
+  test("分段说明跟随当前选期，提交后的提示跟随已提交快照", () => {
+    const wxml = fs.readFileSync(path.join(__dirname, "../pages/booking/booking.wxml"), "utf8")
+    expect(wxml).toMatch(/wx:if="{{bookingSummary\.requiresSplitQuote && availabilityState !== 'outOfRange'}}"[^>]*>\s*单次报价最多覆盖 47 天/)
+    expect(wxml).toMatch(/wx:if="{{availabilityState === 'outOfRange'}}"[^>]*>租期超出在线查询范围/)
+    expect(wxml).toMatch(/wx:if="{{availabilityState === 'unknown' && form.startDate && form.endDate}}"\s+class="availability-retry"/)
+    expect(wxml).toMatch(/wx:if="{{submittedSummary\.requiresSplitQuote}}"[^>]*>已提交完整行程，尚未锁车。请与顾问分段确认/)
+  })
+
+  test.each([
+    { startDate: "2026-12-30" },
+    { endDate: "2026-12-31" },
+    { startDate: "", endDate: "" },
+    { startDate: "2026-12-29", endDate: "2026-12-30" },
+    { startDate: "2026-12-31", endDate: "2026-12-30" },
+    { startDate: "2026-12-31", endDate: "2027-02-16" },
+    { startDate: "2027-02-29", endDate: "2027-03-01" }
+  ])("显式行程残缺、无效或过期时提示重选，不能改用 days（%#）", range => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-29T16:00:00Z"))
+    global.wx = {}
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = jest.fn()
+    page.checkVehicleAvailability = jest.fn()
+    page.onLoad({ carId: "car-trip", days: "7", ...range })
+    expect(page.data.form).toMatchObject({ startDate: "", endDate: "" })
+    expect(page.data.formProgress.nextLabel).toBe("选择取车日期")
+    expect(page.data.availabilityText).toContain("重新选择")
+    expect(page.checkVehicleAvailability).not.toHaveBeenCalled()
+    page.onUnload()
+  })
+
+  test.each([
+    ["杭州", "杭州"], [encodeURIComponent("杭州"), "杭州"], ["%E6%9D", "上海"]
+  ])("预约入口城市 %s 能匹配网点，损坏的编码回退到车辆所在地", (city, expected) => {
+    global.wx = {}
+    global.getApp = () => ({ globalData: {} })
+    const page = createPage(loadPageDefinition())
+    page.loadOperationConfig = jest.fn()
+    page.loadBookingCar = () => page.applyCar({ name: "行程车辆", location: "上海" })
+    page.data.cityOptions = ["上海", "杭州"]
+    page.data.serviceHubs = [{ city: expected, name: "测试门店", type: "store" }]
+    page.onLoad({ carId: "car-trip", city })
+    expect(page.data.form.city).toBe(expected)
+    expect(page.data.cityIndex).toBe(page.data.cityOptions.indexOf(expected))
+    expect(page.data.form.pickupLocation).toBe("测试门店")
     page.onUnload()
   })
 
@@ -185,9 +307,9 @@ describe("预约表单人性化体验", () => {
   })
 
   test("安排三天使用已选开始日并跨月同步正确档期与参考金额", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-08-05T04:00:00Z"))
     global.wx = {}
     const page = createPage(loadPageDefinition())
-    page.data.today = "2026-08-05"
     page.data.form.startDate = "2026-08-31"
     page.data.priceDay = 100
     const checkedRanges = []
@@ -227,7 +349,7 @@ describe("预约表单人性化体验", () => {
     page.data.bookingSummary = {
       carName: "Porsche 911",
       dateText: "08月10日 → 08月12日",
-      durationText: "2 天跨度",
+      durationText: "共 3 天（含首尾）",
       contactText: "张先生 · 138****8000",
       cityText: "杭州"
     }
@@ -260,7 +382,7 @@ describe("预约表单人性化体验", () => {
     expect(page.data.submittedSummary).toEqual({
       carName: "Porsche 911",
       dateText: "08月10日 → 08月12日",
-      durationText: "2 天跨度",
+      durationText: "共 3 天（含首尾）",
       contactText: "张先生 · 138****8000",
       cityText: "杭州"
     })
@@ -339,6 +461,43 @@ describe("预约表单人性化体验", () => {
     stack = [page]
     page.onShow()
     expect(wx.setNavigationBarTitle).toHaveBeenLastCalledWith({ title: "预约已提交" })
+    page.onUnload()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test("跨北京时间零点后只允许原预约重试，改动已过期的订单必须重新选日期", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-31T15:59:55Z"))
+    const writes = []
+    global.wx = {
+      cloud: { callFunction: request => { if (request.name === "bookingCreate") writes.push(request) } },
+      setNavigationBarTitle: jest.fn(),
+      showToast: jest.fn()
+    }
+    const page = createPage(loadPageDefinition())
+    page.data.carId = "vehicle-midnight"
+    page.data.attribution = { contentId: "guide-1", channel: "moments" }
+    page.data.carName = "Porsche 911"
+    page.data.privacyAgreed = true
+    page.data.form = {
+      userName: "张先生", phone: "13800138000", startDate: "2026-12-31",
+      endDate: "2027-01-01", city: "杭州", note: ""
+    }
+    page.handleSubmit()
+    expect(writes[0].data.requestId).toBeTruthy()
+    expect(writes[0].data.attribution).toMatchObject({ contentId: "guide-1", channel: "moments" })
+    writes[0].fail({ errMsg: "network error" })
+    jest.advanceTimersByTime(5000)
+    // The referral is kept on the original snapshot and does not change the retry key.
+    page.data.attribution = { contentId: "guide-2", channel: "direct" }
+    page.data.form.note = "修改"
+    page.handleSubmit()
+    expect(writes).toHaveLength(1)
+    expect(wx.showToast).toHaveBeenLastCalledWith(expect.objectContaining({ title: "请重新选择取车日期" }))
+    page.data.form.note = ""
+    page.handleSubmit()
+    expect(writes[1].data).toEqual(writes[0].data)
+    writes[1].success({ result: { ok: true, id: "booking-midnight" } })
+    expect(page.data.submittedBookingId).toBe("booking-midnight")
     page.onUnload()
     expect(jest.getTimerCount()).toBe(0)
   })

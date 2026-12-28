@@ -3,7 +3,7 @@ const {
   beginPageCsvFileAction,
   cancelPageCsvFileActions,
   isPageCsvFileActionActive
-} = require("../shared/pageCsvFileActions")
+} = require("../shared/core/pageCsvFileActions")
 
 describe("page CSV file action lifecycle", () => {
   function createPage(filePath = "/user-data/export.csv") {

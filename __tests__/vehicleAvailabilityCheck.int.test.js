@@ -1,6 +1,6 @@
 jest.mock("wx-server-sdk")
 
-function loadModule({ openid = "user_openid", vehicle, bookings = [], total = bookings.length, occupiedDates = [], priceRules = [], dayReadError }) {
+function loadModule({ openid = "user_openid", vehicle, bookings = [], total = bookings.length, occupiedDates = [], priceRules = [], dayReadError, dayResult, priceResult }) {
   jest.resetModules()
   const cloud = require("wx-server-sdk")
   cloud.__reset()
@@ -43,6 +43,7 @@ function loadModule({ openid = "user_openid", vehicle, bookings = [], total = bo
             field: jest.fn(() => ({
               get: jest.fn(() => {
                 if (dayReadError) return Promise.reject(dayReadError)
+                if (dayResult) return Promise.resolve(dayResult)
                 const date = String(id).slice(-8).replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3")
                 if (occupiedDates.includes(date)) return Promise.resolve({ data: { date, kind: "booking", blockId: "block_1" } })
                 return Promise.reject(new Error("document not found"))
@@ -60,7 +61,7 @@ function loadModule({ openid = "user_openid", vehicle, bookings = [], total = bo
           orderBy: jest.fn(() => chain),
           skip: jest.fn((value) => { offset = value; return chain }),
           limit: jest.fn((value) => { limit = Math.min(value, 100); return chain }),
-          get: jest.fn(async () => ({ data: priceRules.slice(offset, offset + limit) }))
+          get: jest.fn(async () => priceResult || ({ data: priceRules.slice(offset, offset + limit) }))
         }
         return chain
       }
@@ -76,6 +77,24 @@ function loadModule({ openid = "user_openid", vehicle, bookings = [], total = bo
 }
 
 describe("cloudfunctions/vehicleAvailabilityCheck integration", () => {
+  test.each([
+    { dayResult: { errCode: -502005, data: null } },
+    { dayResult: { ok: false, data: null } },
+    { dayResult: {} },
+    { dayResult: { data: [] } },
+    { dayResult: { data: { _id: "another_vehicle_day" } } },
+    { priceResult: { success: false, data: [] } },
+    { priceResult: { data: null } },
+    { priceRules: [{ startDate: "2099-08-01", endDate: "2099-02-29", dailyPrice: 1700 }] },
+    { priceRules: [{ startDate: "2099-08-01", endDate: "2099-07-31", dailyPrice: 1700 }] }
+  ])("无效档期或价格读取回执不能给出可预约与基础价 (case %#)", async values => {
+    const { mod } = loadModule({ vehicle: { status: "idle", priceDay: 800 }, ...values })
+    const result = await mod.main({ vehicleId: "vehicle_1", startDate: "2099-08-01", endDate: "2099-08-01" })
+    expect(result.ok).toBe(false)
+    expect(result).not.toHaveProperty("available")
+    expect(result).not.toHaveProperty("priceSummary")
+  })
+
   test.each([
     { code: "DATABASE_COLLECTION_NOT_EXIST", message: "collection not exist" },
     { errCode: -502005, errMsg: "database collection not exists | [ResourceNotFound] Db or Table not exist" },
@@ -172,7 +191,8 @@ describe("cloudfunctions/vehicleAvailabilityCheck integration", () => {
     expect(res.message).toContain("普通咨询不会锁车")
     expect(JSON.stringify(res)).not.toContain("13800000000")
     expect(JSON.stringify(res)).not.toContain("不应返回")
-    expect(vehicleField).toHaveBeenCalledWith({ status: true, priceDay: true, rentalDiscountTiers: true })
+    expect(vehicleField).toHaveBeenCalledWith({ status: true, priceDay: true, rentalDiscountTiers: true, priceRuleVersion: true })
+    expect(vehicleField).toHaveBeenCalledTimes(1)
     expect(bookingWhere).toHaveBeenCalledWith({ vehicleId: "vehicle_1" })
   })
 

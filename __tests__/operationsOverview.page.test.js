@@ -1,4 +1,4 @@
-﻿jest.mock("../shared/pageAuth", () => ({
+﻿jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
@@ -91,7 +91,7 @@ describe("pages/operations-overview", () => {
     expect(page.data.bookingMetrics.find((item) => item.key === "pending").value).toBe(9)
     expect(page.data.alerts.find((item) => item.key === "booking").title).toBe("7 条预约待协调")
     expect(page.data.alerts.find((item) => item.key === "booking").url).toBe(
-      "/pages/booking-workbench/booking-workbench"
+      "/pages-admin/booking-workbench/booking-workbench"
     )
     expect(page.data.alerts.find((item) => item.key === "privacy").value).toBe(3)
     expect(page.data.alerts.find((item) => item.key === "storage").value).toBe(3)

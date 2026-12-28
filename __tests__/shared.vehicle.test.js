@@ -6,7 +6,7 @@ const {
   normalizePlateNumber,
   TRANSMISSION_TYPES,
   FUEL_TYPES
-} = require("../shared/vehicle")
+} = require("../shared/domains/vehicle")
 
 beforeAll(() => {
   jest.useFakeTimers()
@@ -17,7 +17,7 @@ afterAll(() => {
   jest.useRealTimers()
 })
 
-describe("shared/vehicle.js plateNumber", () => {
+describe("shared/domains/vehicle.js plateNumber", () => {
   test("isValidPlateNumber accepts common plate", () => {
     expect(isValidPlateNumber("京A12345")).toBe(true)
   })
@@ -62,7 +62,7 @@ describe("shared/vehicle.js plateNumber", () => {
   })
 })
 
-describe("shared/vehicle.js registerDate", () => {
+describe("shared/domains/vehicle.js registerDate", () => {
   test("isValidYmdDate accepts today and past date", () => {
     expect(isValidYmdDate("2026-07-08")).toEqual({ ok: true })
     expect(isValidYmdDate("2025-12-31")).toEqual({ ok: true })
@@ -81,7 +81,7 @@ describe("shared/vehicle.js registerDate", () => {
   })
 })
 
-describe("shared/vehicle.js validateVehicle", () => {
+describe("shared/domains/vehicle.js validateVehicle", () => {
   test("用车提示与到期日接受保存和清空，并拒绝非法日期和超长提示", () => {
     const base = { plateNumber: "京A12345", vehicleType: "sedan", brandModel: "Toyota", registerDate: "2020-01-01", status: "idle" }
     const fields = { publicDrivingTips: "取车时确认充电余量", archiveDate: "2027-01-01", archiveReview: "2028-02-29" }

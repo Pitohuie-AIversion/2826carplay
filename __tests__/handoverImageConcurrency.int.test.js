@@ -204,7 +204,18 @@ describe("交接图片关联与清理使用同一事务协议", () => {
       state.db.beforeCommit = null
       expect(await state.cleanup.main()).toMatchObject({ ok: true, deleted: 1 })
     }
-    expect(await state.handover.main(payload())).toMatchObject({ ok: false, code: "IMAGE_DELETION_CONFLICT" })
+    expect(await state.handover.main(payload())).toMatchObject({ ok: false, code: "IMAGE_DELETION_CONFLICT", details: { retryAngles: ["front"] } })
+    expect(state.stores.booking_handovers.size).toBe(0)
+  })
+
+  test("仅返回已失效角度，不泄露文件路径或清理记录", async () => {
+    const state = createState()
+    for (const angle of ["rear", "left"]) {
+      state.stores.pending_file_deletions.set(state.guardId("booking_1", file(angle)), { deletionState: "deleted" })
+    }
+    const result = await state.handover.main(payload())
+    expect(result.code).toBe("IMAGE_DELETION_CONFLICT")
+    expect(result.details).toEqual({ retryAngles: ["rear", "left"] })
     expect(state.stores.booking_handovers.size).toBe(0)
   })
 

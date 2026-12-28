@@ -1,4 +1,4 @@
-describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
+describe("shared/core/imageCache 图片缓存健壮性与防失效机制", () => {
   beforeEach(() => {
     jest.resetModules()
   })
@@ -30,7 +30,7 @@ describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
       getFileSystemManager: jest.fn(() => mockFs)
     }
 
-    const { getCachedPath } = require("../shared/imageCache")
+    const { getCachedPath } = require("../shared/core/imageCache")
     const result = getCachedPath("https://example.com/car.jpg")
 
     // 应安全降级为原始 URL，而不是返回不存在的本地死链
@@ -59,7 +59,7 @@ describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
       getFileSystemManager: jest.fn(() => mockFs)
     }
 
-    const { getCachedPath } = require("../shared/imageCache")
+    const { getCachedPath } = require("../shared/core/imageCache")
     const result = getCachedPath("https://example.com/valid.jpg")
     expect(result).toBe("wxfile://valid_car.jpg")
   })
@@ -93,7 +93,7 @@ describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
       })
     }
 
-    const { resolveImage } = require("../shared/imageCache")
+    const { resolveImage } = require("../shared/core/imageCache")
     const result = await resolveImage("https://example.com/stale.jpg")
     expect(result.localPath).toBe("wxfile://new_fresh.jpg")
     expect(wx.downloadFile).toHaveBeenCalled()
@@ -207,7 +207,7 @@ describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
       isImageLocallyCached,
       markImageLoaded,
       unmarkImageLoaded
-    } = require("../shared/imageCache")
+    } = require("../shared/core/imageCache")
 
     // 本地磁盘已缓存的文件应立即识别为已加载，无须等待网络
     expect(isImageLocallyCached("https://example.com/cached-local.jpg")).toBe(true)
@@ -233,7 +233,7 @@ describe("shared/imageCache 图片缓存健壮性与防失效机制", () => {
       getFileSystemManager: jest.fn(() => mockFs)
     }
 
-    const { getCachedPath } = require("../shared/imageCache")
+    const { getCachedPath } = require("../shared/core/imageCache")
     // /assets/ 下的内置资源应安全被认为是可访问的
     const result = getCachedPath("/assets/icons/jijing-garage-emblem.png")
     expect(result).toBe("/assets/icons/jijing-garage-emblem.png")

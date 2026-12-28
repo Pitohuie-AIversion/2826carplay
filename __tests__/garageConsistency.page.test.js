@@ -23,7 +23,7 @@ const filters = { category: "all", city: "", keyword: "", availableOnly: false, 
 const car = { id: "car", category: "supercar", name: "Porsche", status: "available" }
 
 describe("首页查询与缓存一致性", () => {
-  beforeEach(() => jest.useFakeTimers())
+  beforeEach(() => jest.useFakeTimers().setSystemTime(new Date("2026-12-31T04:00:00Z")))
   afterEach(() => {
     pages.splice(0).forEach((page) => page.onUnload())
     jest.useRealTimers()
@@ -81,6 +81,44 @@ describe("首页查询与缓存一致性", () => {
     page.onLoad()
     expect(page.data.cars).toEqual([])
     expect(page.data.total).toBe(0)
+  })
+
+  test("冷启动拒绝刚过北京时间零点的昨日快照", () => {
+    jest.setSystemTime(new Date("2026-12-31T16:00:00Z"))
+    const snapshot = { cars: [car], pagination: { total: 1 }, filters, savedAt: Date.now() - 5000 }
+    const { page } = setup({ garage_last_snapshot: snapshot })
+    page.onLoad()
+    expect(page.data.cars).toEqual([])
+    expect(page.data.showingSnapshot).toBe(false)
+    expect(page.data.initialLoading).toBe(true)
+  })
+
+  test.each(["onShow", "handleLoadMore"])("跨日后 %s 立即清空昨日列表并从第一页重查，失败不回退", action => {
+    jest.setSystemTime(new Date("2026-12-31T15:59:55Z"))
+    const { page, requests } = setup()
+    page.loadOperationConfig = jest.fn()
+    page.loadCars({ city: "杭州" })
+    requests[0].success({ result: { ok: true, list: [car], page: 0, hasMore: true, total: 2 } })
+    expect(page.data.cars).toHaveLength(1)
+    jest.advanceTimersByTime(5000)
+    page[action]()
+    expect(requests[1].data).toMatchObject({ city: "杭州", page: 0, refreshStats: true, skipStats: false })
+    expect(page.data).toMatchObject({ initialLoading: true, cars: [], filteredCars: [], showingSnapshot: false })
+    requests[1].fail({ errMsg: "offline" })
+    expect(page.data).toMatchObject({ loadError: true, showingSnapshot: false, cars: [] })
+  })
+
+  test.each(["success", "fail"])("跨日的在途 %s 不能刷新昨日数据或覆盖今天的缓存", outcome => {
+    jest.setSystemTime(new Date("2026-12-31T15:59:55Z"))
+    const { page, requests, storage } = setup()
+    page.loadCars()
+    jest.advanceTimersByTime(5000)
+    requests[0][outcome]({ result: { ok: true, list: [car] } })
+    expect(requests).toHaveLength(2)
+    expect(page.data.cars).toEqual([])
+    expect(storage.garage_last_snapshot).toBeUndefined()
+    requests[1].success({ result: { ok: true, list: [{ ...car, id: "new" }] } })
+    expect(storage.garage_last_snapshot.cars[0].id).toBe("new")
   })
 
   test("成功读取空列表替换旧快照，恢复不会续期缓存", () => {

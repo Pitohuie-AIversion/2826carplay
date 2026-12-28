@@ -51,7 +51,7 @@ describe("客户报价调整草稿与真实提交结果", () => {
     requests[0].success({ result: { ok: true, detail: { ...booking }, latestQuote: { ...quote } } })
     expect(page.data.adjustmentNote).toBe("希望取消取送车服务")
     expect(page.data.latestQuote.adjustmentNote).toBe("")
-    expect(storage.get("booking_detail_booking_1").latestQuote.adjustmentNote).toBe("")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:booking_1").latestQuote.adjustmentNote).toBe("")
     expect(page.data.loading).toBe(false)
     page.onUnload()
     expect(jest.getTimerCount()).toBe(0)
@@ -91,7 +91,7 @@ describe("客户报价调整草稿与真实提交结果", () => {
       ...quote, status: "adjustment_requested", adjustmentNote: "已经提交的 A"
     })
     expect(page.data.adjustmentNote).toBe("已经提交的 A")
-    expect(storage.get("booking_detail_booking_1").latestQuote.adjustmentNote).toBe("已经提交的 A")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:booking_1").latestQuote.adjustmentNote).toBe("已经提交的 A")
     expect(page._adjustmentDraftQuoteKey).toBe("")
     page.onUnload()
   })
@@ -114,7 +114,7 @@ describe("客户报价调整草稿与真实提交结果", () => {
     expect(page.data.booking.status).toBe("quoted")
     expect(wx.showToast).toHaveBeenCalledWith({ title: "申请已更新，请核对", icon: "none" })
     expect(wx.setStorageSync).not.toHaveBeenCalled()
-    expect(storage.get("booking_detail_booking_1").latestQuote.adjustmentNote).toBe("")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:booking_1").latestQuote.adjustmentNote).toBe("")
     page.loadDetail()
     requests[2].success({ result: {
       ok: true, detail: { ...booking, status: "adjustment_requested" },
@@ -137,7 +137,7 @@ describe("客户报价调整草稿与真实提交结果", () => {
     expect(page.data.booking.status).toBe("adjustment_requested")
     expect(page.data.adjustmentNote).toBe("服务端实际已保存内容")
     expect(page.data.latestQuote.adjustmentNote).toBe("服务端实际已保存内容")
-    expect(storage.get("booking_detail_booking_1").latestQuote.adjustmentNote).toBe("服务端实际已保存内容")
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:booking_1").latestQuote.adjustmentNote).toBe("服务端实际已保存内容")
     page.onUnload()
   })
 

@@ -1,7 +1,7 @@
 // Page controller tests stub the authenticated transport; its real chunk protocol
 // is covered separately in adminImageUpload.client.test.js.
-jest.mock("../shared/adminImageUpload", () => {
-  const actual = jest.requireActual("../shared/adminImageUpload")
+jest.mock("../pages-admin/adminImageUpload", () => {
+  const actual = jest.requireActual("../pages-admin/adminImageUpload")
   if (global.wx && global.wx.cloud && global.wx.cloud.uploadFile && !global.wx.cloud.callFunction) {
     global.wx.cloud.callFunction = jest.fn()
   }
@@ -54,7 +54,7 @@ describe("Phase 14 预约交接页面", () => {
       success({ result: { ok: true, version: 1 } })
       if (complete) complete()
     })
-    const page = loadPage("../pages/booking-manage-detail/booking-manage-detail.js", { cloud: { callFunction } })
+    const page = loadPage("../pages-admin/booking-manage-detail/booking-manage-detail.js", { cloud: { callFunction } })
     page.data.id = "booking_1"
     page.data.booking = { status: "confirmed" }
     page.data.handoverForm = {
@@ -95,7 +95,7 @@ describe("Phase 14 预约交接页面", () => {
   test("同毫秒上传同角度仍使用不同云路径，旧图清理同步异常不丢失新图", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-09-30T00:00:00Z"))
     const uploadFile = jest.fn(({ requestId, success }) => success({ fileID: `cloud://env/${requestId}` }))
-    const page = loadPage("../pages/booking-manage-detail/booking-manage-detail.js", {
+    const page = loadPage("../pages-admin/booking-manage-detail/booking-manage-detail.js", {
       chooseImage: jest.fn(({ success }) => success({ tempFilePaths: ["temp/front.jpg"], tempFiles: [{ size: 100 }] })),
       cloud: { uploadFile, callFunction: jest.fn(() => { throw new Error("cleanup SDK unavailable") }) }
     })
@@ -114,7 +114,7 @@ describe("Phase 14 预约交接页面", () => {
   })
 
   test("被清理图片提交受阻时提示重新上传，保留其他交接字段", () => {
-    const page = loadPage("../pages/booking-manage-detail/booking-manage-detail.js", {
+    const page = loadPage("../pages-admin/booking-manage-detail/booking-manage-detail.js", {
       cloud: { callFunction: jest.fn(({ success }) => success({ result: { ok: false, code: "IMAGE_DELETION_CONFLICT" } })) }
     })
     page.data.id = "booking_1"
@@ -128,7 +128,7 @@ describe("Phase 14 预约交接页面", () => {
   })
 
   test("历史暂不可用时当前取还车仍可完成核对，恢复后清除提示", () => {
-    const page = loadPage("../pages/booking-manage-detail/booking-manage-detail.js")
+    const page = loadPage("../pages-admin/booking-manage-detail/booking-manage-detail.js")
     const booking = { latestPickupHandoverId: "pickup_45", latestReturnHandoverId: "return_1", status: "confirmed" }
     const handovers = [{ id: "pickup_45", stage: "pickup", status: "confirmed" }, { id: "return_1", stage: "return", status: "confirmed" }]
     page.applyBooking(booking, {}, {}, handovers, true)
@@ -140,7 +140,7 @@ describe("Phase 14 预约交接页面", () => {
 
   test("交接填写时固定版本，详情后续更新不能把旧表单当成新版本提交", () => {
     const callFunction = jest.fn(({ success }) => success({ result: { ok: false, code: "VERSION_CONFLICT" } }))
-    const page = loadPage("../pages/booking-manage-detail/booking-manage-detail.js", { cloud: { callFunction }, showModal: jest.fn(({ success }) => success({ confirm: false })) })
+    const page = loadPage("../pages-admin/booking-manage-detail/booking-manage-detail.js", { cloud: { callFunction }, showModal: jest.fn(({ success }) => success({ confirm: false })) })
     page.data.id = "booking_1"
     page.data.booking = { status: "confirmed", latestPickupHandoverVersion: 1 }
     page.handleHandoverInput({ currentTarget: { dataset: { field: "mileageKm" } }, detail: { value: "12000" } })
@@ -224,7 +224,7 @@ describe("Phase 14 预约交接页面", () => {
 
   test("双端模板包含交接边界、私有照片和人工救援提示", () => {
     const root = path.resolve(__dirname, "..")
-    const adminWxml = fs.readFileSync(path.join(root, "pages/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
+    const adminWxml = fs.readFileSync(path.join(root, "pages-admin/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
     const userWxml = fs.readFileSync(path.join(root, "pages/booking-detail/booking-detail.wxml"), "utf8")
     expect(adminWxml).toContain("handoverForm.photos")
     expect(adminWxml).toContain("归档并清理照片")

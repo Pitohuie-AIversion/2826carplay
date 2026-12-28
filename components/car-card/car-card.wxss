@@ -1,12 +1,11 @@
 .car-card {
   position: relative;
-  height: 422rpx;
   margin-bottom: 26rpx;
   overflow: hidden;
-  border: 1rpx solid var(--day-line,rgba(255, 255, 255, 0.1));
+  border: 1rpx solid var(--border,rgba(255, 255, 255, 0.1));
   border-radius: 28rpx;
-  background: var(--day-surface,#171a1f);
-  box-shadow: 0 22rpx 52rpx var(--day-shadow,rgba(0, 0, 0, 0.32)), inset 0 1rpx 0 var(--day-shadow,rgba(255, 255, 255, 0.12));
+  background: var(--surface-card,#171a1f);
+  box-shadow: 0 8rpx 22rpx var(--shadow,rgba(0, 0, 0, 0.32));
   transition: opacity 140ms ease, transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, box-shadow 140ms ease;
 }
 .car-card:active {
@@ -14,16 +13,18 @@
   transform: scale(0.992);
 }
 .car-card-pressed {
-  border-color: var(--day-line,rgba(110, 164, 250, 0.36));
+  border-color: var(--border,rgba(110, 164, 250, 0.36));
   opacity: 0.9;
   transform: scale(0.982);
 }
+.car-visual { position: relative; height: 336rpx; overflow: hidden; }
 .car-cover {
   width: 100%;
   height: 100%;
   background: linear-gradient(135deg, #1e2229, #0e1013);
 }
 .car-cover-image {
+  display: block;
   opacity: 0;
   transition: opacity 320ms ease;
 }
@@ -34,8 +35,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  padding: 30rpx;
+  justify-content: flex-start;
+  padding: 22rpx;
   background:
     radial-gradient(circle at 76% 38%, rgba(75, 130, 218, 0.26), transparent 36%),
     linear-gradient(135deg, #202b3c, #0e131a);
@@ -136,15 +137,6 @@
   width: 154rpx;
   margin-top: 12rpx;
 }
-.car-visual-sheen {
-  position: absolute;
-  top: -80rpx;
-  right: 60rpx;
-  width: 160rpx;
-  height: 520rpx;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.055), transparent);
-  transform: rotate(22deg);
-}
 .car-overlay {
   position: absolute;
   top: 0;
@@ -154,48 +146,22 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 26rpx;
-  background:
-    linear-gradient(180deg, rgba(4, 6, 9, 0.72) 0%, rgba(4, 6, 9, 0.04) 40%, rgba(4, 6, 9, 0.92) 100%);
+  padding: 24rpx;
+  background: linear-gradient(180deg, rgba(6,11,22,.06) 24%, rgba(5,10,18,.12) 45%, rgba(4,9,17,.91) 100%);
   box-sizing: border-box;
 }
-.car-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-.car-identity {
-  flex: 1;
-  min-width: 0;
-  padding-right: 16rpx;
-}
-.car-edition {
-  color: rgba(180, 202, 235, 0.68);
-  font-size: 22rpx;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 3rpx;
-}
+.car-identity { min-width: 0; }
 .car-nickname {
-  margin-top: 6rpx;
-  color: #ffffff;
   font-size: 40rpx;
   font-weight: 700;
-  line-height: 1.22;
-  letter-spacing: 0.5rpx;
-  text-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.6);
+  line-height: 1.3;
+  color: #fff;
+  text-shadow: 0 2rpx 10rpx rgba(0,0,0,.55);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.car-status-badges-group {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10rpx;
-  flex-shrink: 0;
-}
+.car-status-badges-group { display: flex; align-items: center; justify-content: flex-end; gap: 8rpx; flex-wrap: wrap; }
 .car-marketing-badge {
   display: inline-flex;
   align-items: center;
@@ -282,14 +248,14 @@
 .car-status.status-available,
 .car-status.status-active,
 .car-status.status-contacted {
-  background: rgba(47, 128, 237, 0.88);
+  background: rgba(20, 79, 152, 0.96);
 }
 .car-status.status-idle,
 .car-status.status-completed {
-  background: rgba(31, 143, 91, 0.88);
+  background: rgba(7, 99, 72, 0.96);
 }
 .car-status.status-maintenance {
-  background: rgba(221, 128, 39, 0.9);
+  background: rgba(139, 77, 14, 0.96);
 }
 .car-status.status-retired,
 .car-status.status-rented {
@@ -304,86 +270,63 @@
 .car-status.status-cancelled {
   background: rgba(190, 55, 65, 0.9);
 }
-.car-bottom {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding-right: 44rpx;
-}
-.car-meta {
-  flex: 1;
-  min-width: 0;
-}
-.car-name {
-  color: #ffffff;
-  font-size: 27rpx;
-  font-weight: 550;
-  line-height: 1.45;
-  text-shadow: 0 3rpx 12rpx rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .car-tags {
-  height: 47rpx;
-  margin-top: 11rpx;
+  display: flex;
+  align-items: center;
+  margin-top: 6rpx;
   overflow: hidden;
 }
 .car-tag {
-  display: inline-block;
-  margin-right: 10rpx;
-  padding: 7rpx 14rpx;
-  max-width: 180rpx;
-  border: 1rpx solid rgba(255, 255, 255, 0.16);
-  border-radius: 999rpx;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 22rpx;
+  min-width: 0;
+  color: rgba(255,255,255,.94);
+  font-size: 23rpx;
   line-height: 1.3;
-  background: rgba(10, 14, 20, 0.5);
-  backdrop-filter: blur(6rpx);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.car-tag + .car-tag { border-left: 1rpx solid rgba(255,255,255,.5); padding-left: 16rpx; margin-left: 16rpx; }
+.car-bottom {
+  display: flex;
+  align-items: center;
+  min-height: 114rpx;
+  padding: 16rpx 0 16rpx 24rpx;
+  padding-right: 92rpx;
+  box-sizing: border-box;
+}
+.car-meta { flex: 1; min-width: 0; }
+.car-name { font-size: 24rpx; color: var(--text-muted,#b5c2d5); }
+.car-location { font-size: 26rpx; color: var(--text-primary,#f3f6fb); font-weight: 600; }
+.car-location, .car-name { line-height: 1.48; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .car-price-wrap {
   flex-shrink: 0;
-  margin-left: 18rpx;
-  max-width: 210rpx;
+  margin-left: 16rpx;
+  max-width: 60%;
   text-align: right;
 }
-.car-price-label {
-  color: rgba(187, 199, 217, 0.58);
-  font-size: 22rpx;
-  line-height: 1.3;
-  letter-spacing: 2rpx;
-}
 .car-price {
-  margin-top: 5rpx;
-  color: #fce3a8;
-  font-size: 28rpx;
-  font-weight: 700;
-  line-height: 1.35;
-  text-shadow: 0 2rpx 10rpx rgba(247, 210, 139, 0.25), 0 4rpx 14rpx rgba(0, 0, 0, 0.65);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--accent,#a0c4ff);
+  font-size: 27rpx;
+  line-height: 1.4;
+  font-weight: 600;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
+.car-rate { line-height: 1.3; }
+.car-rate-amount { color: var(--accent,#a0c4ff); font-weight: 700; font-size: 41rpx; font-variant-numeric: tabular-nums; }
+.car-rate-unit { font-size: 23rpx; color: var(--text-muted,#c1cee0); white-space: nowrap; }
 .card-corner {
   position: absolute;
   right: 22rpx;
-  bottom: 26rpx;
+  bottom: 29rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38rpx;
-  height: 38rpx;
-  border: 1rpx solid rgba(130, 173, 239, 0.38);
+  width: 56rpx;
+  height: 56rpx;
   border-radius: 50%;
-  background: rgba(40, 82, 147, 0.3);
-  color: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(8rpx);
-  box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.25), 0 0 14rpx rgba(88, 145, 255, 0.2);
-  box-sizing: border-box;
+  background: var(--accent,#98bfff);
+  color: var(--bg-canvas,#0b0d10);
 }
 .card-corner-arrow {
   position: relative;

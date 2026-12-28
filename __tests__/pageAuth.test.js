@@ -20,7 +20,7 @@ describe("permission cache request lifecycle", () => {
       cloud: { callFunction: jest.fn((request) => requests.push(request)) },
       showToast: jest.fn(), redirectTo: jest.fn(), reLaunch: jest.fn()
     }
-    auth = require("../shared/pageAuth")
+    auth = require("../shared/services/pageAuth")
   })
   afterEach(() => {
     pages.forEach(auth.cancelPagePermissionCheck)

@@ -1,0 +1,23 @@
+<view class="weekday-row {{priceMode ? 'rate-week' : ''}}">
+  <view class="weekday-item" wx:for="{{weekdayLabels}}" wx:key="*this">{{item}}</view>
+</view>
+<view class="date-grid {{priceMode ? 'rate-grid' : ''}}">
+  <view
+    wx:for="{{cells}}"
+    wx:key="key"
+    class="date-cell {{item.empty ? 'date-cell-empty' : ''}} {{item.isSelected ? 'date-cell-selected' : ''}} {{item.edge ? 'date-edge' : ''}} {{item.isToday ? 'date-cell-today' : ''}} {{item.hasConflict ? 'date-cell-conflict' : ''}} {{item.hasBlocked ? 'date-cell-blocked' : ''}}"
+    data-date="{{item.date}}"
+    bindtap="selectDate"
+    hover-class="{{item.empty || (priceMode && !selectable) ? 'none' : 'date-cell-pressed'}}"
+    aria-role="{{item.empty || (priceMode && !selectable) ? 'text' : 'button'}}"
+    aria-disabled="{{item.empty || (priceMode && !selectable)}}"
+    aria-pressed="{{item.isSelected}}"
+    aria-label="{{item.empty ? '空白日期' : item.ariaLabel}}"
+  >
+    <view wx:if="{{!item.empty}}" class="date-number">{{item.day}}</view>
+    <view wx:if="{{item.hasBookings}}" class="date-count">{{item.bookingCount}}</view>
+    <view wx:if="{{item.pendingCount}}" class="pending-dot"></view>
+    <view wx:if="{{priceMode && !item.empty}}" class="rate-text {{item.special ? 'rate-special' : ''}} {{item.rateText.length > 5 ? 'rate-long' : ''}}">{{item.rateText}}</view>
+    <view wx:if="{{!priceMode && item.hasBlocked}}" class="blocked-dot"></view>
+  </view>
+</view>

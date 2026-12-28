@@ -1,30 +1,18 @@
 <page-meta page-style="{{appearanceStyle}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-color-top="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-color-bottom="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" background-text-style="{{appearance === 'light' ? 'dark' : 'light'}}">
   <navigation-bar front-color="{{appearance === 'light' ? '#000000' : '#ffffff'}}" background-color="{{appearance === 'light' ? '#F4F7FB' : '#0B0D10'}}" />
 </page-meta>
-<view class="detail-loading-page" wx:if="{{loading}}" aria-hidden="true">
-  <view class="detail-loading-hero skeleton-pulse"></view>
-  <view class="detail-loading-card ui-card">
-    <view class="detail-loading-kicker skeleton-pulse"></view>
-    <view class="detail-loading-title skeleton-pulse"></view>
-    <view class="detail-loading-subtitle skeleton-pulse"></view>
-    <view class="detail-loading-divider"></view>
-    <view class="detail-loading-row">
-      <view class="detail-loading-price skeleton-pulse"></view>
-      <view class="detail-loading-status skeleton-pulse"></view>
-    </view>
-  </view>
-  <view class="detail-loading-card detail-loading-info ui-card">
-    <view class="detail-loading-section-title skeleton-pulse"></view>
-    <view class="detail-loading-line skeleton-pulse"></view>
-    <view class="detail-loading-line detail-loading-line-short skeleton-pulse"></view>
-  </view>
-</view>
+<loading-skeleton wx:if="{{loading}}" />
 <view class="detail-page" wx:elif="{{car}}">
   <view class="hero-shell">
     <swiper wx:if="{{car.hasImages}}" class="hero-swiper" indicator-dots="{{false}}" autoplay="{{false}}" circular="{{car.imageItems.length > 1}}" bindchange="handleHeroSwiperChange">
       <swiper-item wx:for="{{car.imageItems}}" wx:key="key">
         <view class="hero-image-frame">
-          <view wx:if="{{!item.loaded && !item.failed}}" class="hero-image-loading">
+          <image
+            wx:if="{{item.previewSrc && !item.failed}}" class="hero-thumbnail" src="{{item.previewSrc}}"
+            data-index="{{index}}" data-src="{{item.previewSrc}}" mode="aspectFill"
+            lazy-load="{{true}}" fade-in="{{true}}" aria-hidden="true" binderror="handleThumbnailError"
+          />
+          <view wx:if="{{!item.loaded && !item.failed && !item.previewSrc}}" class="hero-image-loading">
             <view class="hero-image-loading-mark" aria-hidden="true">
               <image class="hero-image-loading-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
               <view class="hero-image-loading-ring"></view>
@@ -43,6 +31,7 @@
             wx:if="{{!item.failed && item.displaySrc}}"
             class="hero-image {{item.loaded ? 'hero-image-loaded' : ''}}"
             src="{{item.displaySrc}}"
+            data-src="{{item.displaySrc}}"
             mode="aspectFill"
             lazy-load="{{true}}"
             fade-in="{{false}}"
@@ -66,10 +55,6 @@
       <view class="hero-placeholder-text">该车辆暂未上传展示图片</view>
     </view>
     <view class="hero-shade"></view>
-    <view class="hero-signature">
-      <view class="signature-line"></view>
-      <text>AIJIA CAR RENTAL</text>
-    </view>
     <view wx:if="{{car.imageItems.length > 1}}" class="hero-pagination" aria-hidden="true">
       <view
         wx:for="{{car.imageItems}}"
@@ -95,12 +80,18 @@
   <view class="summary-card ui-card">
     <view class="summary-top">
       <view class="summary-identity">
-        <view class="summary-kicker">{{car.brand}} · PRIVATE COLLECTION</view>
         <view class="car-name">{{car.name}}</view>
-        <view class="car-nickname">{{car.nickname}}</view>
+        <view class="car-nickname" wx:if="{{car.location || car.nickname}}">{{car.location}}{{car.location && car.nickname ? ' · ' : ''}}{{car.nickname}}</view>
+      </view>
+      <view wx:if="{{trip.conflict}}" class="car-status trip-busy-status">{{trip.explicit ? '所选有占用' : '今日占用'}}</view>
+      <view wx:else class="car-status ui-status {{car.statusClass}}">{{car.statusText}}</view>
+    </view>
+    <view class="price-row">
+      <view class="summary-identity">
+        <view class="price-label">基础日租参考</view>
+        <view class="car-price">{{pricingOverview.baseDailyRateText}}<text wx:if="{{pricingOverview.hasBasePrice}}" class="pricing-base-unit"> / {{pricingOverview.billingUnit}}</text></view>
       </view>
       <view class="summary-actions">
-        <view class="car-status ui-status {{car.statusClass}}">{{car.statusText}}</view>
         <button
           class="favorite-button {{favorited ? 'favorite-button-active' : ''}}"
           loading="{{favoriteLoading}}"
@@ -127,67 +118,82 @@
         </button>
       </view>
     </view>
-    <view class="price-row">
-      <view>
-        <view class="price-label">基础日租参考</view>
-        <view class="car-price">{{car.priceText}}</view>
-      </view>
-      <view class="price-note">不含未列明项目</view>
-    </view>
-    <view class="tag-list">
+    <view wx:if="{{car.tags && car.tags.length}}" class="tag-list">
       <text wx:for="{{car.tags}}" wx:key="*this" class="tag-item">{{item}}</text>
     </view>
   </view>
-  <view class="vip-privilege-strip ui-card" bindtap="handleTogglePrivilegeModal" hover-class="vip-strip-pressed" aria-role="button" aria-label="查看交付与保障说明">
+  <view wx:if="{{trip && !statusUnconfirmed}}" class="trip-panel ui-card">
+    <view class="trip-heading">
+      <view class="section-title">用车日期</view>
+      <text class="trip-caption">首尾均计，最长 47 天</text>
+    </view>
+    <view class="trip-dates">
+      <picker class="trip-picker" mode="date" value="{{trip.startDate}}" start="{{trip.today}}"
+        data-field="startDate" bindchange="handleTripDate" aria-label="取车日期，{{trip.explicit ? trip.startDate : '请选择'}}">
+        <view class="trip-date-field" hover-class="trip-pressed">
+          <text class="trip-caption">取车</text>
+          <view class="trip-date">{{trip.explicit ? trip.startLabel : '选择日期'}}<view class="trip-picker-chevron" aria-hidden="true"></view></view>
+        </view>
+      </picker>
+      <view class="trip-duration">
+        <text>{{trip.explicit ? trialDays + ' 天' : '至'}}</text>
+        <view class="trip-arrow" aria-hidden="true"></view>
+      </view>
+      <picker class="trip-picker" mode="date" value="{{trip.endDate}}" start="{{trip.startDate}}" end="{{trip.lastReturn}}"
+        data-field="endDate" bindchange="handleTripDate" aria-label="还车日期，{{trip.explicit ? trip.endDate : '请选择'}}">
+        <view class="trip-date-field trip-date-right" hover-class="trip-pressed">
+          <text class="trip-caption">还车</text>
+          <view class="trip-date">{{trip.explicit ? trip.endLabel : '选择日期'}}<view class="trip-picker-chevron" aria-hidden="true"></view></view>
+        </view>
+      </picker>
+    </view>
+    <view class="pricing-trial-chips">
+      <view wx:for="{{trialOptions}}" wx:key="*this" class="pricing-trial-chip {{trip.explicit && trialDays === item ? 'pricing-trial-chip-active' : ''}}"
+        data-days="{{item}}" bindtap="handleTrialDaysChange" hover-class="trip-pressed"
+        aria-role="button" aria-pressed="{{trip.explicit && trialDays === item}}" aria-label="{{trip.explicit ? trip.startDate : '今天'}}起租{{item}}天">{{item}} 天</view>
+    </view>
+    <view class="pricing-trial-result" aria-live="polite">
+      <view class="pricing-trial-count">{{trip.explicit ? trialDays + ' 天' : '今日'}}{{trip.estimateLabel}}</view>
+      <view class="pricing-trial-estimate">
+        <text wx:if="{{trialPricing && trialPricing.savingsText}}" class="pricing-trial-savings">{{trialPricing.savingsText}}</text>
+        <text class="pricing-trial-amount {{trip.conflict ? 'trip-conflict' : ''}}">{{!detailVerified ? '核验中' : trip.conflict ? '含占用日期' : trip.amount || '待顾问确认'}}</text>
+      </view>
+    </view>
+    <view class="trip-caption {{trip.conflict || trip.expired ? 'trip-conflict' : ''}}">{{trip.hint}}</view>
+    <block wx:if="{{detailVerified && car.status !== 'maintenance'}}">
+      <block wx:if="{{calendarCells.length}}">
+        <button class="trip-calendar-toggle" bindtap="handleToggleCalendar" hover-class="trip-pressed" aria-expanded="{{calendarExpanded}}">
+          <view class="booking-action-native-icon detail-action-native-icon" aria-hidden="true"></view>
+          <text>{{calendarExpanded ? '收起日历' : '近 47 天档期与日租'}}</text>
+          <view class="disclosure-chevron {{calendarExpanded ? 'disclosure-chevron-open' : ''}}" aria-hidden="true"></view>
+        </button>
+        <view wx:if="{{calendarExpanded}}" class="trip-calendar">
+          <view class="trip-calendar-tip">{{trip.selectingEnd ? '再选还车日，选同一天可当日取还' : '先选取车日，再选还车日'}}</view>
+          <view class="trip-caption">{{calendarRange}} · 日租单位为元</view>
+          <date-calendar cells="{{calendarCells}}" price-mode="{{true}}" selectable="{{true}}" bind:select="handleCalendarDate" />
+        </view>
+      </block>
+    </block>
+  </view>
+  <view class="vip-privilege-strip ui-card" bindtap="handleTogglePrivilegeModal" hover-class="vip-strip-pressed" aria-role="button" aria-label="查看交付与保障说明" aria-expanded="{{privilegeModalVisible}}">
     <view class="vip-strip-left">
-      <view class="vip-strip-icon-crown" aria-hidden="true">👑</view>
+      <view class="vip-strip-icon" aria-hidden="true"></view>
       <view class="vip-strip-items">
         <text class="vip-strip-tag" wx:for="{{pricingOverview.deliveryTerms}}" wx:key="key">{{item.label}}</text>
-        <text class="vip-strip-tag" wx:if="{{!pricingOverview.deliveryTerms.length}}">{{termsPendingText}}</text>
+        <text class="vip-strip-tag" wx:if="{{!pricingOverview.deliveryTerms.length}}">{{serviceConfigState === 'loading' ? '正在核对交付与保障说明' : serviceConfigState === 'failed' ? '交付与保障说明暂未加载' : termsPendingText}}</text>
       </view>
     </view>
-    <view class="vip-strip-arrow">查看说明 ›</view>
+    <view class="vip-strip-arrow">{{serviceConfigState === 'failed' ? '重新加载' : '查看说明'}} ›</view>
   </view>
   <view class="pricing-card ui-card">
-    <view class="section-heading pricing-heading">
-      <view class="section-heading-copy">
-        <view class="section-mark"></view>
-        <view>
-          <view class="section-title">费用怎么计算</view>
-          <view class="section-kicker">PRICE ESTIMATE</view>
-        </view>
-      </view>
-      <view class="pricing-badge">预估</view>
+    <view class="section-heading">
+      <view class="section-mark"></view>
+      <view class="section-title">费用怎么计算</view>
     </view>
-    <view class="pricing-base-row">
-      <view>
-        <view class="pricing-base-label">{{pricingOverview.estimateLabel}}</view>
-        <view class="pricing-base-value">{{pricingOverview.baseDailyRateText}}<text wx:if="{{pricingOverview.hasBasePrice}}" class="pricing-base-unit"> / {{pricingOverview.billingUnit}}</text></view>
-      </view>
-      <view class="pricing-base-state">仅基础日租</view>
-    </view>
+    <view class="pricing-included">取还车当天都计入租期。试算只含租金，其他费用以顾问报价为准。</view>
     <view wx:if="{{pricingOverview.includedText}}" class="pricing-included">{{pricingOverview.includedText}}</view>
     <view class="pricing-discount-tiers" wx:if="{{pricingOverview.discountTiers.length}}">
       <view class="pricing-tier-chip" wx:for="{{pricingOverview.discountTiers}}" wx:key="minDays"><text class="pricing-tier-tag">连租满{{item.minDays}}天</text><text class="pricing-tier-rate">{{item.discountText}}</text></view>
-    </view>
-    <view class="pricing-trial-section" wx:if="{{trialPricing}}">
-      <view class="pricing-trial-header">
-        <text class="pricing-trial-title">快捷租期试算</text>
-        <view class="pricing-trial-chips">
-          <view class="pricing-trial-chip {{trialDays === 1 ? 'pricing-trial-chip-active' : ''}}" data-days="1" bindtap="handleTrialDaysChange" hover-class="filter-button-pressed" aria-role="button" aria-label="试算1天费用">1天</view>
-          <view class="pricing-trial-chip {{trialDays === 3 ? 'pricing-trial-chip-active' : ''}}" data-days="3" bindtap="handleTrialDaysChange" hover-class="filter-button-pressed" aria-role="button" aria-label="试算3天费用">3天</view>
-          <view class="pricing-trial-chip {{trialDays === 7 ? 'pricing-trial-chip-active' : ''}}" data-days="7" bindtap="handleTrialDaysChange" hover-class="filter-button-pressed" aria-role="button" aria-label="试算7天费用">7天</view>
-          <view class="pricing-trial-chip {{trialDays === 30 ? 'pricing-trial-chip-active' : ''}}" data-days="30" bindtap="handleTrialDaysChange" hover-class="filter-button-pressed" aria-role="button" aria-label="试算30天费用">30天</view>
-        </view>
-      </view>
-      <view class="pricing-trial-result">
-        <view class="pricing-trial-estimate">
-          <text class="pricing-trial-count">{{trialPricing.days}}天预估：</text>
-          <text class="pricing-trial-amount">{{trialPricing.rateText}}</text>
-          <text wx:if="{{trialPricing.savingsText}}" class="pricing-trial-savings">{{trialPricing.savingsText}}</text>
-        </view>
-        <view wx:if="{{trialPricing.discountLabel}}" class="pricing-trial-tier-badge">{{trialPricing.discountLabel}}</view>
-      </view>
     </view>
     <button wx:if="{{pricingOverview.feeItems.length}}" class="disclosure-button" bindtap="handleTogglePricing" hover-class="disclosure-button-pressed" aria-expanded="{{pricingExpanded}}">
       <text>{{pricingExpanded ? '收起费用说明' : '查看保障与其他费用'}}</text>
@@ -330,35 +336,11 @@
     <view class="section-heading"><view class="section-mark"></view><view class="section-title">用车提示</view></view>
     <view class="section-text">{{car.publicDrivingTips}}</view>
   </view>
-  <view class="info-card trust-profile-card ui-card">
-    <view class="section-heading trust-profile-heading">
-      <view class="section-heading-copy"><view class="section-mark"></view><view><view class="section-title">车辆可信档案</view><view class="section-kicker">TRUST PROFILE</view></view></view>
-      <view class="trust-status {{car.trustArchive.statusClass}}">{{car.trustArchive.statusText}}</view>
-    </view>
-    <view class="trust-profile-summary">
-      <view><view class="trust-profile-date">{{car.trustArchive.lastUpdatedText}}</view><view class="trust-profile-meta">{{car.trustArchive.freshnessText}} · 缺失 {{car.trustArchive.missingCount}} 项</view></view>
-      <view class="trust-profile-year">{{car.vehicleYear}}<text>年</text></view>
-    </view>
-    <view class="trust-boundary">档案状态来自运营人员维护的公开摘要；“已复核”不代表平台或第三方认证。</view>
-    <button class="disclosure-button" bindtap="handleToggleTrustArchive" hover-class="disclosure-button-pressed" aria-expanded="{{trustExpanded}}">
-      <text>{{trustExpanded ? '收起可信档案' : '查看车况与保障摘要'}}</text>
-      <view class="disclosure-chevron {{trustExpanded ? 'disclosure-chevron-open' : ''}}" aria-hidden="true"></view>
-    </button>
-    <view wx:if="{{trustExpanded}}" class="trust-profile-list">
-      <view class="trust-profile-item" wx:for="{{car.trustArchive.items}}" wx:key="key">
-        <view class="trust-profile-item-label">{{item.label}}</view>
-        <view class="trust-profile-item-value">{{item.value}}</view>
-        <view wx:if="{{item.summary}}" class="trust-profile-item-summary">{{item.summary}}</view>
-      </view>
-      <view class="trust-channel-card">
-        <view class="trust-channel-title">经营与客诉渠道</view>
-        <view class="trust-channel-row"><text>服务品牌</text><text>{{brandName}}</text></view>
-        <view class="trust-channel-row"><text>客服、监督与投诉</text><text>{{servicePhone || '电话暂未提供'}}</text></view>
-        <view class="trust-channel-note">经营主体材料可通过该渠道进一步核验；来电由人工登记处理，不承诺实时道路救援调度。</view>
-        <button wx:if="{{servicePhone}}" class="trust-channel-call ui-btn ui-btn-ghost" bindtap="handlePhoneCall">电话咨询 / 投诉</button>
-      </view>
-    </view>
-  </view>
+  <trust-profile
+    archive="{{car.trustArchive}}" vehicle-year="{{car.vehicleYear}}"
+    brand-name="{{brandName}}" service-phone="{{servicePhone}}" expanded="{{trustExpanded}}"
+    bind:toggle="handleToggleTrustArchive" bind:call="handlePhoneCall"
+  />
   <navigator class="info-card ui-card" url="/pages/content-page/content-page?type=faq" hover-class="detail-button-pressed" aria-label="查看预约流程">查看预约流程 ›</navigator>
   <view class="info-card ui-card rental-rules-card">
     <view class="section-heading">
@@ -379,11 +361,11 @@
   </view>
   <view class="detail-bottom-bar">
     <view class="bottom-action-meta">
-      <view class="bottom-action-status {{car.statusClass}}">
-        <view class="bottom-action-dot"></view>
-        <text>{{car.statusText}}</text>
-      </view>
-      <view class="bottom-action-hint">{{car.actionHintText}}</view>
+      <block wx:if="{{trip.explicit}}">
+        <text class="bottom-trip-summary">{{trip.summary}} · {{trialDays}} 天</text>
+        <text class="bottom-trip-total {{trip.conflict ? 'trip-conflict' : ''}}">{{!detailVerified ? '核验中' : trip.conflict ? '含占用日期' : trip.amount ? (trip.covered ? '预估 ' : '基础试算 ') + trip.amount : '待顾问确认'}}</text>
+      </block>
+      <view wx:else class="bottom-action-hint">{{!detailVerified ? '正在核实车辆信息' : trip.expired ? '原租期已失效，请重新选择' : trip.conflict ? '今日已有占用，可更换日期或咨询候补' : car.actionHintText}}</view>
     </view>
     <view class="bottom-action-buttons">
       <button wx:if="{{!statusUnconfirmed}}" class="action-button ui-btn ui-btn-primary" disabled="{{!detailVerified}}" bindtap="handleBookingTap" aria-label="{{detailVerified ? car.primaryActionText : '正在核实车辆'}}，{{car.actionHintText}}">
@@ -421,16 +403,19 @@
       </view>
     </view>
   </view>
-  <view wx:if="{{privilegeModalVisible}}" class="privilege-modal-overlay" bindtap="handleClosePrivilegeModal" hover-class="none" aria-modal="true" aria-role="dialog">
+  <view wx:if="{{privilegeModalVisible}}" class="privilege-modal-overlay" bindtap="handleClosePrivilegeModal" hover-class="none" aria-modal="true" aria-role="dialog" aria-label="交付与保障说明">
     <view class="privilege-modal-dialog ui-card" catchtap="handleDialogTap">
       <view class="privilege-modal-header">
         <view class="privilege-modal-title-wrap">
           <view class="privilege-modal-title">交付与保障说明</view>
+          <view class="privilege-vehicle">{{car.name}}</view>
         </view>
-        <view class="privilege-modal-close" bindtap="handleClosePrivilegeModal" hover-class="privilege-modal-close-hover" aria-role="button" aria-label="关闭权益说明">✕</view>
+        <button class="privilege-modal-close" bindtap="handleClosePrivilegeModal" hover-class="privilege-modal-close-hover" aria-label="关闭交付与保障说明">×</button>
       </view>
-      <view class="privilege-list">
-        <view wx:if="{{!pricingOverview.deliveryTerms.length}}" class="privilege-item-desc">{{termsPendingText}}</view>
+      <view class="privilege-list" aria-live="polite">
+        <view wx:if="{{serviceConfigState === 'loading'}}" class="privilege-pending">正在核对最新说明…</view>
+        <view wx:elif="{{serviceConfigState === 'failed'}}" class="privilege-pending">暂时无法读取说明。请重试，或在线咨询顾问。</view>
+        <view wx:elif="{{!pricingOverview.deliveryTerms.length}}" class="privilege-pending">暂未公布交付与保障说明。请向顾问确认取还车方式、保障范围和相关费用。</view>
         <view class="privilege-item" wx:for="{{pricingOverview.deliveryTerms}}" wx:key="key">
           <view class="privilege-item-body">
             <view class="privilege-item-title">{{item.label}}</view>
@@ -438,7 +423,12 @@
           </view>
         </view>
       </view>
-      <button class="privilege-confirm-btn ui-btn ui-btn-primary" bindtap="handleClosePrivilegeModal">我知道了</button>
+      <view class="privilege-actions">
+        <button wx:if="{{wxKfReady}}" class="ui-btn ui-btn-ghost" bindtap="handleOpenCustomerService">在线咨询</button>
+        <button wx:else class="ui-btn ui-btn-ghost" open-type="contact">在线咨询</button>
+        <button wx:if="{{serviceConfigState === 'failed'}}" class="ui-btn ui-btn-primary" bindtap="handleRetryServiceConfig">重新加载</button>
+        <button wx:else class="ui-btn ui-btn-primary" bindtap="handleClosePrivilegeModal">返回车辆详情</button>
+      </view>
     </view>
   </view>
 </view>

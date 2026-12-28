@@ -1,5 +1,5 @@
-const { markUnsaved } = require("../shared/unsavedChanges")
-const { MAX_RENTAL_DISCOUNT_TIERS } = require("../shared/rentalPricing")
+const { markUnsaved } = require("../shared/core/unsavedChanges")
+const { MAX_RENTAL_DISCOUNT_TIERS } = require("../shared/domains/rentalPricing")
 
 function toDiscountRows(tiers) {
   return (Array.isArray(tiers) ? tiers : []).map((tier) => {

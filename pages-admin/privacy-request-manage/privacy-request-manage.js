@@ -1,13 +1,13 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { formatDisplayTime } = require("../../shared/formatTime")
+} = require("../../shared/core/pageNativeAction")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
 const PRIVACY_MANAGE_LIST_TIMEOUT_MS = 15 * 1000
 const PRIVACY_MANAGE_WRITE_TIMEOUT_MS = 20 * 1000
 const {
@@ -15,7 +15,7 @@ const {
   STATUS_OPTIONS,
   TYPE_META,
   STATUS_META
-} = require("../../shared/privacy")
+} = require("../../shared/domains/privacy")
 function getOptionLabel(options, value, fallback) {
   const option = options.find((item) => item.value === value)
   return option ? option.label : fallback

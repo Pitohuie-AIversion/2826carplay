@@ -6,6 +6,7 @@
     "test": "jest",
     "test:unit": "jest __tests__/shared.vehicle.test.js",
     "test:integration": "jest __tests__/vehicleCreate.int.test.js",
+    "check:readiness": "node scripts/checkPhaseReadiness.js",
     "check:structure": "node scripts/checkProjectStructure.js",
     "check:package": "node scripts/checkMiniProgramPackage.js",
     "simulate:clicks": "node scripts/simulateAllComponentClicks.js",

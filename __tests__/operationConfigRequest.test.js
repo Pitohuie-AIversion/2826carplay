@@ -3,9 +3,9 @@ const {
   OPERATION_CONFIG_CACHE_TTL_MS,
   requestOperationConfig,
   clearOperationConfigCache
-} = require("../shared/operationConfigRequest")
+} = require("../shared/services/operationConfigRequest")
 
-describe("shared/operationConfigRequest", () => {
+describe("shared/services/operationConfigRequest", () => {
   test("旧云端品牌文案在交付和缓存前更新，保留业务配置且不改写原对象", () => {
     const legacy = Object.freeze({
       brandName: "极境车库 · 西湖店", garagePageTitle: "极境车库",
@@ -34,7 +34,7 @@ describe("shared/operationConfigRequest", () => {
     expect(firstSuccess).toHaveBeenCalledWith(expected)
     expect(cachedSuccess).toHaveBeenCalledWith(expected)
     expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1)
-    expect(require("../shared/cloudDataCache").getCached("operation_config_v1")).toEqual(expected)
+    expect(require("../shared/services/cloudDataCache").getCached("config:operation")).toEqual(expected)
     expect(legacy.brandName).toBe("极境车库 · 西湖店")
     expect(legacy.rentalTerms.includedText).toBe("以极境客服确认为准")
   })
@@ -46,7 +46,7 @@ describe("shared/operationConfigRequest", () => {
     requestOperationConfig({ onSuccess: mode === "cached" ? undefined : onSuccess })
     requestOperationConfig({ force: true })
     requests[1].success({ result: { ok: true, revision: 2, config: { brandName: "爱迦租车" } } })
-    require("../shared/cloudDataCache").setCache("operation_config_v1", { brandName: "极境车库", garagePageTitle: "定制首页" })
+    require("../shared/services/cloudDataCache").setCache("config:operation", { brandName: "极境车库", garagePageTitle: "定制首页" })
     if (mode === "cached") {
       requestOperationConfig({ onSuccess })
       requests[0].success({ result: { ok: true, revision: 1, config: {} } })

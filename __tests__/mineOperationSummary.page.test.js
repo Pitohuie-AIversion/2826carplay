@@ -29,6 +29,29 @@ function createPage(definition) {
 }
 
 describe("pages/mine 运营待办角标", () => {
+  test("重连重新确认权限，角色变化后先前身份的运营摘要不会回填", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition())
+    const network = require("../shared/core/networkStatus")
+    page.loadOperationConfig = jest.fn()
+    page.onLoad()
+    requests[0].fail({ errMsg: "offline" })
+    network.notifyNetworkReconnectForTest()
+    requests[1].success({ result: { ok: true, canManageBookings: true } })
+    expect(requests[2].name).toBe("operationSummaryGet")
+    page.loadMyPermissions()
+    requests[3].success({ result: { ok: true, canManageBookings: false } })
+    requests[2].success({ result: { ok: true, counts: { bookingPending: 8 } } })
+    expect(page.data.summaryLoading).toBe(false)
+    expect(page.data.operationPulse.visible).toBe(false)
+    expect(page.data.menuItems.some(item => item.key === "bookingManage")).toBe(false)
+    page.onUnload()
+    expect(network.getNetworkState().listenerCount).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
   afterEach(() => {
     jest.useRealTimers()
     delete global.Page

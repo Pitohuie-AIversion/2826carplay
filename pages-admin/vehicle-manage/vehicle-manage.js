@@ -1,16 +1,17 @@
-const { themedPage } = require("../../shared/appearance")
-const vehicleUtils = require("../../shared/vehicle")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle, calculateRatioSegments } = require("../../shared/uiFeedback")
-const { formatPriceDayText } = require("../../shared/rentalPricing")
+const { invalidateBookingData } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const vehicleUtils = require("../../shared/domains/vehicle")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle, calculateRatioSegments } = require("../../shared/core/uiFeedback")
+const { formatPriceDayText } = require("../../shared/domains/rentalPricing")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
+} = require("../../shared/core/pageNativeAction")
 const { calculateMaintenanceHealth, buildFleetMaintenanceSummary } = require("../vehicleMaintenance")
-const { formatDisplayTime } = require("../../shared/formatTime")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
 const {
   STATUS_OPTIONS,
   STATUS_LABEL_MAP,
@@ -19,7 +20,7 @@ const {
   VEHICLE_TYPE_LABEL_MAP,
   TRANSMISSION_LABEL_MAP,
   FUEL_TYPE_LABEL_MAP
-} = require("../../shared/vehicleLabels")
+} = require("../../shared/domains/vehicleLabels")
 const DEFAULT_PAGE_SIZE = 20
 const VEHICLE_LIST_TIMEOUT_MS = 15 * 1000
 const VEHICLE_MUTATION_TIMEOUT_MS = 20 * 1000
@@ -659,6 +660,7 @@ Page(themedPage({
       name: input.name,
       data: input.data,
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }

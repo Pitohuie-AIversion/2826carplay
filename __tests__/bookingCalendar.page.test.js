@@ -166,7 +166,6 @@ describe("pages/booking-calendar", () => {
     const cachedBlock = { id: "cached_november", vehicleId: "b", kind: "hold", startDate: "2026-11-01", endDate: "2026-11-01" }
     global.wx = {
       showToast: jest.fn(),
-      getStorageSync: (key) => key === "booking_calendar_2026-11" ? { vehicles: vehicles.slice().reverse(), blocks: [cachedBlock] } : null,
       cloud: { callFunction: (request) => requests.push(request) }
     }
     const blockForm = { vehicleId: "a", kind: "hold", startDate: "2026-10-20", endDate: "2026-10-21", reason: "正在提交" }
@@ -175,6 +174,7 @@ describe("pages/booking-calendar", () => {
     global.getCurrentPages = () => [page]
     page.markCalendarFormDirty("blockForm")
     page.markCalendarFormDirty("priceForm")
+    page.rememberCalendarSnapshot("2026-11", { vehicles: vehicles.slice().reverse(), blocks: [cachedBlock] })
     page._hasCalendarSnapshot = true
     const done = jest.fn()
     page.fetchBookings(done)
@@ -575,7 +575,7 @@ describe("pages/booking-calendar", () => {
   test("切换月份后重新从云端查询该月数据", () => {
     global.wx = {
       cloud: {
-        callFunction: jest.fn(({ success, complete }) => {
+        callFunction: jest.fn(({ success }) => {
           success({
             result: {
               ok: true,
@@ -583,7 +583,6 @@ describe("pages/booking-calendar", () => {
               truncated: false
             }
           })
-          complete()
         })
       }
     }
@@ -601,8 +600,7 @@ describe("pages/booking-calendar", () => {
         month: "2027-01"
       },
       success: expect.any(Function),
-      fail: expect.any(Function),
-      complete: expect.any(Function)
+      fail: expect.any(Function)
     })
   })
 
@@ -740,6 +738,9 @@ describe("pages/booking-calendar", () => {
     const wxml = fs.readFileSync(path.join(pageDir, "booking-calendar.wxml"), "utf8")
     const wxss = fs.readFileSync(path.join(pageDir, "booking-calendar.wxss"), "utf8")
 
+    const calendarWxml = fs.readFileSync(path.resolve(__dirname, "../components/date-calendar/date-calendar.wxml"), "utf8")
+    const calendarWxss = fs.readFileSync(path.resolve(__dirname, "../components/date-calendar/date-calendar.wxss"), "utf8")
+    expect(wxml).toContain('bind:select="handleDateTap"')
     expect(wxml).toContain("summary-native-icon-calendar")
     expect(wxml).toContain("summary-native-icon-contact")
     expect(wxml).toContain("summary-native-icon-vehicle")
@@ -748,9 +749,10 @@ describe("pages/booking-calendar", () => {
     expect(wxml).toContain("status-pill-dot")
     expect(wxml).toContain("inline-empty-icon")
     expect(wxml).toContain("retry-native-icon")
-    expect(wxml).toContain('hover-class="{{item.empty ? \'none\' : \'date-cell-pressed\'}}"')
-    expect(wxml).toContain('aria-pressed="{{item.isSelected}}"')
-    expect(wxml).toContain("item.ariaLabel")
+    expect(calendarWxml).toContain('hover-class="{{item.empty || (priceMode && !selectable) ? \'none\' : \'date-cell-pressed\'}}"')
+    expect(calendarWxml).toContain('aria-disabled="{{item.empty || (priceMode && !selectable)}}"')
+    expect(calendarWxml).toContain('aria-pressed="{{item.isSelected}}"')
+    expect(calendarWxml).toContain("item.ariaLabel")
     expect(wxml).toContain("legend-today")
     expect(wxml).toContain("legend-selected")
     expect(wxml).toContain('hover-class="booking-item-pressed"')
@@ -758,10 +760,10 @@ describe("pages/booking-calendar", () => {
     expect(wxml).not.toContain("{{item.startDate}} → {{item.endDate}}")
     expect(wxss).toContain(".booking-calendar-icon")
     expect(wxss).toContain(".tip-info-mark")
-    expect(wxss).toContain(".date-cell-pressed")
-    expect(wxss).toContain(".date-cell-today::after")
+    expect(calendarWxss).toContain(".date-cell-pressed")
+    expect(calendarWxss).toContain(".date-cell-today::after")
     expect(wxss).toContain(".legend-selected")
-    expect(wxss).toContain(".date-cell-selected.date-cell-conflict")
+    expect(calendarWxss).toContain(".date-cell-selected.date-cell-conflict")
     expect(wxss).toContain(".booking-item-pressed")
     expect(wxml).toContain('bindtap="handleCurrentMonth"')
     expect(wxml).toContain('aria-label="返回本月"')
@@ -787,7 +789,7 @@ describe("pages/booking-calendar", () => {
     expect(page.fetchBookings).toHaveBeenCalledTimes(1)
   })
 
-  test("日历优先从本地快照恢复日程与档期以实现 SWR 秒开", () => {
+  test("授权页面内可恢复近期日历，跨页面失效、撤权或卸载后不可复用", () => {
     const mockSnapshot = {
       list: [{ id: "cached_b1", vehicleName: "保时捷 911", startDate: "2026-08-10", endDate: "2026-08-12", status: "confirmed" }],
       blocks: [{ id: "cached_blk1", kind: "maintenance", startDate: "2026-08-15", endDate: "2026-08-16" }],
@@ -796,10 +798,7 @@ describe("pages/booking-calendar", () => {
       truncated: false
     }
     global.wx = {
-      getStorageSync: jest.fn((key) => {
-        if (key === "booking_calendar_2026-08") return mockSnapshot
-        return null
-      }),
+      getStorageSync: jest.fn(() => mockSnapshot),
       setStorageSync: jest.fn()
     }
     const page = createPage(loadPageDefinition(), {
@@ -807,11 +806,24 @@ describe("pages/booking-calendar", () => {
       loading: true
     })
 
+    expect(page.restoreCalendarSnapshot("2026-08")).toBe(false)
+    page.data.pageAuthorized = true
+    page.rememberCalendarSnapshot("2026-08", mockSnapshot)
     const restored = page.restoreCalendarSnapshot("2026-08")
     expect(restored).toBe(true)
     expect(page.data.loading).toBe(false)
     expect(page.data.allBookings.length).toBe(1)
     expect(page.data.allBlocks.length).toBe(1)
+    expect(wx.getStorageSync).not.toHaveBeenCalled()
+    expect(wx.setStorageSync).not.toHaveBeenCalled()
+    page.data.pageAuthorized = false
+    expect(page.restoreCalendarSnapshot("2026-08")).toBe(false)
+    page.data.pageAuthorized = true
+    require("../shared/services/cloudDataCache").invalidateBookingData()
+    expect(page.restoreCalendarSnapshot("2026-08")).toBe(false)
+    page.rememberCalendarSnapshot("2026-08", mockSnapshot)
+    page.onUnload()
+    expect(page.restoreCalendarSnapshot("2026-08")).toBe(false)
   })
 
   test("输入日历表单时触发未保存防护，重置与离开时安全清除", () => {

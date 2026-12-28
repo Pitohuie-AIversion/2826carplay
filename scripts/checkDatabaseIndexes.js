@@ -40,7 +40,7 @@ const RECOMMENDED_INDEXES = [
   { collection: "bookings", fields: ["status", "createdAt"], unique: false, category: "performance", priority: "medium" },
   { collection: "bookings", fields: ["status", "coordinationStatus"], unique: false, category: "performance", priority: "low" },
   { collection: "bookings", fields: ["startDate", "endDate"], unique: false, category: "performance", priority: "high" },
-  { collection: "booking_quotes", fields: ["bookingId", "version"], unique: false, category: "correctness", priority: "high" },
+  { collection: "booking_quotes", fields: ["bookingId", "version"], orders: ["asc", "asc"], unique: false, category: "correctness", priority: "high" },
   { collection: "booking_quotes", fields: ["bookingId", "status"], unique: false, category: "performance", priority: "medium" },
   { collection: "booking_quotes", fields: ["sentAt"], unique: false, category: "performance", priority: "low" },
   { collection: "booking_handovers", fields: ["bookingId", "stage", "version"], unique: false, category: "correctness", priority: "high" },
@@ -57,6 +57,7 @@ const RECOMMENDED_INDEXES = [
   { collection: "privacy_requests", fields: ["openid", "createdAt"], unique: false, category: "performance", priority: "medium" },
   { collection: "privacy_requests", fields: ["createdAt"], unique: false, category: "performance", priority: "low" },
   { collection: "roles", fields: ["openid"], unique: true, category: "correctness", priority: "blocking" },
+  { collection: "roles", fields: ["webUid"], unique: false, category: "performance", priority: "high" },
   { collection: "vehicles", fields: ["plateNumber"], unique: true, category: "correctness", priority: "blocking" },
   { collection: "vehicles", fields: ["updatedAt"], unique: false, category: "performance", priority: "low" },
   { collection: "app_configs", fields: ["key"], unique: true, category: "correctness", priority: "blocking" },
@@ -100,6 +101,7 @@ function readSecurityRulesManifest(root) {
                 collection,
                 name: idx.name || null,
                 fields,
+                orders: Array.isArray(idx.fields) ? idx.fields.map((f) => f.order) : [],
                 unique: !!idx.unique,
               })
             })
@@ -193,14 +195,14 @@ function checkDatabaseIndexes(projectRoot) {
     }
   })
   function declaredMatches(recommended) {
-    if (recommended.requiredInDeclaration) {
-      // Cleanup queries need this exact field order; a document mention or a
-      // reversed/unique index is not a substitute for the local declaration.
+    if (recommended.requiredInDeclaration || recommended.orders) {
+      // Preserve field order for cleanup and version-sorted quote queries.
       return (securityManifest.declaredIndexes || []).some((idx) =>
         idx.collection === recommended.collection &&
         idx.unique === recommended.unique &&
         idx.fields.length === recommended.fields.length &&
-        idx.fields.every((field, index) => field === recommended.fields[index])
+        idx.fields.every((field, index) => field === recommended.fields[index] &&
+          (!recommended.orders || idx.orders[index] === recommended.orders[index]))
       )
     }
     const sortedRec = recommended.fields.slice().sort()

@@ -74,12 +74,12 @@ function validateContactConfig(input) {
 function normalizeRentalTerms(raw) {
   const input = raw && typeof raw === "object" ? raw : {}
   return Object.keys(DEFAULT_RENTAL_TERMS).reduce((result, key) => {
-    result[key] = normalizeBrandText(input[key], 200) || DEFAULT_RENTAL_TERMS[key]
+    result[key] = typeof input[key] === "string" ? normalizeBrandText(input[key], 200) : ""
     return result
   }, {})
 }
 
-function normalizeConfig(raw) {
+function normalizeConfig(raw, requireStoredConfig) {
   const input = raw && typeof raw === "object" ? raw : {}
   const mineUserDesc = normalizeBrandText(input.mineUserDesc, 80)
   const garagePageSubtitle = normalizeBrandText(input.garagePageSubtitle, 80)
@@ -95,7 +95,8 @@ function normalizeConfig(raw) {
   return {
     ...normalizeServiceConfig(input),
     brandName: normalizeBrandText(input.brandName, 20) || DEFAULT_CONFIG.brandName,
-    servicePhone: input.servicePhone === undefined ? DEFAULT_CONFIG.servicePhone : normalizeText(input.servicePhone, 20),
+    // Only legacy callers expect a default number when no phone was saved.
+    servicePhone: !requireStoredConfig && input.servicePhone === undefined ? DEFAULT_CONFIG.servicePhone : normalizeText(input.servicePhone, 20),
     wxKfCorpId: normalizeText(input.wxKfCorpId, 64),
     wxKfExtInfo: normalizeText(input.wxKfExtInfo, 512),
     mineUserDesc: mineUserDesc || DEFAULT_CONFIG.mineUserDesc,
@@ -144,7 +145,7 @@ exports.main = async (event) => {
     return {
       ok: true,
       revision: Number.isSafeInteger(current && current.revision) ? current.revision : 0,
-      config: normalizeConfig(current && current.value)
+      config: normalizeConfig(current && current.value, event && event.requireStoredConfig)
     }
   } catch (error) {
     console.error({

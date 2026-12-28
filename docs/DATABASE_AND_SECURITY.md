@@ -30,24 +30,30 @@
 
 索引文件位于 **`security-rules/database-indexes.json`**，由 manifest 的 `database.indexFile` 相对于 `security-rules/` 目录引用。`cloudbaserc.json` 中的云函数部署配置不是该索引清单。
 
-当前索引文件共声明 **12 条索引**，包含单字段索引和复合索引；以下字段按声明顺序列出，`asc` 为升序，`desc` 为降序。
+当前索引文件为 **7 个集合声明 14 条索引**。下表按声明顺序列出字段，`asc` 为升序，`desc` 为降序。
 
 | 集合 | 索引名称 | 字段及顺序 | 唯一 |
 | :--- | :--- | :--- | :--- |
 | `admin_upload_sessions` | `admin_upload_sessions_expiresAt` | `expiresAt asc` | 否 |
 | `admin_upload_sessions` | `admin_upload_sessions_openid_expiresAt` | `openid asc`、`expiresAt asc` | 否 |
+| `booking_quotes` | `idx_bookingId_version` | `bookingId asc`、`version asc` | 否 |
 | `content_guides` | `content_guides_slug_unique` | `slug asc` | 是 |
 | `content_guides` | `content_guides_status_id` | `status asc`、`_id asc` | 否 |
 | `content_guides` | `content_guides_status_publishedAt` | `status asc`、`publishedAt desc` | 否 |
 | `content_guides` | `content_guides_scenario_status` | `scenario asc`、`status asc` | 否 |
 | `roles` | `roles_openid_unique` | `openid asc` | 是 |
+| `roles` | `roles_web_uid` | `webUid asc` | 否 |
 | `vehicles` | `vehicles_plateNumber_unique` | `plateNumber asc` | 是 |
 | `app_configs` | `app_configs_key_unique` | `key asc` | 是 |
 | `app_configs` | `app_configs_updatedAt` | `updatedAt desc` | 否 |
 | `pending_file_deletions` | `pending_file_deletions_status_createdAt` | `status asc`、`createdAt asc` | 否 |
 | `pending_file_deletions` | `pending_file_deletions_source_notBeforeAt` | `source asc`、`notBeforeAt asc` | 否 |
 
-部署清单还列有查询所需的推荐索引，应分别核对“文件已声明”和“文档建议创建”的项目，不能将建议数量当作已部署数量。`npm run check:indexes` 执行 [本地索引检查脚本](../scripts/checkDatabaseIndexes.js)，检查仓库声明与部署文档并提示缺项；它不会连接云环境、创建索引或确认线上索引可用，也不构成查询性能保证。
+桌面账号按 [工作台说明](../web-admin/README.md) 绑定到现有角色。未开通的角色省略 `webUid`。索引允许多条记录缺少该字段，服务端要求当前非匿名 UID 只匹配一条角色，重复绑定会拒绝授权。
+
+[预约详情](../cloudfunctions/bookingDetail/index.js) 按 `bookingId` 查询，反向扫描现有升序索引，按 `version` 降序读取最多 21 条记录，容纳一份草稿和最近 20 版正式报价。发布前先核对索引构建状态。报价查询报错时需要重新读取，不能按空记录处理。
+
+本地索引检查共 39 项，包括部署清单中的推荐索引。`npm run check:indexes` 执行 [本地索引检查脚本](../scripts/checkDatabaseIndexes.js)，检查仓库声明与部署文档并提示缺项。脚本不会连接云环境、创建索引或确认线上索引可用。实际查询性能需单独核验。
 
 `content_guides_status_id` 支持公开推荐按发布状态及 `_id` 顺序分批读取。场景、类型和车辆筛选先在数据库执行，发布时间沿用函数中的兼容解析；一次最多处理 2000 条匹配候选并额外探测 1 条，超限或中途失败不返回部分成功。多次查询不是一致性快照，部署前仍需检查可选筛选组合的实际查询计划与耗时，详见部署清单。
 

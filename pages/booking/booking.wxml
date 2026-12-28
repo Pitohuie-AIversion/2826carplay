@@ -31,9 +31,9 @@
         <view class="state-check-icon success-check-icon"></view>
       </view>
     </view>
-    <view class="success-kicker">RESERVATION RECEIVED</view>
     <view class="success-title">预约意向已提交</view>
-    <view class="success-desc">顾问将尽快与您确认车辆档期、价格和取还车安排，请保持手机畅通。</view>
+    <view wx:if="{{submittedSummary.requiresSplitQuote}}" class="success-desc">已提交完整行程，尚未锁车。请与顾问分段确认档期和费用。</view>
+    <view wx:else class="success-desc">顾问将尽快与您确认车辆档期、价格和取还车安排，请保持手机畅通。</view>
     <view class="success-status">
       <view class="success-status-dot"></view>
       <text>当前状态 · 等待顾问联系</text>
@@ -42,7 +42,6 @@
   <view class="success-summary ui-card">
     <view class="card-heading">
       <view>
-        <view class="section-kicker">SUBMISSION SUMMARY</view>
         <view class="section-title">本次预约</view>
       </view>
       <image class="success-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
@@ -70,7 +69,6 @@
     </view>
   </view>
   <view class="success-next ui-card">
-    <view class="section-kicker">WHAT'S NEXT</view>
     <view class="section-title">下一步</view>
     <view class="success-next-steps">
       <view class="success-next-step">
@@ -107,59 +105,171 @@
     <text>继续浏览车库</text>
   </button>
 </view>
-<view class="booking-page" wx:elif="{{carName}}">
-  <view class="booking-glow"></view>
+<view class="booking-page booking-form-page" wx:elif="{{carName}}">
   <view class="page-header">
     <view class="header-copy">
       <view class="header-title">{{carName}}</view>
-      <view class="header-desc">预约这辆车 · 提交后由顾问确认档期和价格</view>
+      <view class="header-desc">提交意向不收费，档期和报价由顾问确认</view>
     </view>
     <image class="header-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
   </view>
+  <view class="form-progress" aria-role="group" aria-label="预约信息完成度 {{formProgress.completed}} / {{formProgress.total}}，{{formProgress.nextLabel}}">
+    <view class="form-progress-steps">
+      <view class="form-progress-step {{formProgress.dateStepClass}}">
+        <view class="form-step-node"><view class="form-step-node-mark"></view></view>
+        <text>用车行程</text>
+      </view>
+      <view class="form-progress-step {{formProgress.contactStepClass}}">
+        <view class="form-step-node"><view class="form-step-node-mark"></view></view>
+        <text>联系人</text>
+      </view>
+      <view class="form-progress-step {{formProgress.privacyStepClass}}">
+        <view class="form-step-node"><view class="form-step-node-mark"></view></view>
+        <text>隐私确认</text>
+      </view>
+      <text class="form-progress-count">{{formProgress.completed}}/{{formProgress.total}}</text>
+    </view>
+    <view class="form-progress-track" aria-hidden="true">
+      <view class="form-progress-bar {{formProgress.ready ? 'form-progress-bar-ready' : ''}}" style="width: {{formProgress.percent}}%;"></view>
+    </view>
+  </view>
   <view class="booking-card form-card">
-    <view class="card-heading form-heading">
-      <view>
-        <view class="section-title">预约信息</view>
+    <view class="card-heading">
+      <view class="section-title">用车行程</view>
+      <view wx:if="{{rentalEstimate.rentalDays}}" class="duration">{{bookingSummary.durationText}}</view>
+    </view>
+    <view class="form-row date-pickers">
+      <view class="form-item form-item-half">
+        <view class="form-label-row"><view class="form-label">取车日期</view></view>
+        <picker mode="date" value="{{form.startDate || today}}" start="{{today}}" data-field="startDate" disabled="{{isSubmitting}}" bindchange="handleDateChange" aria-label="选择取车日期" aria-required="{{true}}">
+          <view class="form-picker {{form.startDate ? 'form-picker-filled' : ''}} {{formProgress.startDateComplete ? 'form-control-complete' : ''}}" hover-class="booking-picker-pressed">
+            <text>{{form.startDate || '选择日期'}}</text>
+            <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
+          </view>
+        </picker>
+      </view>
+      <view class="form-item form-item-half">
+        <view class="form-label-row"><view class="form-label">还车日期</view></view>
+        <picker mode="date" value="{{form.endDate || endMinDate}}" start="{{endMinDate}}" data-field="endDate" disabled="{{isSubmitting}}" bindchange="handleDateChange" aria-label="选择还车日期" aria-required="{{true}}">
+          <view class="form-picker {{form.endDate ? 'form-picker-filled' : ''}} {{formProgress.endDateComplete ? 'form-control-complete' : ''}}" hover-class="booking-picker-pressed">
+            <text>{{form.endDate || '选择日期'}}</text>
+            <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
+          </view>
+        </picker>
       </view>
     </view>
-    <view class="form-progress" aria-role="group" aria-label="预约信息完成度 {{formProgress.completed}} / {{formProgress.total}}，{{formProgress.nextLabel}}">
-      <view class="form-progress-top">
-        <view class="form-progress-title">信息完成度 {{formProgress.completed}}/{{formProgress.total}}</view>
-        <view class="form-progress-next">{{formProgress.nextLabel}}</view>
+    <view class="date-shortcuts" aria-role="group" aria-label="常用日期快捷选择">
+      <button class="date-shortcut" data-action="today" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">今天取车</button>
+      <button class="date-shortcut" data-action="tomorrow" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">明天取车</button>
+      <button class="date-shortcut" data-action="three-days" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">连租 3 天</button>
+    </view>
+    <view wx:if="{{bookingSummary.requiresSplitQuote && availabilityState !== 'outOfRange'}}" class="split-quote-tip" aria-live="polite">
+      单次报价最多覆盖 47 天。您可提交完整行程，再与顾问分段确认档期和费用。
+    </view>
+    <view class="availability-card availability-{{availabilityState}}">
+      <view class="availability-icon">
+        <view wx:if="{{availabilityState === 'checking'}}" class="availability-spinner"></view>
+        <view wx:elif="{{availabilityState === 'clear'}}" class="state-check-icon availability-check-icon" aria-hidden="true"></view>
+        <view wx:elif="{{availabilityState === 'conflict'}}" class="state-alert-icon" aria-hidden="true"></view>
+        <view wx:elif="{{availabilityState === 'unknown'}}" class="state-question-icon" aria-hidden="true"></view>
+        <view wx:else class="availability-calendar-icon" aria-hidden="true"></view>
       </view>
-      <view class="form-progress-track" aria-hidden="true">
-        <view
-          class="form-progress-bar {{formProgress.ready ? 'form-progress-bar-ready' : ''}}"
-          style="width: {{formProgress.percent}}%;"
-        ></view>
+      <view class="availability-copy">
+        <view wx:if="{{availabilityState === 'outOfRange'}}" class="availability-title" aria-live="polite">租期超出在线查询范围</view>
+        <view wx:else class="availability-title">
+          {{availabilityState === 'checking' ? '正在查询档期' : availabilityState === 'clear' ? '所选档期可预约' : availabilityState === 'conflict' ? '所选档期不可用' : availabilityState === 'unknown' ? '档期待确认' : '档期与价格预览'}}
+        </view>
+        <view wx:if="{{availabilityState !== 'checking' && (availabilityState !== 'clear' || availabilityInquiryCount || availabilityText !== '所选日期当前可预约')}}" class="availability-desc">{{availabilityText}}</view>
       </view>
-      <view class="form-progress-steps">
-        <view class="form-progress-step {{formProgress.contactStepClass}}">
-          <view class="form-step-node"><view class="form-step-node-mark"></view></view>
-          <text>联系资料</text>
+      <view
+        wx:if="{{availabilityState === 'unknown' && form.startDate && form.endDate}}"
+        class="availability-retry"
+        bindtap="checkVehicleAvailability"
+        hover-class="booking-link-pressed"
+        aria-role="button"
+        aria-label="重新检查车辆档期"
+      >重试</view>
+    </view>
+    <view wx:if="{{availabilityState === 'clear' && priceCalendarSummary}}" class="price-calendar-card">
+      <view class="price-calendar-heading">
+        <view class="price-calendar-title">参考租金</view>
+        <view class="price-calendar-total">
+          <text wx:if="{{priceCalendarSummary.hasDiscount}}" class="price-discounted-total">{{priceCalendarSummary.discountedTotalText}}</text>
+          <text class="{{priceCalendarSummary.hasDiscount ? 'price-original-total' : ''}}">{{priceCalendarSummary.estimatedTotalText}}</text>
         </view>
-        <view class="form-progress-step {{formProgress.dateStepClass}}">
-          <view class="form-step-node"><view class="form-step-node-mark"></view></view>
-          <text>出行日期</text>
+      </view>
+      <view wx:if="{{priceCalendarSummary.hasDiscount}}" class="price-discount-row">
+        <text class="price-discount-badge">{{priceCalendarSummary.discountTier.label}}</text>
+        <text class="price-discount-amount">连租省 ￥{{priceCalendarSummary.savingsAmount}}</text>
+      </view>
+      <button class="daily-rate-toggle" bindtap="handleToggleDailyRates" hover-class="booking-link-pressed" aria-expanded="{{dailyRatesExpanded}}">
+        <text>计费 {{priceCalendarSummary.daily.length}} 天{{priceCalendarSummary.specialDayCount ? '，含 ' + priceCalendarSummary.specialDayCount + ' 天特殊价' : ''}}</text>
+        <text class="daily-rate-link">{{dailyRatesExpanded ? '收起明细' : '每日明细'}}</text>
+        <view class="picker-chevron {{dailyRatesExpanded ? 'daily-rate-up' : ''}}" aria-hidden="true"></view>
+      </button>
+      <view wx:if="{{dailyRatesExpanded}}" class="price-calendar-specials">
+        <view class="price-calendar-special" wx:for="{{priceCalendarSummary.daily}}" wx:key="date">
+          <text>{{item.date}}</text>
+          <text class="daily-rate-label">{{item.label}}</text>
+          <text class="daily-rate-value">{{item.dailyRate > 0 ? '￥' + item.dailyRate : '待报价'}}</text>
         </view>
-        <view class="form-progress-step {{formProgress.privacyStepClass}}">
-          <view class="form-step-node"><view class="form-step-node-mark"></view></view>
-          <text>隐私确认</text>
+      </view>
+      <view class="price-calendar-note">不含押金、服务费及其他调整，以顾问最终报价为准。</view>
+    </view>
+    <view class="form-item">
+      <view class="form-label-row"><view class="form-label">取车城市</view><view class="optional-mark">必填</view></view>
+      <picker wx:if="{{cityOptions.length}}" mode="selector" range="{{cityOptions}}" value="{{pickerCityIndex}}" disabled="{{isSubmitting}}" bindchange="handleCityChange" aria-required="{{true}}" aria-label="选择取车城市">
+        <view class="form-picker {{form.city ? 'form-picker-filled' : ''}}" hover-class="booking-picker-pressed">
+          <text>{{form.city || '请选择取车城市'}}</text>
+          <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
         </view>
+      </picker>
+      <input
+        wx:else
+        class="form-input" cursor-spacing="96"
+        placeholder="请输入取车城市"
+        placeholder-class="input-placeholder"
+        value="{{form.city}}"
+        maxlength="20"
+        data-field="city"
+        disabled="{{isSubmitting}}"
+        bindinput="handleInput"
+        confirm-type="done"
+        aria-label="填写取车城市，必填" aria-required="{{true}}"
+      />
+    </view>
+    <view class="form-item" wx:if="{{pickupHubs.length}}">
+      <view class="form-label-row"><view class="form-label">取车网点</view><view wx:if="{{pickupHubs.length > 1}}" class="optional-mark">共 {{pickupHubs.length}} 个网点</view></view>
+      <picker mode="selector" range="{{pickupHubs}}" range-key="name" value="{{pickupHubIndex}}" disabled="{{isSubmitting}}" bindchange="handlePickupHubChange" aria-label="选择接送枢纽或服务网点">
+        <view class="form-picker {{form.pickupLocation ? 'form-picker-filled' : ''}}" hover-class="booking-picker-pressed">
+          <text>{{form.pickupLocation || '请选择接送枢纽或网点'}}</text>
+          <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
+        </view>
+      </picker>
+      <view class="field-hint" wx:if="{{pickupHubs[pickupHubIndex] && pickupHubs[pickupHubIndex].address}}">
+        <text>{{pickupHubs[pickupHubIndex].address}}{{pickupHubs[pickupHubIndex].feeText ? ' · ' + pickupHubs[pickupHubIndex].feeText : ''}}</text>
       </view>
     </view>
-    <button wx:if="{{savedContactAvailable}}" class="saved-contact-button" bindtap="handleUseSavedContact" hover-class="booking-link-pressed">
-      使用上次联系人
-    </button>
-    <button wx:if="{{savedContactAvailable}}" class="clear-saved-contact-button" bindtap="handleClearSavedContact" disabled="{{isSubmitting}}" hover-class="booking-link-pressed" aria-label="清除本机保存的上次联系人，保留当前已填表单">
-      清除本机联系人
-    </button>
+    <view class="field-hint" wx:if="{{!pickupHubs.length && !operationConfigFailed}}">{{operationConfigLoading ? '正在加载取车网点…' : '具体取车地点可与顾问商定。'}}</view>
+    <view wx:if="{{operationConfigFailed}}" class="field-hint">网点信息暂未加载，可重试后选择，或先提交预约由顾问确认。</view>
+    <view wx:if="{{operationConfigFailed}}" class="availability-retry" bindtap="handleRetryServiceConfig" hover-class="booking-action-pressed" aria-role="button" aria-label="重新加载服务网点">重新加载网点</view>
+  </view>
+  <view class="booking-card">
+    <view class="section-title">联系人</view>
+    <view wx:if="{{savedContactAvailable}}" class="contact-tools">
+      <button class="saved-contact-button" disabled="{{isSubmitting}}" bindtap="handleUseSavedContact" hover-class="booking-link-pressed">
+        使用上次联系人
+      </button>
+      <button class="clear-saved-contact-button" bindtap="handleClearSavedContact" disabled="{{isSubmitting}}" hover-class="booking-link-pressed" aria-label="清除本机保存的上次联系人，保留当前已填表单">
+        清除本机联系人
+      </button>
+    </view>
     <view class="form-item">
       <view class="form-label-row">
         <view class="form-label">姓名</view>
         <view class="required-mark">必填</view>
       </view>
-      <input
+      <input cursor-spacing="96"
         class="form-input {{formProgress.userNameComplete ? 'form-control-complete' : ''}}"
         placeholder="请输入联系人姓名"
         placeholder-class="input-placeholder"
@@ -178,7 +288,7 @@
         <view class="form-label">手机号</view>
         <view class="required-mark">必填</view>
       </view>
-      <input
+      <input cursor-spacing="96"
         class="form-input {{formProgress.phoneComplete ? 'form-control-complete' : ''}}"
         type="number"
         maxlength="11"
@@ -194,127 +304,13 @@
       />
       <view wx:if="{{form.phone && !formProgress.phoneComplete}}" class="field-inline-error">请输入正确的 11 位手机号</view>
     </view>
-    <view class="form-section-divider">
-      <view class="divider-line"></view>
-      <view class="divider-text">出行安排</view>
-      <view class="divider-line"></view>
-    </view>
-    <view class="form-row">
-      <view class="form-item form-item-half">
-        <view class="form-label-row"><view class="form-label">取车日期</view><view class="required-mark">必填</view></view>
-        <picker mode="date" value="{{form.startDate}}" start="{{today}}" data-field="startDate" disabled="{{isSubmitting}}" bindchange="handleDateChange" aria-label="选择取车日期" aria-required="{{true}}">
-          <view class="form-picker {{form.startDate ? 'form-picker-filled' : ''}} {{formProgress.startDateComplete ? 'form-control-complete' : ''}}" hover-class="booking-picker-pressed">
-            <text>{{form.startDate || '选择日期'}}</text>
-            <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
-          </view>
-        </picker>
-      </view>
-      <view class="form-item form-item-half">
-        <view class="form-label-row"><view class="form-label">还车日期</view><view class="required-mark">必填</view></view>
-        <picker mode="date" value="{{form.endDate}}" start="{{endMinDate}}" data-field="endDate" disabled="{{isSubmitting}}" bindchange="handleDateChange" aria-label="选择还车日期" aria-required="{{true}}">
-          <view class="form-picker {{form.endDate ? 'form-picker-filled' : ''}} {{formProgress.endDateComplete ? 'form-control-complete' : ''}}" hover-class="booking-picker-pressed">
-            <text>{{form.endDate || '选择日期'}}</text>
-            <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
-          </view>
-        </picker>
-      </view>
-    </view>
-    <view class="date-shortcuts" aria-role="group" aria-label="常用日期快捷选择">
-      <button class="date-shortcut" data-action="today" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">今天取车</button>
-      <button class="date-shortcut" data-action="tomorrow" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">明天取车</button>
-      <button class="date-shortcut" data-action="three-days" disabled="{{isSubmitting}}" bindtap="handleDateShortcut">安排 3 天</button>
-    </view>
-    <view class="availability-card availability-{{availabilityState}}">
-      <view class="availability-icon">
-        <view wx:if="{{availabilityState === 'checking'}}" class="availability-spinner"></view>
-        <view wx:elif="{{availabilityState === 'clear'}}" class="state-check-icon availability-check-icon" aria-hidden="true"></view>
-        <view wx:elif="{{availabilityState === 'conflict'}}" class="state-alert-icon" aria-hidden="true"></view>
-        <view wx:elif="{{availabilityState === 'unknown'}}" class="state-question-icon" aria-hidden="true"></view>
-        <view wx:else class="availability-calendar-icon" aria-hidden="true"></view>
-      </view>
-      <view class="availability-copy">
-        <view class="availability-title">
-          {{availabilityState === 'checking' ? '正在查询档期' : availabilityState === 'clear' ? '所选档期可预约' : availabilityState === 'conflict' ? '所选档期不可用' : availabilityState === 'unknown' ? '等待顾问确认' : '档期与价格预览'}}
-        </view>
-        <view class="availability-desc">{{availabilityText}}</view>
-      </view>
-      <view
-        wx:if="{{availabilityState === 'unknown' && form.startDate && form.endDate}}"
-        class="availability-retry"
-        bindtap="checkVehicleAvailability"
-        hover-class="booking-link-pressed"
-        aria-role="button"
-        aria-label="重新检查车辆档期"
-      >重试</view>
-    </view>
-    <view wx:if="{{priceCalendarSummary}}" class="price-calendar-card">
-      <view class="price-calendar-heading">
-        <view>
-          <view class="price-calendar-kicker">DAILY PRICE SUMMARY</view>
-          <view class="price-calendar-title">每日参考价格</view>
-        </view>
-        <view class="price-calendar-total">
-          <text wx:if="{{priceCalendarSummary.hasDiscount}}" class="price-discounted-total">{{priceCalendarSummary.discountedTotalText}}</text>
-          <text class="{{priceCalendarSummary.hasDiscount ? 'price-original-total' : ''}}">{{priceCalendarSummary.estimatedTotalText}}</text>
-        </view>
-      </view>
-      <view class="price-calendar-base">基础日租 {{priceCalendarSummary.baseDailyRateText}} · 所选 {{priceCalendarSummary.daily.length}} 个日期</view>
-      <view wx:if="{{priceCalendarSummary.hasDiscount}}" class="price-discount-row">
-        <text class="price-discount-badge">{{priceCalendarSummary.discountTier.label}}</text>
-        <text class="price-discount-amount">连租立省 ￥{{priceCalendarSummary.savingsAmount}}</text>
-      </view>
-      <view wx:if="{{priceCalendarSummary.specialDayCount}}" class="price-calendar-specials">
-        <view class="price-calendar-special" wx:for="{{priceCalendarSummary.dailyPreview}}" wx:key="date">
-          <text>{{item.date}} · {{item.label}}</text><text>￥{{item.dailyRate}}</text>
-        </view>
-        <view wx:if="{{priceCalendarSummary.specialDayCount > priceCalendarSummary.dailyPreview.length}}" class="price-calendar-more">另有 {{priceCalendarSummary.specialDayCount - priceCalendarSummary.dailyPreview.length}} 个特殊价格日期</view>
-      </view>
-      <view class="price-calendar-note">参考价不含押金、服务费及其他调整，最终金额以您确认的顾问报价为准。</view>
-    </view>
-    <view class="form-item">
-      <view class="form-label-row"><view class="form-label">取车城市</view><view class="optional-mark">必填</view></view>
-      <picker wx:if="{{cityOptions.length}}" mode="selector" range="{{cityOptions}}" value="{{pickerCityIndex}}" disabled="{{isSubmitting}}" bindchange="handleCityChange" aria-label="选择取车城市">
-        <view class="form-picker {{form.city ? 'form-picker-filled' : ''}}" hover-class="booking-picker-pressed">
-          <text>{{form.city || '请选择取车城市'}}</text>
-          <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
-        </view>
-      </picker>
-      <input
-        wx:else
-        class="form-input"
-        placeholder="请输入取车城市"
-        placeholder-class="input-placeholder"
-        value="{{form.city}}"
-        maxlength="20"
-        data-field="city"
-        disabled="{{isSubmitting}}"
-        bindinput="handleInput"
-        confirm-type="done"
-        aria-label="填写取车城市，必填"
-      />
-    </view>
-    <view class="form-item" wx:if="{{pickupHubs.length}}">
-      <view class="form-label-row"><view class="form-label">接送枢纽 / 门店</view><view class="optional-mark">尊享网点</view></view>
-      <picker mode="selector" range="{{pickupHubs}}" range-key="name" value="{{pickupHubIndex}}" disabled="{{isSubmitting}}" bindchange="handlePickupHubChange" aria-label="选择接送枢纽或服务网点">
-        <view class="form-picker {{form.pickupLocation ? 'form-picker-filled' : ''}}" hover-class="booking-picker-pressed">
-          <text>{{form.pickupLocation || '请选择接送枢纽或网点'}}</text>
-          <view class="picker-arrow" aria-hidden="true"><view class="picker-chevron"></view></view>
-        </view>
-      </picker>
-      <view class="field-hint" wx:if="{{pickupHubs[pickupHubIndex] && pickupHubs[pickupHubIndex].address}}">
-        <text>{{pickupHubs[pickupHubIndex].address}}{{pickupHubs[pickupHubIndex].feeText ? ' · ' + pickupHubs[pickupHubIndex].feeText : ''}}</text>
-      </view>
-    </view>
-    <view class="field-hint" wx:if="{{!pickupHubs.length}}">取车地点请与顾问确认，可先提交预约。</view>
-    <view wx:if="{{operationConfigFailed}}" class="field-hint">网点信息暂未加载，可重试后选择，或先提交预约由顾问确认。</view>
-    <view wx:if="{{operationConfigFailed}}" class="availability-retry" bindtap="handleRetryServiceConfig" hover-class="booking-action-pressed" aria-role="button" aria-label="重新加载服务网点">重新加载网点</view>
     <button class="note-toggle" disabled="{{isSubmitting}}" bindtap="handleToggleNote" hover-class="booking-link-pressed" aria-expanded="{{noteExpanded}}">{{noteExpanded ? '收起其他需求' : form.note ? '编辑其他需求（已填写）' : '＋ 添加其他需求（选填）'}}</button>
     <view wx:if="{{noteExpanded}}" class="form-item">
       <view class="form-label-row">
         <view class="form-label">备注</view>
         <view class="optional-mark">选填 · {{form.note.length || 0}} / 200</view>
       </view>
-      <textarea
+      <textarea cursor-spacing="96"
         class="form-textarea"
         placeholder="告诉顾问您的车型偏好、到店时间或其他需求"
         placeholder-class="input-placeholder"
@@ -368,11 +364,17 @@
       </view>
     </view>
     <view class="confirmation-grid">
-      <view class="confirmation-item confirmation-item-wide">
-        <view class="confirmation-label">{{bookingSummary.carName}} · {{bookingSummary.cityText}}</view>
-        <view class="confirmation-value">{{bookingSummary.dateText}}</view>
-        <view class="confirmation-subvalue">{{bookingSummary.durationText}}<text wx:if="{{priceCalendarSummary}}" id="booking-confirmation-estimate"> · {{priceCalendarSummary.estimatedTotal > 0 ? '预估参考 ' + (priceCalendarSummary.hasDiscount ? priceCalendarSummary.discountedTotalText : priceCalendarSummary.estimatedTotalText) : '待顾问报价'}}</text><text wx:elif="{{rentalEstimate.estimateText}}" id="booking-confirmation-estimate-fallback"> · {{rentalEstimate.estimateText}}</text></view>
+      <view class="confirmation-label">{{bookingSummary.carName}} · {{bookingSummary.cityText}}</view>
+      <view class="confirmation-value">{{bookingSummary.dateText}}</view>
+      <view class="confirmation-subvalue">{{bookingSummary.durationText}}
+        <block wx:if="{{availabilityState === 'clear'}}">
+          <text wx:if="{{priceCalendarSummary}}" id="booking-confirmation-estimate"> · {{priceCalendarSummary.estimatedTotal > 0 ? '参考租金 ' + (priceCalendarSummary.hasDiscount ? priceCalendarSummary.discountedTotalText : priceCalendarSummary.estimatedTotalText) : '待顾问报价'}}</text>
+          <text wx:elif="{{rentalEstimate.estimateText}}" id="booking-confirmation-estimate-fallback"> · 仅按基础日租试算，{{rentalEstimate.estimateText}}，待顾问核价</text>
+        </block>
+        <text wx:elif="{{availabilityState === 'conflict'}}"> · 档期有冲突，请调整日期或咨询顾问</text>
+        <text wx:else> · 档期和租金待确认</text>
       </view>
+      <view wx:if="{{bookingSummary.requiresSplitQuote}}" class="confirmation-subvalue">长租行程需分段确认，提交意向不锁车。</view>
     </view>
   </view>
   <view wx:if="{{servicePhone}}" class="booking-concierge-card ui-card" bindtap="handleCallServicePhone" hover-class="booking-card-pressed" aria-role="button" aria-label="致电专属管家咨询 {{servicePhone}}">
@@ -380,16 +382,24 @@
       <view class="concierge-phone-icon"></view>
     </view>
     <view class="concierge-content">
-      <view class="concierge-title">特殊行程定制 / 疑问咨询 · 致电专属管家</view>
+      <view class="concierge-title">致电顾问，咨询行程安排</view>
       <view class="concierge-desc">{{servicePhone}}<text wx:if="{{serviceHoursText}}"> · {{serviceHoursText}}</text></view>
     </view>
     <view class="concierge-arrow" aria-hidden="true"></view>
   </view>
+  <view wx:if="{{submitErrorText}}" class="field-inline-error" aria-role="alert">{{submitErrorText}}</view>
   <view class="submit-section">
-    <view wx:if="{{submitErrorText}}" class="field-hint">{{submitErrorText}}</view>
-    <view class="submit-readiness {{formProgress.ready ? 'submit-readiness-ready' : ''}}">
-      <view class="submit-readiness-icon" aria-hidden="true"><view class="submit-readiness-mark"></view></view>
-      <text>{{formProgress.submitHint}}</text>
+    <view class="submit-copy">
+      <view wx:if="{{availabilityState === 'clear' && priceCalendarSummary && priceCalendarSummary.estimatedTotal > 0}}" class="submit-estimate">
+        参考租金 <text class="submit-price">{{priceCalendarSummary.hasDiscount ? priceCalendarSummary.discountedTotalText : priceCalendarSummary.estimatedTotalText}}</text>
+      </view>
+      <view wx:elif="{{availabilityState === 'checking'}}" class="submit-estimate">正在核对档期</view>
+      <view wx:elif="{{availabilityState === 'conflict'}}" class="submit-estimate submit-conflict">日期冲突，提交仅咨询</view>
+      <view wx:else class="submit-estimate">{{form.startDate && form.endDate ? '档期和租金待确认' : '提交意向不收费'}}</view>
+      <view class="submit-readiness {{formProgress.ready ? 'submit-readiness-ready' : ''}}">
+        <view class="submit-readiness-icon" aria-hidden="true"><view class="submit-readiness-mark"></view></view>
+        <text>{{formProgress.submitHint}}</text>
+      </view>
     </view>
     <button
       class="submit-button {{isSubmitting || !formProgress.ready ? 'submit-button-disabled' : ''}} {{isSubmitting ? 'submit-button-loading' : ''}}"
@@ -407,7 +417,6 @@
         <view class="submit-arrow-line"></view>
       </view>
     </button>
-    <view class="submit-note">提交预约不产生费用，最终安排以顾问确认为准</view>
   </view>
 </view>
 <view class="empty-page" wx:else>

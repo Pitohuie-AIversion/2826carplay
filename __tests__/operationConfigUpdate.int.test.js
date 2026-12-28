@@ -207,8 +207,27 @@ describe("cloudfunctions/operationConfigUpdate integration", () => {
     expect(results[1].updated).toBe(false)
     expect(mocks.records).toHaveLength(1)
     expect(mocks.records[0]._id).toBe("operation_settings")
+    expect(mocks.records[0].value.servicePhone).toBe("")
     expect(mocks.configSet).toHaveBeenCalledTimes(1)
     expect(await mod.main(input)).toMatchObject({ ok: true, revision: 1, updated: false })
+  })
+
+  test.each([{}, { servicePhone: "" }, { servicePhone: "18800000000" }])("部分更新不添入默认电话或把异常条款转成承诺 %j", async (contact) => {
+    const mocks = createMockDb({ rolesData: [{ openid: "admin_openid", role: "admin" }], configData: [{
+      _id: "legacy", key: "operation_settings", revision: 2,
+      value: { ...contact, rentalTerms: { protectionText: ["免费保障"], deliveryFeeText: "已保存取送说明" } }
+    }] })
+    const mod = await loadOperationConfigUpdateWith({ openid: "admin_openid", mockDb: mocks.db })
+    const saved = await mod.main({ expectedRevision: 2, config: { announcementText: "新公告" } })
+    expect(saved).toMatchObject({
+      ok: true, updated: true, revision: 3, config: {
+        servicePhone: contact.servicePhone || "",
+        rentalTerms: { protectionText: "", deliveryFeeText: "已保存取送说明" }
+      }
+    })
+    expect(mocks.records[0].value).toEqual(saved.config)
+    const getter = require("../cloudfunctions/operationConfigGet/index")
+    expect((await getter.main({ requireStoredConfig: true })).config).toEqual(saved.config)
   })
 
   test("已版本化配置拒绝无版本修改，带最新基线的旧字段省略仍保留", async () => {
@@ -484,6 +503,9 @@ describe("cloudfunctions/operationConfigUpdate integration", () => {
   })
 
   test.each([
+    { rentalTerms: "非结构化保障" },
+    { rentalTerms: { protectionText: ["免费保障"] } },
+    { rentalTerms: { deliveryFeeText: true } },
     { wxKfCorpId: "ww123456" },
     { wxKfExtInfo: "info" },
     { wxKfCorpId: "bad id", wxKfExtInfo: "info" },

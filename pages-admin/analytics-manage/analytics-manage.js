@@ -1,12 +1,12 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
+} = require("../../shared/core/pageNativeAction")
 const ANALYTICS_OVERVIEW_TIMEOUT_MS = 15 * 1000
 const ANALYTICS_CLEANUP_TIMEOUT_MS = 20 * 1000
 function buildMetrics(metrics, conversionRate) {

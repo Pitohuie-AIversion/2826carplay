@@ -281,8 +281,14 @@ async function submit(input, openid) {
 
     const version = Math.max(Number(booking[`latest${prefix}HandoverVersion`]) || 0, Number(latest && latest.version) || 0) + 1
     const handoverId = `${input.bookingId}__${input.stage}__v${version}`
-    if (!(await handoverImages.canAttach(transaction, input.bookingId, validation.photos.map((photo) => photo.fileId)))) {
-      return { result: error("IMAGE_DELETION_CONFLICT", "交接图片已清理，请重新上传") }
+    const retryAngles = []
+    for (const photo of validation.photos) {
+      if (!(await handoverImages.canAttach(transaction, input.bookingId, [photo.fileId]))) {
+        retryAngles.push(photo.angle)
+      }
+    }
+    if (retryAngles.length) {
+      return { result: error("IMAGE_DELETION_CONFLICT", "交接图片已清理，请重新上传", { retryAngles }) }
     }
     if (latest && ["submitted", "confirmed"].includes(latest.status)) {
       await transaction.collection("booking_handovers").doc(latestId).update({ data: {

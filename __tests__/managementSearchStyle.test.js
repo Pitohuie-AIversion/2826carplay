@@ -9,12 +9,7 @@ const SEARCH_PAGES = [
   "vehicle-manage"
 ]
 
-const ADMIN_PAGES = new Set([
-  "analytics-manage", "role-manage", "config-manage", "audit-log-manage",
-  "error-log-manage", "system-health", "vehicle-manage", "vehicle-create",
-  "vehicle-edit", "vehicle-detail-manage", "operations-overview",
-  "privacy-request-manage", "privacy-data-inventory"
-])
+const ADMIN_PAGES = new Set(require("../app.json").subPackages.find(pkg => pkg.name === "admin").pages.map(route => route.split("/")[0]))
 
 function pageRootFor(pageName) {
   return ADMIN_PAGES.has(pageName) ? "pages-admin" : "pages"

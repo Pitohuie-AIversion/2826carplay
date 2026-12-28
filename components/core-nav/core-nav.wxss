@@ -6,10 +6,10 @@
   z-index: 30;
   display: flex;
   padding: 10rpx;
-  border: 1rpx solid var(--day-line,rgba(255, 255, 255, 0.12));
+  border: 1rpx solid var(--border,rgba(255, 255, 255, 0.12));
   border-radius: 30rpx;
-  background: var(--day-surface,rgba(16, 20, 26, 0.92));
-  box-shadow: 0 24rpx 64rpx var(--day-shadow,rgba(0, 0, 0, 0.52)), inset 0 1rpx 0 var(--day-shadow,rgba(255, 255, 255, 0.12));
+  background: var(--surface-card,rgba(16, 20, 26, 0.92));
+  box-shadow: 0 24rpx 64rpx var(--shadow,rgba(0, 0, 0, 0.52)), inset 0 1rpx 0 var(--shadow,rgba(255, 255, 255, 0.12));
   backdrop-filter: blur(24rpx);
   box-sizing: border-box;
 }
@@ -26,7 +26,7 @@
   border: 0;
   border-radius: 22rpx;
   background: transparent;
-  color: var(--day-muted,#717b89);
+  color: var(--text-muted,#717b89);
   line-height: 1;
   overflow: hidden;
   transition: color 150ms ease, background 150ms ease, opacity 120ms ease, transform 120ms ease;
@@ -36,8 +36,8 @@
 }
 .core-nav-item-active {
   background: linear-gradient(145deg, rgba(73, 135, 234, 0.2), rgba(55, 96, 162, 0.1));
-  color: var(--day-accent,#8cb6fc);
-  box-shadow: inset 0 0 0 1rpx var(--day-shadow,rgba(91, 148, 240, 0.18)), 0 4rpx 16rpx var(--day-shadow,rgba(73, 135, 234, 0.14));
+  color: var(--accent,#8cb6fc);
+  box-shadow: inset 0 0 0 1rpx var(--shadow,rgba(91, 148, 240, 0.18)), 0 4rpx 16rpx var(--shadow,rgba(73, 135, 234, 0.14));
 }
 .core-nav-item-active::before {
   position: absolute;
@@ -46,8 +46,8 @@
   width: 32rpx;
   height: 3rpx;
   border-radius: 0 0 4rpx 4rpx;
-  background: var(--day-accent,#85b4ff);
-  box-shadow: 0 0 16rpx var(--day-shadow,rgba(100, 160, 249, 0.8)), 0 2rpx 6rpx var(--day-shadow,rgba(100, 160, 249, 0.4));
+  background: var(--accent,#85b4ff);
+  box-shadow: 0 0 16rpx var(--shadow,rgba(100, 160, 249, 0.8)), 0 2rpx 6rpx var(--shadow,rgba(100, 160, 249, 0.4));
   content: "";
   transform: translateX(-50%);
 }
@@ -145,14 +145,14 @@
   content: "";
 }
 .core-nav-emblem {
-  border: 1rpx solid var(--day-line,rgba(109, 158, 236, 0.18));
+  border: 1rpx solid var(--border,rgba(109, 158, 236, 0.18));
   border-radius: 50%;
   opacity: 0.68;
 }
 .core-nav-item-active .core-nav-emblem {
-  border-color: var(--day-control,rgba(109, 158, 236, 0.42));
+  border-color: var(--border-control,rgba(109, 158, 236, 0.42));
   opacity: 1;
-  box-shadow: 0 0 16rpx var(--day-shadow,rgba(73, 135, 234, 0.22));
+  box-shadow: 0 0 16rpx var(--shadow,rgba(73, 135, 234, 0.22));
 }
 .core-nav-label {
   margin-top: 7rpx;

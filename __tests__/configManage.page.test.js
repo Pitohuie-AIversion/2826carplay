@@ -1,11 +1,11 @@
 const fs = require("fs")
 const path = require("path")
 
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
-jest.mock("../shared/operationConfigRequest", () => ({
+jest.mock("../shared/services/operationConfigRequest", () => ({
   clearOperationConfigCache: jest.fn()
 }))
 
@@ -289,7 +289,7 @@ describe("pages/config-manage 运营配置体验", () => {
     let request
     wx.cloud.callFunction.mockImplementation((options) => { request = options })
     const page = createPage(loadPageDefinition(), { loading: false, hasLoadedConfig: true, isDirty: true, configRevision: 7 })
-    const clearCache = require("../shared/operationConfigRequest").clearOperationConfigCache
+    const clearCache = require("../shared/services/operationConfigRequest").clearOperationConfigCache
     page.handleSubmit()
     expect(clearCache).toHaveBeenCalledTimes(1)
     if (exit === "timeout") jest.advanceTimersByTime(20000)
@@ -647,7 +647,7 @@ describe("pages/config-manage 运营配置体验", () => {
     request.success({ result: { ok: true, config: { ...request.data.config, serviceHubs: [{ ...request.data.config.serviceHubs[0], latitude: 0, longitude: 0 }] } } })
     expect(page.data.form.serviceHubs[0]).toMatchObject({ latitude: "0", longitude: "0", address: "已核实地址" })
     expect(page.data.isDirty).toBe(false)
-    expect(require("../shared/operationConfigRequest").clearOperationConfigCache).toHaveBeenCalledTimes(2)
+    expect(require("../shared/services/operationConfigRequest").clearOperationConfigCache).toHaveBeenCalledTimes(2)
     page.onUnload()
   })
 

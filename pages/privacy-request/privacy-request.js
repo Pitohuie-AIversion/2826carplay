@@ -1,14 +1,13 @@
-const { themedPage } = require("../../shared/appearance")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { markUnsaved, clearUnsaved, disposeUnsavedChanges, syncUnsavedChanges } = require("../../shared/unsavedChanges")
+const { themedPage } = require("../../shared/core/appearance")
+const { getPageController, disposePageController } = require("../../shared/pageController")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { markUnsaved, clearUnsaved, disposeUnsavedChanges, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
+  isPageCurrent,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { formatDisplayTime } = require("../../shared/formatTime")
-const PRIVACY_REQUEST_LIST_TIMEOUT_MS = 15 * 1000
+} = require("../../shared/core/pageNativeAction")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
 const PRIVACY_REQUEST_MUTATION_TIMEOUT_MS = 12 * 1000
 
 const {
@@ -19,7 +18,7 @@ const {
   getPrivacyTypeLabel,
   canCancelPrivacyRequest,
   isPrivacyRequestActive
-} = require("../../shared/privacy")
+} = require("../../shared/domains/privacy")
 
 function buildDescriptionState(value) {
   const text = String(value || "")
@@ -107,7 +106,14 @@ Page(themedPage({
   },
 
   onLoad() {
-    activatePageNativeActions(this)
+    getPageController(this, {
+      autoBindPage: false,
+      onNetworkReconnect() {
+        if (isPageCurrent(this) && this.data.loadError && !this.data.loading && !this.data.submitting && !this.data.cancellingId) {
+          this.fetchList({ append: this._privacyRetryAppend })
+        }
+      }
+    })
     try {
       if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
         const snapshot = wx.getStorageSync("privacy_requests_snapshot")
@@ -156,8 +162,7 @@ Page(themedPage({
   onUnload() {
     this._privacyCancelConfirmation = null
     disposeUnsavedChanges(this)
-    cancelPageNativeActions(this)
-    this._listRequestId = Number(this._listRequestId || 0) + 1
+    disposePageController(this)
     this._submitRequestSerial = Number(this._submitRequestSerial || 0) + 1
     this._cancelRequestSerial = Number(this._cancelRequestSerial || 0) + 1
     this._privacyMutationDeferredResult = null
@@ -426,7 +431,6 @@ Page(themedPage({
 
     const cancelSerial = Number(this._cancelRequestSerial || 0) + 1
     this._cancelRequestSerial = cancelSerial
-    this._listRequestId = Number(this._listRequestId || 0) + 1
     this.finishListRequestEffects()
     this.clearCancelRequestTimer()
     this.setData({ cancellingId: requestId, loading: false })
@@ -552,21 +556,7 @@ Page(themedPage({
     const preserveFacts = Boolean(this._preservePrivacyMutationResult)
     const append = Boolean(input.append) && !preserveFacts
     const nextPage = append ? this.data.page + 1 : 0
-    const requestId = Number(this._listRequestId || 0) + 1
-    this._listRequestId = requestId
     this.finishListRequestEffects()
-
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      this.setData({
-        initialLoading: false,
-        loading: false,
-        loadError: "云能力未初始化"
-      })
-      if (typeof input.done === "function") {
-        input.done()
-      }
-      return
-    }
 
     this._listRequestDone = typeof input.done === "function" ? input.done : null
     this.setData({
@@ -574,64 +564,33 @@ Page(themedPage({
       loadError: append ? this.data.loadError : ""
     })
 
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestId !== this._listRequestId) {
-        return false
-      }
-      settled = true
-      this.finishListRequestEffects()
-      return true
-    }
-    const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
+    const onFailure = error => {
+      this._privacyRetryAppend = append
+      const message = error && (error.errMsg || error.message)
+      const unavailable = error && error.code === "CLOUD_UNAVAILABLE"
       this.setData({
         initialLoading: false,
         loading: false,
-        loadError: String(message || "申请记录加载失败")
+        loadError: unavailable ? "云能力未初始化" : error && error.code === "TIMEOUT"
+          ? "申请记录加载超时，请检查网络后重试" : String(message || "申请记录加载失败")
       })
-      if (!append && !preserveFacts) {
+      if (!append && !preserveFacts && !unavailable) {
         this.applyRequestList([], {
           filter: this.data.currentFilter,
           page: 0,
           hasMore: false
         })
       }
+      this.finishListRequestEffects()
     }
-
-    this._listRequestTimer = setTimeout(() => {
-      handleFailure("申请记录加载超时，请检查网络后重试")
-    }, PRIVACY_REQUEST_LIST_TIMEOUT_MS)
-
-    const requestOptions = {
+    getPageController(this, { autoBindPage: false }).read("requests", {
       name: "privacyRequestMyList",
       data: {
         page: nextPage,
         pageSize: this.data.pageSize
       },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
-        }
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok || !Array.isArray(result.list)) {
-          this.setData({
-            initialLoading: false,
-            loading: false,
-            loadError: (result && result.message) || "申请记录加载失败"
-          })
-          if (!append && !preserveFacts) {
-            this.applyRequestList([], {
-              filter: this.data.currentFilter,
-              page: 0,
-              hasMore: false
-            })
-          }
-          return
-        }
-
+      onSuccess: result => {
+        if (!Array.isArray(result.list)) return onFailure(result)
         const list = result.list
         const nextList = append ? this.data.list.concat(list) : list
         if (!append) this._preservePrivacyMutationResult = false
@@ -648,24 +607,14 @@ Page(themedPage({
           loading: false,
           loadError: ""
         })
+        this.finishListRequestEffects()
       },
-      fail: (error) => {
-        handleFailure((error && (error.errMsg || error.message)) || "申请记录加载失败")
-      }
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure((error && (error.errMsg || error.message)) || "申请记录加载失败")
-    }
+      onFailure
+    })
   },
 
   finishListRequestEffects() {
-    if (this._listRequestTimer) {
-      clearTimeout(this._listRequestTimer)
-      this._listRequestTimer = null
-    }
+    if (this.controller) this.controller.cancelRead("requests")
     const done = this._listRequestDone
     this._listRequestDone = null
     if (typeof done === "function") {

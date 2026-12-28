@@ -388,6 +388,21 @@ describe("cloudfunctions/vehicleList integration", () => {
     expect(res.recentAddedList[0].id).toBe("v1")
   })
 
+  test("后台档案采用较新的检查日期，并将无效的旧日期计作缺失", async () => {
+    const mocks = createMockDb({
+      rolesData: [{ role: "admin" }],
+      vehiclesData: [{
+        _id: "v-inspection", status: "idle", publicMaterialsUpdatedDate: "2025-02-29",
+        publicInspectionDate: "2025-03-14", publicArchiveReviewStatus: "reviewed",
+        publicInspectionSummary: "检查摘要", publicExteriorSummary: "外观摘要",
+        publicInsuranceSummary: "保险摘要", publicAssistanceSummary: "救援摘要"
+      }]
+    })
+    const vehicleList = await loadVehicleListWith({ openid: "admin_openid", mockDb: mocks.db })
+    const res = await vehicleList.main({ status: "all" })
+    expect(res.list[0].archiveHealth).toMatchObject({ status: "missing", missingCount: 1, lastUpdatedDate: "2025-03-14" })
+  })
+
   test("后台列表将长期未更新的完整档案标记为过期", async () => {
     const mocks = createMockDb({
       rolesData: [{ role: "admin" }],

@@ -1,25 +1,30 @@
-const { themedPage } = require("../../shared/appearance")
-const { createPerformanceHelpers } = require('../../shared/performance');
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { buildVehicleDisplayIdentity } = require("../../shared/vehicle")
 const {
-  activatePageNativeActions,
+  invalidateBookingData, invalidateCachePrefix, onCacheInvalidation, getCacheRevision, getCached, setCache
+} = require("../../shared/services/cloudDataCache")
+const MY_LIST_KEY = "booking:myList"
+const accessDenied = result => result && ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(result.code)
+const { themedPage } = require("../../shared/core/appearance")
+const { getPageController, disposePageController } = require("../../shared/pageController")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { buildVehicleDisplayIdentity } = require("../../shared/domains/vehicle")
+const { formatDateSpan } = require("../../shared/core/dateUtils")
+const {
   beginPageNativeAction,
-  cancelPageNativeActions,
   isPageNativeActionActive,
   isPageCurrent
-} = require("../../shared/pageNativeAction")
-const { onNetworkReconnect } = require("../../shared/networkStatus")
+} = require("../../shared/core/pageNativeAction")
 const {
   mapStatusText,
   mapStatusClass,
   canCancelBooking,
   buildStatusGuidance,
   buildJourneyProgress,
+  buildProgressSteps,
+  buildCancellationMessage,
   buildListSummary,
   filterBookings
-} = require("../../shared/bookingStatus")
+} = require("../../shared/domains/bookingStatus")
 const BOOKINGS_LOAD_TIMEOUT_MS = 15 * 1000
 const BOOKING_CANCEL_TIMEOUT_MS = 12 * 1000
 
@@ -28,6 +33,19 @@ const FILTER_LABELS = {
   ongoing: "进行中",
   completed: "已完成",
   cancelled: "已取消"
+}
+
+function bookingState(status) {
+  return {
+    status,
+    statusText: mapStatusText(status),
+    statusClass: mapStatusClass(status),
+    canCancel: canCancelBooking(status),
+    statusGuidance: buildStatusGuidance(status),
+    journeyProgress: buildJourneyProgress(status),
+    progressSteps: buildProgressSteps(status),
+    detailAction: status === "quoted" ? "核对报价" : "查看预约单"
+  }
 }
 
 Page(themedPage({
@@ -53,8 +71,13 @@ Page(themedPage({
   applyState(patch) { this.setData(patch) },
 
   onLoad() {
-    const perf = createPerformanceHelpers(this); this._perf = perf; this.applyState = perf.applyState; this.flushStateNow = perf.flushStateNow;
-    activatePageNativeActions(this)
+    getPageController(this, {
+      onNetworkReconnect() {
+        if (this.data.loadFailed) {
+          this.loadList()
+        }
+      }
+    })
     const app = typeof getApp === "function" ? getApp() : null
     const env =
       app &&
@@ -74,28 +97,31 @@ Page(themedPage({
       }
     }
 
-    try {
-      if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") {
-        const snapshot = wx.getStorageSync("bookings_last_snapshot")
-        if (Array.isArray(snapshot) && snapshot.length > 0) {
-          this.applyBookingList(snapshot, {
-            initialLoading: false,
-            loading: false,
-            loadFailed: false,
-            page: 0,
-            hasMore: true
-          })
-          this._lastBookingsLoadedAt = 0
-        }
-      }
-    } catch (error) {
-      console.error("[bookings] getStorageSync failed:", error)
+    this.watchBookingAccess()
+    const snapshot = getCached(MY_LIST_KEY, 30000)
+    if (Array.isArray(snapshot) && snapshot.length) {
+      this.applyBookingList(snapshot, { initialLoading: false, loading: false, loadFailed: false, page: 0, hasMore: true })
+      this._lastBookingsLoadedAt = 0
     }
+  },
 
-    this._unsubscribeNetwork = onNetworkReconnect(() => {
-      if (this.data.loadFailed) {
-        this.loadList()
-      }
+  watchBookingAccess() {
+    if (this._stopBookingAccessWatch) return
+    this._stopBookingAccessWatch = onCacheInvalidation(MY_LIST_KEY, context => {
+      if (!context || !context.accessLost) return
+      // Also purge hidden pages and pending callbacks. A subsequent network
+      // failure must never restore a snapshot that the server has rejected.
+      this._bookingCancelSerial = Number(this._bookingCancelSerial || 0) + 1
+      this.clearBookingCancelTimer()
+      this._pendingBookingCancelFeedback = ""
+      this._preserveBookingCancelResult = false
+      this._lastBookingsLoadedAt = 0
+      this.finishBookingsLoadEffects()
+      this.applyState({
+        initialLoading: false, loading: false, loadFailed: true,
+        loadErrorText: "预约信息已失效，请重新加载",
+        list: [], visibleList: [], listSummary: buildListSummary([]), page: 0, hasMore: false
+      })
     })
   },
 
@@ -110,7 +136,8 @@ Page(themedPage({
       this._pendingBookingCancelFeedback = ""
       wx.showToast({ title, icon: "none" })
     }
-    if (this._bookingCancelTimer || (this.data.loading && !(this._bookingsNeedRefresh && this._bookingsLoadTimer))) {
+    if (this._bookingRevision !== getCacheRevision("booking:")) this._bookingsNeedRefresh = true
+    if (this._bookingCancelTimer || (this.data.loading && !(this._bookingsNeedRefresh && this.controller && this.controller.isReading("myList")))) {
       return
     }
     const now = Date.now()
@@ -142,27 +169,17 @@ Page(themedPage({
   },
 
   onUnload() {
-    cancelPageNativeActions(this)
-    if (typeof this._unsubscribeNetwork === "function") {
-      this._unsubscribeNetwork()
-      this._unsubscribeNetwork = null
-    }
-    this._bookingsRequestId = Number(this._bookingsRequestId || 0) + 1
+    if (this._stopBookingAccessWatch) this._stopBookingAccessWatch()
+    this._stopBookingAccessWatch = null
+    disposePageController(this)
     this._bookingCancelSerial = Number(this._bookingCancelSerial || 0) + 1
     this._pendingBookingCancelFeedback = ""
     this.finishBookingsLoadEffects()
     this.clearBookingCancelTimer()
-    if (this._perf && typeof this._perf.dispose === 'function') {
-      try {
-        this._perf.dispose();
-      } catch (error) {
-        console.error("[bookings] perf dispose failed:", error)
-      }
-    }
   },
 
   finishBookingsLoadEffects() {
-    this.clearBookingsLoadTimer()
+    if (this.controller) this.controller.cancelRead("myList")
     if (typeof this._bookingsLoadDone === "function") {
       const done = this._bookingsLoadDone
       this._bookingsLoadDone = null
@@ -184,8 +201,6 @@ Page(themedPage({
     const append = Boolean(input && input.append)
     const keepExisting = append || Boolean(this._preserveBookingCancelResult)
     const nextPage = append ? this.data.page + 1 : 0
-    const requestId = Number(this._bookingsRequestId || 0) + 1
-    this._bookingsRequestId = requestId
     this.finishBookingsLoadEffects()
 
     if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
@@ -216,23 +231,12 @@ Page(themedPage({
       loadFailed: false
     })
 
-    let settled = false
-    const finishRequest = () => {
-      if (settled || requestId !== this._bookingsRequestId) {
-        return false
-      }
-      settled = true
-      this.finishBookingsLoadEffects()
-      return true
-    }
+    const controller = getPageController(this)
+    this.watchBookingAccess()
+    this._bookingRevision = getCacheRevision("booking:")
     const handleFailure = (message) => {
-      if (!finishRequest()) {
-        return
-      }
-      if (isPageCurrent(this)) wx.showToast({
-        title: "加载失败",
-        icon: "none"
-      })
+      this.finishBookingsLoadEffects()
+      controller.showToast("加载失败")
       this.applyState({
         initialLoading: false,
         loading: false,
@@ -246,90 +250,76 @@ Page(themedPage({
       })
     }
 
-    this._bookingsLoadTimer = setTimeout(() => {
-      handleFailure("预约列表加载超时，请检查网络后重试")
-    }, BOOKINGS_LOAD_TIMEOUT_MS)
+    const accept = result => {
+      this.finishBookingsLoadEffects()
+      if (this._bookingRevision !== getCacheRevision("booking:")) {
+        this.applyState({ loading: false })
+        if (isPageCurrent(this)) this.loadList()
+        return
+      }
+      if (!result || !result.ok) {
+        if (accessDenied(result)) {
+          invalidateCachePrefix("booking:", { accessLost: true })
+          return
+        }
+        if (isPageCurrent(this)) wx.showToast({
+          title: formatToastTitle(result && result.message, "加载失败"),
+          icon: "none"
+        })
+        this.applyState({
+          initialLoading: false,
+          loading: false,
+          loadFailed: true,
+          loadErrorText: (result && result.message) || "预约列表加载失败，请稍后重试",
+          list: keepExisting ? this.data.list : [],
+          visibleList: keepExisting ? this.data.visibleList : [],
+          listSummary: keepExisting ? this.data.listSummary : buildListSummary([]),
+          page: keepExisting ? this.data.page : 0,
+          hasMore: keepExisting ? this.data.hasMore : false
+        })
+        return
+      }
 
-    const requestOptions = {
+      const rawList = Array.isArray(result.list) ? result.list : []
+      const list = rawList.map((item) => {
+        const vehicleIdentity = buildVehicleDisplayIdentity(item.vehicleName)
+        return {
+          ...item,
+          ...vehicleIdentity,
+          vehicleReference: item.vehicleReference || vehicleIdentity.vehicleReference,
+          journeySpanText: formatDateSpan(item.startDate, item.endDate, { fallback: "待确认" }),
+          ...bookingState(item.status)
+        }
+      })
+      const nextList = append ? this.data.list.concat(list) : list
+      if (!append) {
+        this._preserveBookingCancelResult = false
+        this._lastBookingsLoadedAt = Date.now()
+        setCache(MY_LIST_KEY, nextList)
+      }
+      this.applyBookingList(nextList, {
+        page: Number.isInteger(result.page) ? result.page : nextPage,
+        hasMore: Boolean(result.hasMore),
+        initialLoading: false,
+        loading: false,
+        loadFailed: false
+      })
+    }
+    controller.read("myList", {
       name: "bookingMyList",
       data: {
         page: nextPage,
         pageSize: this.data.pageSize
       },
-      success: (res) => {
-        if (!finishRequest()) {
-          return
-        }
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok) {
-          if (isPageCurrent(this)) wx.showToast({
-          title: formatToastTitle(result && result.message, "加载失败"),
-            icon: "none"
-          })
-          this.applyState({
-            initialLoading: false,
-            loading: false,
-            loadFailed: true,
-            loadErrorText: (result && result.message) || "预约列表加载失败，请稍后重试",
-            list: keepExisting ? this.data.list : [],
-            visibleList: keepExisting ? this.data.visibleList : [],
-            listSummary: keepExisting ? this.data.listSummary : buildListSummary([]),
-            page: keepExisting ? this.data.page : 0,
-            hasMore: keepExisting ? this.data.hasMore : false
-          })
-          return
-        }
-
-        const rawList = Array.isArray(result.list) ? result.list : []
-        const list = rawList.map((item) => {
-          const vehicleIdentity = buildVehicleDisplayIdentity(item.vehicleName)
-          return {
-            ...item,
-            ...vehicleIdentity,
-            vehicleReference: item.vehicleReference || vehicleIdentity.vehicleReference,
-            statusText: mapStatusText(item.status),
-            statusClass: mapStatusClass(item.status),
-            canCancel: canCancelBooking(item.status),
-            statusGuidance: buildStatusGuidance(item.status),
-            journeyProgress: buildJourneyProgress(item.status)
-          }
-        })
-        const nextList = append ? this.data.list.concat(list) : list
-        if (!append) this._preserveBookingCancelResult = false
-        if (!append && typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
-          try {
-            wx.setStorageSync("bookings_last_snapshot", nextList)
-          } catch (error) {
-            console.error("[bookings] setStorageSync failed:", error)
-          }
-        }
-        this.applyBookingList(nextList, {
-          page: Number.isInteger(result.page) ? result.page : nextPage,
-          hasMore: Boolean(result.hasMore),
-          initialLoading: false,
-          loading: false,
-          loadFailed: false
-        })
-      },
-      fail: (error) => {
-        handleFailure((error && (error.errMsg || error.message)) || "预约列表加载失败，请稍后重试")
+      timeoutMs: BOOKINGS_LOAD_TIMEOUT_MS,
+      onSuccess: accept,
+      onFailure: (error = {}) => {
+        if (error.ok === false) return accept(error)
+        handleFailure(error.code === "TIMEOUT" ? "预约列表加载超时，请检查网络后重试" : error.errMsg || error.message)
       }
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure((error && (error.errMsg || error.message)) || "预约列表加载失败，请稍后重试")
-    }
+    })
   },
 
-  clearBookingsLoadTimer() {
-    if (!this._bookingsLoadTimer) {
-      return
-    }
-    clearTimeout(this._bookingsLoadTimer)
-    this._bookingsLoadTimer = null
-  },
 
   applyBookingList(list, options) {
     const input = options && typeof options === "object" ? options : {}
@@ -359,7 +349,6 @@ Page(themedPage({
     if (typeof input.loadFailed !== "undefined") {
       patch.loadFailed = input.loadFailed
     }
-    this._lastBookingsLoadedAt = Date.now()
     this.applyState(patch)
   },
 
@@ -401,13 +390,14 @@ Page(themedPage({
     }
 
     const current = this.data.list.find((item) => item.id === id)
+    const revision = getCacheRevision("booking:")
     this._bookingsNeedRefresh = true
 
     const action = beginPageNativeAction(this)
     wx.navigateTo({
       url: `/pages/booking-detail/booking-detail?id=${id}`,
       success: (res) => {
-        if (!isPageNativeActionActive(this, action)) {
+        if (!isPageNativeActionActive(this, action) || revision !== getCacheRevision("booking:")) {
           return
         }
         if (current && res && res.eventChannel) {
@@ -438,16 +428,18 @@ Page(themedPage({
       requireCurrent: true,
       exclusiveKey: "booking-cancel-confirmation"
     })
+    const revision = getCacheRevision("booking:")
     let confirmationSettled = false
     wx.showModal({
-      title: "取消预约",
-      content: "已完成的预约不可取消。确认取消当前预约吗？",
+      title: "确定取消预约？",
+      content: buildCancellationMessage(this.data.list.find(item => item.id === id)),
+      cancelText: "保留预约",
       confirmText: "确认取消",
       confirmColor: "#d46868",
       success: (res) => {
         if (confirmationSettled) return
         confirmationSettled = true
-        if (!isPageNativeActionActive(this, action) || !res || !res.confirm) {
+        if (!isPageNativeActionActive(this, action) || revision !== getCacheRevision("booking:") || !res || !res.confirm) {
           return
         }
 
@@ -509,11 +501,19 @@ Page(themedPage({
       name: "bookingCancel",
       data: { id: bookingId },
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }
         const result = res && res.result ? res.result : null
         if (!result || !result.ok) {
+          if (accessDenied(result)) {
+            this.watchBookingAccess()
+            invalidateCachePrefix("booking:", {
+              accessLost: true,
+              bookingId: result.code === "NOT_FOUND" ? bookingId : undefined
+            })
+          }
           const title = formatToastTitle(result && result.message, "取消失败")
           if (isPageCurrent(this)) wx.showToast({
             title,
@@ -528,18 +528,11 @@ Page(themedPage({
 
         const nextList = this.data.list.map((item) => item.id === bookingId ? {
           ...item,
-          status: "cancelled",
-          statusText: mapStatusText("cancelled"),
-          statusClass: mapStatusClass("cancelled"),
-          canCancel: false,
-          statusGuidance: buildStatusGuidance("cancelled"),
-          journeyProgress: buildJourneyProgress("cancelled")
+          ...bookingState("cancelled")
         } : item)
         this._preserveBookingCancelResult = true
         this.applyBookingList(nextList, { loading: false })
-        if (typeof wx.setStorageSync === "function") {
-          try { wx.setStorageSync("bookings_last_snapshot", nextList.slice(0, this.data.pageSize || 20)) } catch (error) {}
-        }
+        setCache(MY_LIST_KEY, nextList.slice(0, this.data.pageSize || 20))
         if (!isPageCurrent(this)) {
           this._pendingBookingCancelFeedback = "预约已取消"
           this._bookingsNeedRefresh = true

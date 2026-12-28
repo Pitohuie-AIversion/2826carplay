@@ -92,4 +92,4 @@ function normalizeServiceConfig(input) {
   return result
 }
 
-module.exports = { SERVICE_TEXT_LIMITS, HUB_TEXT_LIMITS, HUB_TYPES, MAX_SERVICE_HUBS, MAX_CITIES, MAX_CITY_LENGTH, isCustomerServiceCorpId, isCustomerServiceUrl, validateCityOptions, validateServiceConfig, normalizeServiceConfig }
+module.exports = { SERVICE_TEXT_LIMITS, HUB_TEXT_LIMITS, HUB_TYPES, MAX_SERVICE_HUBS, MAX_CITIES, MAX_CITY_LENGTH, isPhone, isCustomerServiceCorpId, isCustomerServiceUrl, validateCityOptions, validateServiceConfig, normalizeServiceConfig }

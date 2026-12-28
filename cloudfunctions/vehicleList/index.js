@@ -87,6 +87,9 @@ function hasCapability(record, capability) {
   if (capability === "vehicle_manage") {
     return merged.includes("vehicle_manage") || merged.includes("vehicle_manager")
   }
+  if (capability === "booking_manage") {
+    return merged.includes("booking_manage") || merged.includes("booking_manager")
+  }
 
   return false
 }
@@ -201,24 +204,20 @@ function buildDashboardStats(list) {
   }
 }
 
+const { archiveDates } = require("./archiveDates")
+
 function buildArchiveHealth(item) {
   const source = item && typeof item === "object" ? item : {}
+  const { materialsUpdatedDate, inspectionDate, lastUpdatedDate, freshnessDays } = archiveDates(source)
   const requiredValues = [
-    source.publicMaterialsUpdatedDate,
-    source.publicInspectionDate,
+    materialsUpdatedDate,
+    inspectionDate,
     source.publicInspectionSummary,
     source.publicExteriorSummary,
     source.publicInsuranceSummary,
     source.publicAssistanceSummary
   ].map((value) => String(value || "").trim())
   const missingCount = requiredValues.filter((value) => !value).length
-  const timestamps = [source.publicMaterialsUpdatedDate, source.publicInspectionDate]
-    .map((value) => new Date(`${String(value || "").trim()}T00:00:00+08:00`).getTime())
-    .filter((value) => Number.isFinite(value))
-  const latestTimestamp = timestamps.length ? Math.max(...timestamps) : 0
-  const freshnessDays = latestTimestamp
-    ? Math.max(0, Math.floor((Date.now() - latestTimestamp) / (24 * 60 * 60 * 1000)))
-    : null
   let status = "current"
   let statusText = "资料已复核"
   if (missingCount) {
@@ -236,7 +235,7 @@ function buildArchiveHealth(item) {
     statusText,
     missingCount,
     freshnessDays,
-    lastUpdatedDate: String(source.publicMaterialsUpdatedDate || source.publicInspectionDate || "")
+    lastUpdatedDate
   }
 }
 
@@ -350,8 +349,12 @@ exports.main = async (event) => {
   try {
     if (event && ["webReadVehicles", "webReadVehicleSchedule", "webReadFleetOverview"].includes(event.action)) {
       const { uid, isAnonymous } = cloudbase.init({ env: cloudbase.SYMBOL_CURRENT_ENV }).auth().getUserInfo()
-      if (typeof uid !== "string" || !uid || isAnonymous || uid !== process.env.WEB_VEHICLE_READER_UID) {
-        return vehicleUtils.createError("FORBIDDEN", "当前账号没有车辆只读权限")
+      const reader = typeof uid === "string" && uid && isAnonymous === false && uid === process.env.WEB_VEHICLE_READER_UID
+      if (!reader) {
+        const role = event.webAdmin === true ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+        if (!hasCapability(role, "vehicle_manage") && !hasCapability(role, "booking_manage")) {
+          return vehicleUtils.createError("FORBIDDEN", "当前账号没有车辆只读权限")
+        }
       }
       if (event.action === "webReadVehicleSchedule") return await require('./webSchedule').readSchedule(db, event)
       if (event.action === "webReadFleetOverview") {

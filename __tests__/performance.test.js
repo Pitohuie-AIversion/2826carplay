@@ -1,4 +1,4 @@
-const { createPerformanceHelpers } = require("../shared/performance")
+const { createPerformanceHelpers } = require("../shared/core/performance")
 
 describe("batched state matches setData semantics", () => {
   let ticks, page, perf

@@ -492,7 +492,7 @@ async function runDeployment(args = process.argv) {
     console.log(colorize("▶ [4/4] 检查并部署 Web 运营指挥中心大屏到静态托管 CDN...", "bold"));
     const hostRes = deployWebAdminHosting(envId, isDryRun);
     if (isDryRun) {
-      console.log(colorize("✔ 静态托管就绪：web-admin/index.html（真实车辆只读大盘）", "gray"));
+      console.log(colorize("✔ 静态托管就绪：web-admin/index.html（桌面运营工作台，发布前请核对 Web 角色绑定与配套云函数）", "gray"));
       console.log(`  预览目标: https://${envId}-1451689651.tcloudbaseapp.com/`);
     } else {
       if (hostRes.ok) {

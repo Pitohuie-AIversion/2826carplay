@@ -121,26 +121,30 @@ function touchMeta(url) {
   saveCacheMeta()
 }
 
-function removeCacheEntry(url) {
+function removeCacheEntries(urls) {
+  if (!urls.length) return
   loadUrlMap()
   loadCacheMeta()
-  const localPath = urlMap[url]
-  delete urlMap[url]
-  delete cacheMeta[url]
+  const confirmed = loadConfirmedUrls()
+  const paths = new Set()
+  urls.forEach((url) => {
+    if (urlMap[url]) paths.add(urlMap[url])
+    delete urlMap[url]
+    delete cacheMeta[url]
+    memoryCache.delete(url)
+    confirmed.delete(url)
+  })
+  // Multiple URLs can share a saved file. Only unlink its last reference.
+  Object.values(urlMap).forEach((path) => paths.delete(path))
+  paths.forEach((path) => confirmed.delete(path))
   saveUrlMap()
   saveCacheMeta()
-  memoryCache.delete(url)
-  if (confirmedUrls) {
-    confirmedUrls.delete(url)
-    if (localPath) confirmedUrls.delete(localPath)
-    saveConfirmedUrls()
-  }
-  removeUnreferencedFile(localPath)
+  saveConfirmedUrls()
+  paths.forEach(removeLocalFile)
 }
 
-function removeUnreferencedFile(localPath) {
-  loadUrlMap()
-  if (localPath && !Object.values(urlMap).includes(localPath)) {
+function removeLocalFile(localPath) {
+  if (localPath) {
     try {
       if (typeof wx !== "undefined") {
         if (typeof wx.removeSavedFile === "function") {
@@ -173,8 +177,7 @@ function evictIfNeeded() {
       lastAccessedAt: Number((cacheMeta[url] && cacheMeta[url].lastAccessedAt) || 0)
     }))
     .sort((a, b) => a.lastAccessedAt - b.lastAccessedAt)
-  const toRemove = sorted.slice(0, urls.length - MAX_LOCAL_CACHE)
-  toRemove.forEach((item) => removeCacheEntry(item.url))
+  removeCacheEntries(sorted.slice(0, urls.length - MAX_LOCAL_CACHE).map((item) => item.url))
 }
 
 function isCloudUrl(url) {
@@ -337,7 +340,7 @@ function executeDownload(url, options) {
           success: (saveRes) => {
             const savedPath = saveRes.savedFilePath
             if (settled || options.generation !== cacheGeneration) {
-              removeUnreferencedFile(savedPath)
+              if (!Object.values(loadUrlMap()).includes(savedPath)) removeLocalFile(savedPath)
               finish(false, new Error("image cache cleared"))
               return
             }
@@ -434,7 +437,7 @@ function resolveImage(url, options) {
       touchMeta(url)
       return Promise.resolve({ localPath: savedPath, cached: true, local: true })
     }
-    removeCacheEntry(url)
+    removeCacheEntries([url])
   }
 
   if (pendingDownloads.has(url)) {
@@ -473,7 +476,7 @@ function getCachedPath(url) {
       touchMeta(url)
       return saved
     }
-    removeCacheEntry(url)
+    removeCacheEntries([url])
   }
   return url
 }
@@ -484,13 +487,11 @@ function clearExpiredCache(maxAgeMs) {
   const now = Date.now()
   const maxAge = Number(maxAgeMs) || 7 * 24 * 60 * 60 * 1000
   const urls = Object.keys(urlMap || {})
-  urls.forEach((url) => {
+  removeCacheEntries(urls.filter((url) => {
     const meta = cacheMeta[url] || {}
     const last = Number(meta.lastAccessedAt || meta.createdAt || 0)
-    if (last && now - last > maxAge) {
-      removeCacheEntry(url)
-    }
-  })
+    return last && now - last > maxAge
+  }))
 }
 
 function clearAllCache() {
@@ -499,12 +500,15 @@ function clearAllCache() {
   downloadQueue = []
   queued.forEach((item) => item.reject(new Error("image cache cleared")))
   pendingDownloads.clear()
-  loadUrlMap()
-  const urls = Object.keys(urlMap || {})
-  urls.forEach((url) => removeCacheEntry(url))
+  const paths = new Set(Object.values(loadUrlMap()))
+  urlMap = {}
+  cacheMeta = {}
   memoryCache.keys().forEach((key) => memoryCache.delete(key))
   loadConfirmedUrls().clear()
+  saveUrlMap()
+  saveCacheMeta()
   saveConfirmedUrls()
+  paths.forEach(removeLocalFile)
 }
 
 function getCacheStats() {
@@ -557,9 +561,9 @@ function unmarkImageLoaded(url) {
   }
   // An existing file can still fail image decoding; a retry must download it again.
   loadUrlMap()
-  Object.keys(urlMap).filter((key) => key === url || urlMap[key] === url)
-    .forEach((key) => removeCacheEntry(key))
-  saveConfirmedUrls()
+  const keys = Object.keys(urlMap).filter((key) => key === url || urlMap[key] === url)
+  if (keys.length) removeCacheEntries(keys)
+  else saveConfirmedUrls()
 }
 
 module.exports = {

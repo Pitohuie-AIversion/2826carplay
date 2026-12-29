@@ -1,4 +1,4 @@
-jest.mock("../shared/analytics", () => ({ trackEvent: jest.fn() }))
+jest.mock("../shared/services/analytics", () => ({ trackEvent: jest.fn() }))
 
 function loadPage(route) {
   let definition

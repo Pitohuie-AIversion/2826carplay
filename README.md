@@ -1,5 +1,15 @@
 # 爱迦租车微信小程序
 
+查看[从选车到预约的设计说明](docs/design/README.md)，或直接对照[浅色](docs/design/booking-flow-light.png)、[深色](docs/design/booking-flow-dark.png)和[窄屏](docs/design/booking-flow-compact.png)三组本地预览。
+
+车辆详情另有[交付与保障说明预览](docs/design/delivery-terms.png)，可对照已填写、未配置和读取失败时的显示与操作。[我的预约预览](docs/design/my-bookings.png)展示顾客如何核对报价、确认行程与查看取消记录。
+
+## 当前改版与验收
+
+车库与车辆详情同在主包。预约管理、管理详情和顾问工作台移入 `pages-admin`，站外保存的这三类入口也需替换路径。公开车辆列表与通用规则支持本地预览和后台刷新。含联系信息的预约列表与详情只在内存中短暂复用，启动时清除旧版对应快照。管理员未提交的交接记录单独保留 24 小时，恢复需重新验证权限、订单和阶段。
+
+本地版本尚待部署。见[配套云函数与双身份流程](PHASE16_DEPLOY_AND_ACCEPTANCE.md)、[桌面端权限设置](web-admin/README.md)和[运营证据清单](docs/phase-readiness.md)。`npm run quality:gate` 检查工程质量，`npm run check:readiness -- scratch/phase-readiness.json` 单独核对实测记录与履约样本。Phase 17 交易功能仍未开启。
+
 ## 状态更新
 
 - 顾客确认报价前可在弹窗核对报价版本和合计；押金按该版说明另行核对，未注明时提示联系顾问。确认成功仅保留档期，不代表付款或签约。
@@ -115,10 +125,10 @@
 - “我的权限”、角色列表和权限保存检查使用独立数据库字段白名单，不读取角色创建人、更新人等内部审计字段；权限接口不再返回当前 OpenID
 - 历史本地回归记录（2026-10-27，Node.js 24.11.0）：`195 suites / 3130 tests` (100% PASS)，9 阶段 `quality:gate` 全部通过。当前发布须重新运行 `npm run quality:gate`，记录本次 Jest、点击和图片/缓存仿真的实际结果。
 - 云端部署辅助：`scripts/deployAll.js`（`npm run cloud:deploy` 默认演练，`npm run cloud:deploy:apply` 正式执行）按代码与规格指纹增量部署 57 个云函数，并发布 Web 运营后台静态页；安全规则只校验本地文件并输出人工步骤，不会自动下发。指纹记录仅保存在本机，不代表云端实际版本
-- 正式[运营指挥中心](web-admin/index.html) 使用 CloudBase 用户名密码登录。全队概览通过 `webReadFleetOverview` 一次聚合所有车辆，展示统计时间及在用、闲置、维修、停用、未知五类数量；缺失或未识别的状态不视作闲置。列表每批最多 50 辆，点击指标、搜索和排序只影响已加载记录，不重新统计。主动刷新会重新读取全队数字与列表首页；统计失败不会显示成零。日租金支持升降序，缺价排最后。网关监控、拨测、日志和对账未接入。服务端 `vehicleList` 使用原有 `WEB_VEHICLE_READER_UID` 校验，不开放数据库权限。仿真工作台 `web-admin/demo.html` 不发布。
+- [桌面运营工作台](web-admin/README.md) 使用 CloudBase Web SDK 登录。原只读账号可以查看车辆及排期。运营人员需在服务端绑定唯一身份并通过角色权限校验，才能审核报价、管理档期、查看日志或导出 CSV。上线前按工作台说明更新索引和云函数，仿真页面不发布。
 - 区分同款车：表格在车型下方显示云端车辆记录 ID（不是车牌号）。在已加载车辆中搜索时，完整 ID 精确匹配优先，区分大小写；车型关键字忽略大小写和空格。状态筛选对两种搜索均生效。
-- 单车排期：点击车辆行的「查看排期」可查看从北京时间今天起的 7 天，也可指定最多 90 天（含首尾）。查询只读取该车辆的逐日占用锁，合并连续日期；不读取预约详情、不锁车。无占用记录不等于可租，读失败不会显示为空闲。此功能需先发布新版 `vehicleList` 再更新网页。
-- 发布顺序：在目标环境启用用户名密码登录、核对 Web 安全域名；如果环境要求 Publishable Key，在网页的 `cloudbase-publishable-key` meta 标签填入该环境的**可发布密钥**（不能是 SecretKey、私钥或管理员令牌）。核对 `cloudbaserc.json` 的 `vehicleList.envVariables` 后，运行 `tcb fn deploy vehicleList -e cloud1-d8gtmns36320e045e`，再运行 `npm run cloud:admin:deploy -- --apply`。验收时分别用授权账号和无权限账号登录；后者必须看不到车辆，查询失败不得显示演示数据。
+- 单车排期：点击车辆行的「查看排期」可查看从北京时间今天起的 7 天，也可指定最多 90 天（含首尾）。查询只读取该车辆的逐日占用锁，合并连续日期；不读取预约详情、不锁车。无占用记录不等于可租，读失败不会显示为空闲。
+- 依照[工作台发布流程](web-admin/README.md)配置安全域名、登录方式和角色索引，部署 11 个配套函数，核验未授权请求被拒，再绑定角色、联调权限并发布页面。
 - 2026-10-27 历史仿真记录：`374 / 374` 项模拟点击 (100% PASS)；图片预加载与缓存恢复仿真 `30 / 30` 项通过，真机验收另行记录
 - 主包源码估算须小于 `1.5 MiB`，且不能包含未使用的 JS；发布时以微信开发者工具「代码质量」的编译结果为准。
 - 代码发布合规体检：业务源码 0 条 `console.log` / `debugger` 调试语句
@@ -238,10 +248,10 @@ pages/privacy-request/*     个人信息申请
 pages/operations-overview/* 运营概览
 pages/analytics-manage/*    数据分析
 pages/booking-calendar/*    预约日历
-pages/booking-workbench/*   待协调工作台
+pages-admin/booking-workbench/*   待协调工作台
 pages/system-health/*       上线检查
 pages/vehicle-manage/*      车辆管理
-pages/booking-manage/*      预约管理
+pages-admin/booking-manage/*      预约管理
 pages/privacy-request-manage/* 隐私申请处理
 pages/privacy-data-inventory/* 隐私相关数据清单
 security-rules/*            生产安全规则与配置说明
@@ -433,41 +443,41 @@ pages/garage/garage
 
 ### 页面架构清单（27 个页面，以 `app.json` 为准）
 
-#### 1. 主包（9 页）
+#### 1. 主包（6 页）
 
 - `pages/garage/garage`: 首页车辆展示、智能搜索、多维分类与可用性筛选。
-- `pages/booking-detail/booking-detail`: 预约详情、不可变正式报价查看/核对、四角照片交接留证。
-- `pages/booking-calendar/booking-calendar`: 车辆真实按日档期锁定与特殊日期浮动价规查看。
-- `pages/booking-manage-detail/booking-manage-detail`: 顾问预约处理、报价草稿编辑/下发与流转备注。
-- `pages/booking-workbench/booking-workbench`: 顾问智能调度待办工作台、超时与异常号码提醒。
-- `pages/content-page/content-page`: 场景化自驾路书、内容指南、客服关联与受控分享。
-- `pages/favorites/favorites`: 用户车辆收藏夹、“只看可预约”偏好记忆与快速意向直达。
-- `pages/privacy-request/privacy-request`: 个人信息保护法 (PIPL) 用户数据查询、更正、删除申请单。
 - `pages/mine/mine`: 个人中心、资产入口、网点客服、运营后台根据权限动态开放。
+- `pages/favorites/favorites`: 用户车辆收藏夹、“只看可预约”偏好记忆与快速意向直达。
+- `pages/booking-detail/booking-detail`: 预约详情、不可变正式报价查看/核对、四角照片交接留证。
+- `pages/content-page/content-page`: 场景化自驾路书、内容指南、客服关联与受控分享。
+- `pages/car-detail/car-detail`: 车辆档案、性能参数与租赁条款。
 
 #### 2. 按需加载的单页分包（4 个分包，各 1 页）
 
-- `pages/car-detail/car-detail`: 车辆档案、性能参数与租赁条款。
 - `pages/booking/booking`: 意向预约填写、网点选择与日期区间试算。
 - `pages/bookings/bookings`: 我的预约列表与状态追踪。
-- `pages/booking-manage/booking-manage`: 管理端预约检索、筛选与排期冲突预警。
+- `pages/privacy-request/privacy-request`: 个人信息保护法 (PIPL) 用户数据查询、更正、删除申请单。
+- `pages/booking-calendar/booking-calendar`: 车辆真实按日档期锁定与特殊日期浮动价规查看。
 
-#### 3. 管理分包（`pages-admin`，14 页）
+#### 3. 管理分包（`pages-admin`，17 页）
 
+- `pages-admin/analytics-manage/analytics-manage`: 匿名数据指标统计、热度排行 Top 10 与超期埋点数据清理。
+- `pages-admin/role-manage/role-manage`: 管理员 OpenID 授权、细粒度模块权限分配。
+- `pages-admin/config-manage/config-manage`: 全局系统参数配置、服务时间、客服参数与网点坐标维护。
+- `pages-admin/audit-log-manage/audit-log-manage`: 安全审计日志台账、操作追踪与安全报表 CSV 导出。
+- `pages-admin/error-log-manage/error-log-manage`: 异常错误日志排查、函数调用追踪与错误报表导出。
+- `pages-admin/system-health/system-health`: 系统健康度巡检大体检、集合读写与存储容量自检。
 - `pages-admin/vehicle-manage/vehicle-manage`: 车辆档案台账、状态批量切片与快捷维护入口。
 - `pages-admin/vehicle-create/vehicle-create`: 录入新车辆档案、品牌、车型、基础日租与初始配置。
 - `pages-admin/vehicle-edit/vehicle-edit`: 车辆档案编辑、连租阶梯折扣维护与年检/保养到期日录入。
 - `pages-admin/vehicle-detail-manage/vehicle-detail-manage`: 车辆详情管理、多图批量上传、相册封面设换与文件生命周期管控。
 - `pages-admin/operations-overview/operations-overview`: 运营概览大盘、关键指标卡片、待办异常智能告警跳转。
-- `pages-admin/analytics-manage/analytics-manage`: 匿名数据指标统计、热度排行 Top 10 与超期埋点数据清理。
-- `pages-admin/config-manage/config-manage`: 全局系统参数配置、服务时间、客服参数与网点坐标维护。
-- `pages-admin/role-manage/role-manage`: 管理员 OpenID 授权、细粒度模块权限分配。
-- `pages-admin/system-health/system-health`: 系统健康度巡检大体检、集合读写与存储容量自检。
-- `pages-admin/audit-log-manage/audit-log-manage`: 安全审计日志台账、操作追踪与安全报表 CSV 导出。
-- `pages-admin/error-log-manage/error-log-manage`: 异常错误日志排查、函数调用追踪与错误报表导出。
 - `pages-admin/privacy-request-manage/privacy-request-manage`: 用户隐私权利申请工单审批、脱敏核验与处理。
 - `pages-admin/privacy-data-inventory/privacy-data-inventory`: 用户个人数据台账明细、资产清单查看与导出。
 - `pages-admin/guide-manage/guide-manage`: 攻略草稿编辑、预览、发布与下架。
+- `pages-admin/booking-manage-detail/booking-manage-detail`: 顾问预约处理、报价草稿编辑/下发与流转备注。
+- `pages-admin/booking-manage/booking-manage`: 管理端预约检索、筛选与排期冲突预警。
+- `pages-admin/booking-workbench/booking-workbench`: 顾问智能调度待办工作台、超时与异常号码提醒。
 
 ---
 

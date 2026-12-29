@@ -7,10 +7,10 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const BATCH_SIZE = 100
 const MAX_SCAN_RECORDS = 1000
-const MAX_PRICE_RULES = 2000
+const { readDocument, readActivePrices } = require("./priceRuleScan")
 const MAX_RANGE_DAYS = 90
 const INQUIRY_STATUSES = ["pending", "contacted", "quoted", "adjustment_requested"]
-const AVAILABILITY_VEHICLE_FIELDS = { status: true, priceDay: true, rentalDiscountTiers: true }
+const AVAILABILITY_VEHICLE_FIELDS = { status: true, priceDay: true, rentalDiscountTiers: true, priceRuleVersion: true }
 
 function createError(code, message, details) {
   const result = { ok: false, code: String(code || "VALIDATION_ERROR"), message: String(message || "参数错误") }
@@ -78,7 +78,7 @@ function documentMissing(error) {
 async function getDayOrNull(id) {
   try {
     const res = await db.collection("vehicle_calendar_days").doc(id).field({ date: true, kind: true, blockId: true }).get()
-    return res && res.data ? res.data : null
+    return readDocument(res, id)
   } catch (error) {
     if (documentMissing(error)) return null
     throw error
@@ -107,20 +107,13 @@ async function queryVehicleInquiries(vehicleId) {
   return { list, truncated: total > MAX_SCAN_RECORDS }
 }
 
-async function queryPriceRules(vehicleId, input) {
-  const list = []
-  for (let offset = 0; offset <= MAX_PRICE_RULES; offset += BATCH_SIZE) {
-    const batchSize = Math.min(BATCH_SIZE, MAX_PRICE_RULES + 1 - list.length)
-    const res = await db.collection("vehicle_price_rules").where({ vehicleId, status: "active" })
-      .field({ label: true, startDate: true, endDate: true, dailyPrice: true, version: true })
-      .orderBy("_id", "asc").skip(offset).limit(batchSize).get()
-    const batch = res && Array.isArray(res.data) ? res.data : []
-    list.push(...batch)
-    if (list.length > MAX_PRICE_RULES) return { error: createError("PRICE_RULES_INCOMPLETE", "价格规则较多，暂无法准确估价，请联系顾问") }
-    if (batch.length < batchSize) break
-  }
-  return { list: list.map((item) => ({ ...item, endDate: String(item.endDate || item.startDate || "") }))
-    .filter((item) => String(item.startDate || "") <= input.endDate && item.endDate >= input.startDate) }
+async function queryPriceRules(vehicleId, input, vehicle) {
+  const list = await readActivePrices(db, vehicleId, {
+    fields: { label: true, startDate: true, endDate: true, dailyPrice: true, version: true }, vehicle
+  })
+  if (!list) return { error: createError("PRICE_RULES_INCOMPLETE", "价格规则暂无法核对，请稍后重试或联系顾问") }
+  return { list: list.map(item => ({ ...item, endDate: item.endDate || item.startDate }))
+    .filter(item => item.startDate <= input.endDate && item.endDate >= input.startDate) }
 }
 
 function buildPriceSummary(baseDailyRate, dates, rules, rentalDiscountTiers) {
@@ -165,7 +158,7 @@ exports.main = async (event) => {
     const validation = validateInput(input)
     if (validation.errors.length) return createError("VALIDATION_ERROR", "参数校验失败", { errors: validation.errors })
     const vehicleRes = await db.collection("vehicles").doc(input.vehicleId).field(AVAILABILITY_VEHICLE_FIELDS).get()
-    const vehicle = vehicleRes && vehicleRes.data ? vehicleRes.data : null
+    const vehicle = readDocument(vehicleRes, input.vehicleId)
     if (!vehicle) return createError("NOT_FOUND", "车辆不存在")
     const vehicleStatus = String(vehicle.status || "").trim()
     if (["maintenance", "retired"].includes(vehicleStatus)) return createError("NOT_AVAILABLE", "车辆维修或已停用，暂不可预约")
@@ -174,7 +167,7 @@ exports.main = async (event) => {
     const [days, inquiryResult, priceRuleResult] = await Promise.all([
       Promise.all(validation.dates.map((date) => getDayOrNull(dayDocumentId(input.vehicleId, date)))),
       queryVehicleInquiries(input.vehicleId),
-      queryPriceRules(input.vehicleId, input)
+      queryPriceRules(input.vehicleId, input, vehicle)
     ])
     if (priceRuleResult.error) return priceRuleResult.error
     const occupiedDays = days.filter(Boolean)

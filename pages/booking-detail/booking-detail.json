@@ -1,1 +1,11 @@
-{"navigationBarTitleText":"预约详情","enablePullDownRefresh":true,"backgroundColor":"@panel","backgroundTextStyle":"@refresh","usingComponents":{"csv-preview":"/components/csv-preview/csv-preview"}}
+{
+  "navigationBarTitleText": "预约详情",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "@panel",
+  "backgroundTextStyle": "@refresh",
+  "usingComponents": {
+    "csv-preview": "/components/csv-preview/csv-preview",
+    "handover-photo-grid": "/components/handover-photo-grid/handover-photo-grid",
+    "quote-breakdown": "/components/quote-breakdown/quote-breakdown"
+  }
+}

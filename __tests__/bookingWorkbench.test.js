@@ -2,9 +2,9 @@ const {
   OVERDUE_MS,
   normalizeBooking,
   buildBookingWorkbench
-} = require("../shared/bookingWorkbench")
+} = require("../pages-admin/bookingWorkbench")
 
-describe("shared/bookingWorkbench", () => {
+describe("pages-admin/bookingWorkbench", () => {
   const now = new Date("2026-08-10T12:00:00.000Z").getTime()
 
   test("汇总优先、候补、协调中和超时待办并按紧急程度排序", () => {

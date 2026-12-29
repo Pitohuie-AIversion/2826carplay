@@ -1,9 +1,9 @@
 function loadAnalytics() {
   jest.resetModules()
-  return require("../shared/analytics")
+  return require("../shared/services/analytics")
 }
 
-describe("shared/analytics", () => {
+describe("shared/services/analytics", () => {
   afterEach(() => {
     jest.useRealTimers()
     delete global.wx

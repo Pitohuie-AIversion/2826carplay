@@ -1,6 +1,7 @@
 const shared = require("../shared")
-const dateUtils = require("../shared/dateUtils")
-const cloudClient = require("../pages-admin/cloudClient")
+const dateUtils = require("../shared/core/dateUtils")
+const admin = require("../pages-admin/index")
+const cloudClient = admin.cloudClient
 const pageController = require("../shared/pageController")
 
 describe("Architecture & Modular Facade", () => {
@@ -16,7 +17,8 @@ describe("Architecture & Modular Facade", () => {
     expect(typeof shared.core.dateUtils.calculateRentalDays).toBe("function")
 
     // 服务层
-    expect(typeof shared.services.cloudClient.callCloud).toBe("function")
+    expect(shared.services.cloudClient).toBeUndefined()
+    expect(typeof admin.cloudClient.callCloud).toBe("function")
     expect(typeof shared.services.cloudReadRequest.requestCloudRead).toBe("function")
 
     // 领域层
@@ -32,7 +34,7 @@ describe("Architecture & Modular Facade", () => {
   test("shared 根导出高频工具便捷访问", () => {
     expect(typeof shared.createPerformanceHelpers).toBe("function")
     expect(typeof shared.activatePageNativeActions).toBe("function")
-    expect(typeof shared.callCloud).toBe("function")
+    expect(typeof admin.callCloud).toBe("function")
     expect(typeof shared.calculateRentalDays).toBe("function")
     expect(typeof shared.formatToastTitle).toBe("function")
     expect(typeof shared.createPageController).toBe("function")
@@ -62,10 +64,10 @@ describe("Architecture & Modular Facade", () => {
     expect(typeof shared.formatMonthDay).toBe("function")
     expect(typeof shared.maskPhone).toBe("function")
     expect(typeof shared.formatPriceDayText).toBe("function")
-    expect(typeof shared.buildVehicleFormProgress).toBe("function")
-    expect(typeof shared.cleanVehicleTextInput).toBe("function")
-    expect(typeof shared.cleanPerformanceValue).toBe("function")
-    expect(typeof shared.getClearOptionalFieldPatch).toBe("function")
+    expect(typeof admin.buildVehicleFormProgress).toBe("function")
+    expect(typeof admin.cleanVehicleTextInput).toBe("function")
+    expect(typeof admin.cleanPerformanceValue).toBe("function")
+    expect(typeof admin.getClearOptionalFieldPatch).toBe("function")
   })
 })
 
@@ -396,7 +398,7 @@ describe("Page Controller & Lifecycle Guard (pageController)", () => {
 })
 
 describe("Vehicle Display Labels & Options (vehicleLabels)", () => {
-  const vehicleLabels = require("../shared/vehicleLabels")
+  const vehicleLabels = require("../shared/domains/vehicleLabels")
 
   test("各枚举及样式字典完整导出", () => {
     expect(vehicleLabels.STATUS_LABEL_MAP.active).toBe("在用")
@@ -435,7 +437,7 @@ describe("Vehicle Display Labels & Options (vehicleLabels)", () => {
 })
 
 describe("Privacy Domain Model (privacy)", () => {
-  const privacy = require("../shared/privacy")
+  const privacy = require("../shared/domains/privacy")
 
   test("隐私权利类型与状态字典完整性", () => {
     expect(privacy.PRIVACY_TYPES).toEqual(["access", "correction", "deletion"])
@@ -472,7 +474,7 @@ describe("Privacy Domain Model (privacy)", () => {
 })
 
 describe("Booking Status & Coordination (bookingStatus)", () => {
-  const bookingStatus = require("../shared/bookingStatus")
+  const bookingStatus = require("../shared/domains/bookingStatus")
 
   test("优先级与协调进度选项和字典完整", () => {
     expect(bookingStatus.STATUS_OPTIONS.length).toBe(8)
@@ -504,7 +506,7 @@ describe("Booking Status & Coordination (bookingStatus)", () => {
 })
 
 describe("UI Feedback & Data Normalization (uiFeedback)", () => {
-  const uiFeedback = require("../shared/uiFeedback")
+  const uiFeedback = require("../shared/core/uiFeedback")
 
   test("calculateRatioSegments 使用最大余额法分配百分比且总和为100%", () => {
     // 边界情况：空数组或非数组

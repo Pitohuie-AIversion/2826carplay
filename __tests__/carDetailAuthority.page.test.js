@@ -1,4 +1,4 @@
-jest.mock("../shared/analytics", () => ({ trackEvent: jest.fn() }))
+jest.mock("../shared/services/analytics", () => ({ trackEvent: jest.fn() }))
 
 async function flushPromises() {
   for (let index = 0; index < 6; index += 1) await Promise.resolve()
@@ -39,6 +39,55 @@ describe("car detail authoritative state and poster lifecycle", () => {
   })
 
   const car = (id) => ({ id, name: id, status: "available", images: [], priceDay: 500 })
+
+  function calendar() {
+    const { getChinaToday, addDays } = require("../shared/core/dateUtils")
+    const today = getChinaToday()
+    return Array.from({ length: 47 }, (_, index) => ({
+      date: addDays(today, index), occupied: index === 5, dailyRate: index === 1 ? 800 : 500, special: index === 1
+    }))
+  }
+
+  test("47 days share one detail read, adjust the estimate and clear on degraded refresh", () => {
+    page.loadCarDetail("a")
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ name: "vehiclePublicDetail", data: { id: "a", includeCalendar: true } })
+    const days = calendar()
+    requests[0].success({ result: { ok: true, car: car("a"), calendar: days } })
+    const visible = page.data.calendarCells.filter(cell => !cell.empty)
+    expect(visible).toHaveLength(47)
+    expect(visible[1]).toMatchObject({ rateText: "800", special: true })
+    expect(visible[5]).toMatchObject({ rateText: "占用", hasBlocked: true })
+    page.handleTrialDaysChange({ currentTarget: { dataset: { days: 3 } } })
+    expect(page.data.trialPricing.originalTotal).toBe(1800)
+    page.handleTrialDaysChange({ currentTarget: { dataset: { days: 7 } } })
+    expect(page.data.trialPricing.rateText).toBe("含不可用日期")
+    page.loadCarDetail("a")
+    expect(page.data.calendarCells).toEqual([])
+    requests[1].success({ result: { ok: true, car: car("a"), calendar: days.slice(1) } })
+    expect(page.data.detailVerified).toBe(true)
+    expect(page.data.calendarCells).toEqual([])
+    expect(page.data.trialPricing.originalTotal).toBe(3500)
+  })
+
+  test("a booking change invalidates visible and in-flight days before the next booking", () => {
+    const { invalidateBookingData } = require("../shared/services/cloudDataCache")
+    page.loadOperationConfig = jest.fn()
+    page.loadCarDetail("a")
+    page.onShow()
+    invalidateBookingData()
+    requests[0].success({ result: { ok: true, car: car("a"), calendar: calendar() } })
+    expect(page.data.detailVerified).toBe(false)
+    expect(page.data.calendarCells).toEqual([])
+    requests[1].success({ result: { ok: true, car: car("a"), calendar: calendar() } })
+    expect(page.data.detailVerified).toBe(true)
+    page.onHide()
+    invalidateBookingData()
+    page.onShow()
+    expect(page.data.calendarCells).toEqual([])
+    expect(page.data.detailVerified).toBe(false)
+    expect(requests[2].name).toBe("vehiclePublicDetail")
+  })
 
   const hubs = [
     { id: "hz-store", city: "杭州", type: "store", name: "杭州门店", address: "杭州已保存地址", latitude: 30.2, longitude: 120.1 },

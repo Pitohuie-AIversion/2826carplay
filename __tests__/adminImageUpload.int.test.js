@@ -441,6 +441,23 @@ describe("adminImageUpload server authorization and lifecycle", () => {
     expect(ctx.cloud.uploadFile).not.toHaveBeenCalled()
   })
 
+  test("交接分块收齐后可复用同一会话完成校验，完成后仅返回原成品", async () => {
+    const ctx = await setup({ roles: [{ permissions: ["booking_manage"] }], bookings: { booking_1: { status: "confirmed" } } })
+    const photo = { kind: "handover", targetId: "booking_1", stage: "pickup" }
+    const begun = await ctx.main(input(photo))
+    expect(begun.ok).toBe(true)
+    expect(await ctx.main(input(photo))).not.toHaveProperty("readyToComplete")
+    const uploadId = await prepare(ctx, PNG, photo)
+    expect(uploadId).toBe(begun.uploadId)
+    expect(await ctx.main(input(photo))).toMatchObject({ ok: true, readyToComplete: true, uploadId })
+    const result = await ctx.main({ action: "complete", uploadId })
+    expect(result.ok).toBe(true)
+    const cached = await ctx.main(input(photo))
+    expect(cached).toMatchObject({ ok: true, uploadId, fileID: result.fileID })
+    expect(cached).not.toHaveProperty("readyToComplete")
+    expect(ctx.cloud.uploadFile).toHaveBeenCalledTimes(1)
+  })
+
   test("交接照片依预约权限生成私有路径并登记原有引用核验清理队列", async () => {
     const ctx = await setup({ roles: [{ permissions: ["booking_manage"] }], bookings: { booking_1: { status: "confirmed" } } })
     const uploadId = await prepare(ctx, PNG, { kind: "handover", targetId: "booking_1", stage: "pickup" })

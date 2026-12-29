@@ -1,5 +1,7 @@
 const cloud = require("wx-server-sdk")
 const { normalizeRentalDiscountTiers } = require("./rentalPricing")
+const { readCalendar, publicCalendar } = require("./calendar")
+const { readDocument } = require("./priceRuleScan")
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
@@ -93,7 +95,7 @@ const LUXURY_BRANDS = [
 ]
 const MINI_FUN_BRANDS = ["MINI", "MAZDA", "MX-5", "ABARTH"]
 const ARCHIVE_STALE_DAYS = 180
-const DAY_MS = 24 * 60 * 60 * 1000
+const { archiveDates } = require("./archiveDates")
 
 function createError(code, message, details) {
   const result = {
@@ -241,7 +243,9 @@ function buildTags(vehicle, vehicleTypeText) {
 }
 
 function buildImages(vehicle) {
-  const imageList = Array.isArray(vehicle && vehicle.imageList) ? vehicle.imageList.filter(Boolean) : []
+  const imageList = Array.isArray(vehicle && vehicle.imageList)
+    ? vehicle.imageList.filter(item => typeof item === "string" && item.trim())
+    : []
   const coverImage = String((vehicle && vehicle.coverImage) || "").trim()
 
   if (!coverImage) {
@@ -257,8 +261,7 @@ function normalizeArchiveText(value) {
 }
 
 function buildTrustArchive(vehicle) {
-  const materialsUpdatedDate = normalizeArchiveText(vehicle && vehicle.publicMaterialsUpdatedDate)
-  const inspectionDate = normalizeArchiveText(vehicle && vehicle.publicInspectionDate)
+  const { materialsUpdatedDate, inspectionDate, lastUpdatedDate, freshnessDays } = archiveDates(vehicle || {})
   const inspectionSummary = normalizeArchiveText(vehicle && vehicle.publicInspectionSummary)
   const exteriorSummary = normalizeArchiveText(vehicle && vehicle.publicExteriorSummary)
   const insuranceSummary = normalizeArchiveText(vehicle && vehicle.publicInsuranceSummary)
@@ -272,13 +275,6 @@ function buildTrustArchive(vehicle) {
     assistanceSummary
   ]
   const missingCount = requiredValues.filter((value) => !value).length
-  const referenceDates = [materialsUpdatedDate, inspectionDate]
-    .map((value) => new Date(`${value}T00:00:00+08:00`).getTime())
-    .filter((value) => Number.isFinite(value))
-  const latestTimestamp = referenceDates.length ? Math.max(...referenceDates) : 0
-  const freshnessDays = latestTimestamp
-    ? Math.max(0, Math.floor((Date.now() - latestTimestamp) / DAY_MS))
-    : null
   const isStale = freshnessDays !== null && freshnessDays > ARCHIVE_STALE_DAYS
   const reviewStatus = String((vehicle && vehicle.publicArchiveReviewStatus) || "").trim()
 
@@ -299,7 +295,7 @@ function buildTrustArchive(vehicle) {
     status,
     statusText,
     reviewStatus: reviewStatus || "pending",
-    lastUpdatedDate: materialsUpdatedDate || inspectionDate,
+    lastUpdatedDate,
     freshnessDays,
     staleAfterDays: ARCHIVE_STALE_DAYS,
     missingCount,
@@ -386,18 +382,24 @@ exports.main = async (event) => {
   const input = normalizeEvent(event)
 
   try {
-    if (!input.id) {
+    if (!input.id || input.id.length > 128) {
       return createError("VALIDATION_ERROR", "参数校验失败", {
-        errors: [{ field: "id", message: "车辆 ID 不能为空" }]
+        errors: [{ field: "id", message: "车辆 ID 格式不正确" }]
       })
     }
 
-    const res = await db
-      .collection("vehicles")
-      .doc(input.id)
-      .field(PUBLIC_VEHICLE_FIELDS)
-      .get()
-    const current = res && res.data ? res.data : null
+    const includeCalendar = event.includeCalendar === true
+    const context = includeCalendar && cloud.getWXContext()
+    const [res, calendar] = await Promise.all([
+      db.collection("vehicles").doc(input.id).field(PUBLIC_VEHICLE_FIELDS).get(),
+      context && String(context.OPENID || "").trim()
+        ? readCalendar(db, input.id).catch(() => {
+          console.warn({ function: "vehiclePublicDetail", code: "CALENDAR_UNAVAILABLE" })
+          return null
+        })
+        : null
+    ])
+    const current = readDocument(res, input.id)
     if (!current) {
       return createError("NOT_FOUND", "车辆不存在")
     }
@@ -418,7 +420,10 @@ exports.main = async (event) => {
 
     return {
       ok: true,
-      car: mapped
+      car: mapped,
+      ...(includeCalendar ? {
+        calendar: calendar && status !== "maintenance" ? publicCalendar(calendar, mapped.priceDay) : null
+      } : {})
     }
   } catch (error) {
     console.error({

@@ -439,10 +439,13 @@ async function expireQuote(input, openid) {
 
 exports.main = async (event) => {
   const context = cloud.getWXContext()
-  const openid = String(context && context.OPENID || "").trim()
+  let openid = String(context && context.OPENID || "").trim()
   const input = normalizeInput(event)
   try {
-    if (!(await canManage(openid))) return createError("FORBIDDEN", "权限不足")
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    if (!(web ? hasCapability(webRole) : await canManage(openid))) return createError("FORBIDDEN", "权限不足")
     if (!input.bookingId) return createError("VALIDATION_ERROR", "预约 ID 不能为空")
     if (!["saveDraft", "send", "expire"].includes(input.action)) return createError("VALIDATION_ERROR", "报价操作不合法")
     if (input.action === "expire") return await expireQuote(input, openid)

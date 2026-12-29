@@ -53,7 +53,7 @@ describe("admin cloud initialization diagnostics", () => {
 
   test.each([undefined, {}, { error: null }])("unavailable console %p remains optional", (consoleValue) => {
     const module = { exports: {} }
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../shared/diagnostics.js"), "utf8"), { module, console: consoleValue })
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../shared/core/diagnostics.js"), "utf8"), { module, console: consoleValue })
     expect(() => module.exports.reportDiagnostic("[test] operation failed")).not.toThrow()
   })
 })

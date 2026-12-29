@@ -1,6 +1,6 @@
-const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../shared/contentAttribution")
+const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../shared/domains/contentAttribution")
 
-describe("shared/contentAttribution", () => {
+describe("shared/domains/contentAttribution", () => {
   afterEach(() => {
     delete global.getCurrentPages
   })

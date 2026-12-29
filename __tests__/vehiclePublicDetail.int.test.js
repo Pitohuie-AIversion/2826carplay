@@ -40,6 +40,31 @@ async function loadVehiclePublicDetailWith({ mockDb }) {
 }
 
 describe("cloudfunctions/vehiclePublicDetail integration", () => {
+  test.each([
+    ["2026-12-01", "2026-12-26", "2026-12-26", 0, "current", 0],
+    ["2026-12-24", "2026-12-01", "2026-12-24", 2, "current", 0],
+    ["2026-12-24", "2026-12-27", "2026-12-24", 2, "missing", 1],
+    ["2026-02-29", "invalid", "", null, "missing", 2]
+  ])("资料日期 %s 与检查日期 %s 对应同一个新鲜度基准", async (materials, inspection, lastUpdatedDate, freshnessDays, status, missingCount) => {
+    const now = Date.parse("2026-12-25T16:00:00.000Z")
+    const mockDate = jest.spyOn(Date, "now").mockReturnValue(now)
+    try {
+      const currentData = {
+        status: "idle", publicMaterialsUpdatedDate: materials, publicInspectionDate: inspection,
+        publicInspectionSummary: "检查摘要", publicExteriorSummary: "外观摘要",
+        publicInsuranceSummary: "保险摘要", publicAssistanceSummary: "救援摘要", publicArchiveReviewStatus: "reviewed"
+      }
+      const mocks = createMockDb({ currentData })
+      const mod = await loadVehiclePublicDetailWith({ mockDb: mocks.db })
+      const result = await mod.main({ id: "car_1" })
+      expect(result.car.trustArchive).toMatchObject({ lastUpdatedDate, freshnessDays, status, missingCount })
+      const admin = require("../cloudfunctions/vehicleList/archiveDates").archiveDates(currentData, now)
+      expect(admin).toMatchObject({ lastUpdatedDate, freshnessDays })
+    } finally {
+      mockDate.mockRestore()
+    }
+  })
+
   test.each([undefined, null, "", "   "])("未保存地点 %p 保留为空，不生成可匹配网点的业务文案", async (location) => {
     const mocks = createMockDb({ currentData: { status: "idle", location } })
     const mod = await loadVehiclePublicDetailWith({ mockDb: mocks.db })

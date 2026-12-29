@@ -1,9 +1,9 @@
-﻿jest.mock("../shared/pageAuth", () => ({
+﻿jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
 
-jest.mock("../shared/csvFile", () => ({
+jest.mock("../shared/core/csvFile", () => ({
   canShareCsvFile: jest.fn(() => true),
   getErrorMessage: jest.fn((error) => String((error && error.message) || error || "")),
   openCsvFile: jest.fn(() => Promise.resolve()),
@@ -155,7 +155,7 @@ describe("log management CSV export", () => {
         exportFileName: "audit-logs.csv"
       }
     )
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
 
     page.handleDeleteExportedFile()
     await flushPromises()
@@ -181,7 +181,7 @@ describe("log management CSV export", () => {
         exportFileName: "audit-logs.csv"
       }
     )
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
     csvFile.shareCsvFile.mockImplementationOnce(
       () => new Promise((resolve, reject) => {
         rejectShare = reject
@@ -209,7 +209,7 @@ describe("log management CSV export", () => {
         exportFileName: "error-logs.csv"
       }
     )
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
     csvFile.openCsvFile.mockImplementationOnce(
       () => new Promise((resolve, reject) => {
         rejectOpen = reject
@@ -237,7 +237,7 @@ describe("log management CSV export", () => {
         exportFileName: "privacy-old.csv"
       }
     )
-    const csvFile = require("../shared/csvFile")
+    const csvFile = require("../shared/core/csvFile")
     csvFile.removeCsvFile.mockImplementationOnce(
       () => new Promise((resolve) => {
         resolveRemoval = resolve

@@ -6,7 +6,7 @@ describe("network state initialization ordering", () => {
       getNetworkType: jest.fn((options) => { initialRead = options.success }),
       onNetworkStatusChange: jest.fn((callback) => { statusChanged = callback })
     }
-    network = require("../shared/networkStatus")
+    network = require("../shared/core/networkStatus")
   })
   afterEach(() => { network._resetForTesting(); delete global.wx })
 

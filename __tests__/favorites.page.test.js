@@ -34,6 +34,30 @@ function createPage(definition) {
 }
 
 describe("pages/favorites 收藏车辆视图", () => {
+  test("前台重连只补发一次失败的列表请求，卸载取消请求和重连监听", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition())
+    const network = require("../shared/core/networkStatus")
+    page.onLoad()
+    requests[0].fail({ errMsg: "offline" })
+    page.onHide()
+    network.notifyNetworkReconnectForTest()
+    expect(requests).toHaveLength(1)
+    page.loadOperationConfig = jest.fn()
+    page.onShow()
+    requests[1].fail({ errMsg: "offline" })
+    network.notifyNetworkReconnectForTest()
+    network.notifyNetworkReconnectForTest()
+    expect(requests).toHaveLength(3)
+    page.onUnload()
+    requests[2].success({ result: { ok: true, list: [{ id: "late" }] } })
+    expect(page.data.list).toEqual([])
+    expect(network.getNetworkState().listenerCount).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
   test("筛选后不足两辆不补车，替换仅接受筛选内车辆", () => {
     global.wx = { showToast: jest.fn() }
     const page = createPage(loadPageDefinition())
@@ -148,7 +172,7 @@ describe("pages/favorites 收藏车辆视图", () => {
     page.loadOperationConfig({ force: true })
     if (outcome === "network") requests[1].fail(new Error("offline"))
     else if (outcome === "timeout") jest.advanceTimersByTime(10000)
-    else if (outcome === "invalidated") require("../shared/operationConfigRequest").clearOperationConfigCache()
+    else if (outcome === "invalidated") require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     else requests[1].success({ result: { ok: true, config: outcome === "empty" ? { servicePhone: "" } : {} } })
     expect(page.data.servicePhone).toBe("")
     page.handleCallConsultant()
@@ -171,7 +195,7 @@ describe("pages/favorites 收藏车辆视图", () => {
     page.data.comparePosterVisible = true
     page.data.comparePosterImagePath = "wxfile://old-phone.png"
     page.onHide()
-    require("../shared/operationConfigRequest").requestOperationConfig({ force: true })
+    require("../shared/services/operationConfigRequest").requestOperationConfig({ force: true })
     requests[1].success({ result: { ok: true, revision: 2, config: { servicePhone: "" } } })
     page.onShow()
     expect(page.data.servicePhone).toBe("")

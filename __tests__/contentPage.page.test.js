@@ -31,6 +31,30 @@ function createPage(definition) {
 }
 
 describe("pages/content-page 服务指南", () => {
+  test("场景重连仅在栈顶重试，详情替换列表读取并在卸载时释放", () => {
+    jest.useFakeTimers()
+    const requests = []
+    global.wx = { cloud: { callFunction: request => requests.push(request) } }
+    const page = createPage(loadPageDefinition())
+    const network = require("../shared/core/networkStatus")
+    page.onLoad({ type: "scenarios" })
+    requests[0].fail({ errMsg: "offline" })
+    global.getCurrentPages = () => [page, {}]
+    network.notifyNetworkReconnectForTest()
+    expect(requests).toHaveLength(1)
+    global.getCurrentPages = () => [page]
+    network.notifyNetworkReconnectForTest()
+    expect(requests[1].name).toBe("contentGuideList")
+    page.loadGuide("guide")
+    requests[1].success({ result: { ok: true, list: [{ id: "old" }] } })
+    expect(page.data.contentGuides).toEqual([])
+    page.onUnload()
+    requests[2].success({ result: { ok: true, guide: { title: "late" } } })
+    expect(page.data.guide).toBeNull()
+    expect(network.getNetworkState().listenerCount).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
   afterEach(() => {
     for (const page of activePages) page.onUnload()
     activePages.clear()
@@ -93,7 +117,7 @@ describe("pages/content-page 服务指南", () => {
     page.onLoad({ type: "rules" })
     page.onShow()
     requests[0].success({ result: { ok: true, config: { rulesContent: "1. 原规则\n原正文" } } })
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     page.onShow()
     expect(requests).toHaveLength(2)
     requests[1].success({ result: { ok: true, config: {} } })
@@ -106,7 +130,7 @@ describe("pages/content-page 服务指南", () => {
     global.wx = { setNavigationBarTitle: jest.fn(), cloud: { callFunction: jest.fn((options) => requests.push(options)) } }
     const page = createPage(loadPageDefinition())
     page.onLoad({ type: "rules" })
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     expect(page.data.contentLoading).toBe(false)
     expect(page.data.contentError).toContain("重试")
     requests[0].success({ result: { ok: true, config: { rulesContent: "迟到旧规则" } } })

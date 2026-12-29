@@ -28,7 +28,7 @@ function computeAlerts(bookings, vehicles, options) {
       urgency: "high",
       title: `${overduePending.length} 条预约超 ${OVERDUE_PENDING_HOURS}h 未联系`,
       desc: `最早一条已等待 ${hoursAgo} 小时，建议尽快跟进`,
-      actionRoute: "/pages/booking-workbench/booking-workbench",
+      actionRoute: "/pages-admin/booking-workbench/booking-workbench",
       actionLabel: "进入工作台",
       relatedId: oldest._id || oldest.id || "",
       count: overduePending.length
@@ -52,7 +52,7 @@ function computeAlerts(bookings, vehicles, options) {
       urgency: "medium",
       title: `${expiringQuotes.length} 条报价即将过期`,
       desc: `最近一条将在 ${hoursLeft} 小时后失效`,
-      actionRoute: "/pages/booking-manage/booking-manage",
+      actionRoute: "/pages-admin/booking-manage/booking-manage",
       actionLabel: "查看报价",
       relatedId: soonest._id || soonest.id || "",
       count: expiringQuotes.length
@@ -94,7 +94,7 @@ function computeAlerts(bookings, vehicles, options) {
       urgency: "medium",
       title: `${overdueCoordination.length} 条协调超 ${COORDINATION_OVERDUE_HOURS}h 未处理`,
       desc: "长时间待协调可能影响客户体验",
-      actionRoute: "/pages/booking-workbench/booking-workbench",
+      actionRoute: "/pages-admin/booking-workbench/booking-workbench",
       actionLabel: "进入工作台",
       relatedId: overdueCoordination[0]._id || overdueCoordination[0].id || "",
       count: overdueCoordination.length

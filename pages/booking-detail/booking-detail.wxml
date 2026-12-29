@@ -211,21 +211,13 @@
       <view class="quote-valid">有效至 {{latestQuote.validUntil || '—'}}</view>
     </view>
     <view class="quote-rental-meta">{{latestQuote.rentalDays}} 个计费日 · {{booking.startDate}} 至 {{booking.endDate}}</view>
-    <view class="quote-breakdown">
-      <view class="quote-row"><text>基础租金</text><text>￥{{latestQuote.baseRentalText}}</text></view>
-      <view class="quote-row"><text>保障 / 保险</text><text>￥{{latestQuote.protectionText}}</text></view>
-      <view class="quote-row"><text>服务费</text><text>￥{{latestQuote.serviceFeeText}}</text></view>
-      <view class="quote-row"><text>取送车费</text><text>￥{{latestQuote.deliveryFeeText}}</text></view>
-      <view class="quote-row"><text>其他费用</text><text>￥{{latestQuote.otherFeeText}}</text></view>
-      <view class="quote-total"><text>本版报价合计</text><text>￥{{latestQuote.totalText}}</text></view>
-    </view>
-    <view class="quote-rule"><view class="quote-rule-label">押金说明</view><view>{{latestQuote.depositText || '本版报价未注明押金规则，请联系顾问核实。'}}</view></view>
+    <quote-breakdown quote="{{latestQuote}}" />
     <view wx:if="{{latestQuote.customerNote}}" class="quote-rule"><view class="quote-rule-label">报价备注</view><view>{{latestQuote.customerNote}}</view></view>
     <view wx:if="{{latestQuote.adjustmentNote}}" class="quote-adjustment-summary"><view class="quote-rule-label">我的调整说明</view><view>{{latestQuote.adjustmentNote}}</view></view>
     <view class="quote-boundary">确认有效报价成功后，将为您保留所选档期；不代表已经付款或签署合同。</view>
     <view wx:if="{{bookingOccupancyTooLong}}" class="quote-boundary">本次行程超过47个占用日期（含取还车当天），请联系顾问分段安排后再确认报价。</view>
     <view wx:if="{{booking.status === 'quoted' && latestQuote.status === 'sent'}}" class="quote-response">
-      <button class="quote-confirm-btn ui-btn ui-btn-primary" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding}}" bindtap="handleConfirmQuote">确认报价（尚未付款）</button>
+      <button class="quote-confirm-btn ui-btn ui-btn-primary" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding}}" bindtap="handleConfirmQuote">确认报价（不扣款）</button>
       <view class="quote-adjustment-form">
         <view class="quote-rule-label">需要调整？</view>
         <textarea class="quote-adjustment-input" maxlength="200" value="{{adjustmentNote}}" disabled="{{loading || quoteResponding}}" bindinput="handleAdjustmentInput" placeholder="请说明需要调整的费用或安排" aria-label="报价调整说明" />
@@ -233,7 +225,7 @@
         <button class="quote-adjust-btn ui-btn ui-btn-ghost" loading="{{quoteResponding}}" disabled="{{loading || quoteResponding || cancelling || saving || editing || subscriptionRequesting || handoverResponding || !adjustmentNote}}" bindtap="handleRequestQuoteAdjustment">申请调整报价</button>
       </view>
     </view>
-    <view wx:elif="{{booking.status === 'confirmed'}}" class="quote-response-state quote-response-confirmed">当前报价已确认，尚未付款。</view>
+    <view wx:elif="{{booking.status === 'confirmed'}}" class="quote-response-state quote-response-confirmed">当前报价已确认，档期已保留。</view>
     <view wx:elif="{{booking.status === 'adjustment_requested'}}" class="quote-response-state quote-response-adjustment">调整申请已提交，请等待顾问重新报价。</view>
     <view wx:elif="{{latestQuote.status === 'expired'}}" class="quote-response-state">当前报价已失效，请联系顾问重新报价。</view>
   </view>
@@ -270,12 +262,7 @@
         <text>补充说明</text>
         <view>{{item.additionalNote}}</view>
       </view>
-      <view wx:if="{{item.photos.length}}" class="customer-handover-photos">
-        <view wx:for="{{item.photos}}" wx:for-item="photo" wx:key="angle" class="handover-photo-wrap">
-          <image src="{{photo.url}}" mode="aspectFill" lazy-load="{{true}}" fade-in="{{true}}" binderror="handleHandoverImageError" data-stage="{{item.stage}}" data-url="{{photo.url}}" bindtap="handlePreviewHandoverPhoto" hover-class="detail-action-pressed" aria-role="button" />
-          <text class="handover-photo-label">{{photo.label || photo.angle}}</text>
-        </view>
-      </view>
+      <handover-photo-grid wx:if="{{item.photos.length}}" photos="{{item.photos}}" data-stage="{{item.stage}}" bind:preview="handlePreviewHandoverPhoto" />
       <button wx:if="{{item.status === 'submitted'}}" class="ui-btn ui-btn-primary handover-confirm-btn" loading="{{handoverResponding}}" disabled="{{loading || handoverResponding}}" data-stage="{{item.stage}}" bindtap="handleConfirmHandover">我已核对{{item.stageText}}记录</button>
       <view wx:if="{{item.confirmedAtText}}" class="handover-confirmed-time">已于 {{item.confirmedAtText}} 完成内容核对</view>
       <view class="handover-report-actions">

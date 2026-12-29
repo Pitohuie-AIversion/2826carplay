@@ -1,17 +1,15 @@
-const { themedPage } = require("../../shared/appearance")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
-const { requestCloudRead } = require("../../shared/cloudReadRequest")
-const { trackEvent } = require("../../shared/analytics")
-const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../../shared/contentAttribution")
+const { themedPage } = require("../../shared/core/appearance")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
+const { getPageController, disposePageController } = require("../../shared/pageController")
+const { trackEvent } = require("../../shared/services/analytics")
+const { sanitizeAttribution, buildQuery, hasAttribution, isShareLanding } = require("../../shared/domains/contentAttribution")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
   isPageNativeActionActive,
   isPageCurrent
-} = require("../../shared/pageNativeAction")
-const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = require("../../shared/customerService")
-const { getClientVehicleStatusText } = require("../../shared/vehicleLabels")
+} = require("../../shared/core/pageNativeAction")
+const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = require("../../shared/services/customerService")
+const { getClientVehicleStatusText } = require("../../shared/domains/vehicleLabels")
 
 const CONTENT_MAP = {
   faq: {
@@ -118,7 +116,16 @@ Page(themedPage({
   },
 
   onLoad(options) {
-    activatePageNativeActions(this)
+    getPageController(this, {
+      autoBindPage: false,
+      onNetworkReconnect() {
+        if (!isPageCurrent(this)) return
+        if (this.data.contentError && !this.data.contentLoading) this.handleContentRetry()
+        if (this.data.guideLoading) return
+        if (this.data.type === "scenarios" && this.data.guideError) this.loadContentGuides()
+        else if (this.data.guideMode && this._guideReadFailed) this.handleGuideRetry()
+      }
+    })
     this._contentHasShown = false
     const attribution = sanitizeAttribution(options)
     if (attribution.contentId) {
@@ -174,17 +181,15 @@ Page(themedPage({
   },
 
   onUnload() {
-    if (this._cancelGuideRequest) this._cancelGuideRequest()
     cancelCustomerServiceRequest(this)
-    cancelPageNativeActions(this)
+    disposePageController(this)
     this.cancelContentConfigRequest()
   },
 
   loadContentGuides() {
-    if (this._cancelGuideRequest) this._cancelGuideRequest()
     this.setData({ guideLoading: true, guideError: "" })
     const onFailure = () => this.setData({ guideLoading: false, guideError: "指南加载失败，请重试" })
-    this._cancelGuideRequest = requestCloudRead({
+    getPageController(this, { autoBindPage: false }).read("guide", {
       name: "contentGuideList",
       data: { limit: 20 },
       onSuccess: (result) => {
@@ -208,7 +213,7 @@ Page(themedPage({
   },
 
   loadGuide(contentId) {
-    if (this._cancelGuideRequest) this._cancelGuideRequest()
+    this._guideReadFailed = false
     if (this._guideContentId !== contentId) {
       this.setData({ guide: null, relatedVehicles: [], guideLoading: true, guideError: "", guideNotice: "" })
       this.applyContent("")
@@ -242,7 +247,7 @@ Page(themedPage({
       }
     } catch (e) {}
 
-    this._cancelGuideRequest = requestCloudRead({
+    getPageController(this, { autoBindPage: false }).read("guide", {
       name: "contentGuideDetail",
       data: { contentId },
       onSuccess: (result) => {
@@ -305,6 +310,7 @@ Page(themedPage({
       }
       return
     }
+    this._guideReadFailed = true
     this.setData({
       guideLoading: false,
       guideError: this.data.guide ? "" : "内容加载失败，请重试",

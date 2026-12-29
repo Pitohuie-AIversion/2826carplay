@@ -1,12 +1,12 @@
 const {
-  resolveImage,
+  CARD_IMAGE, imageVariant, resolveImage,
   getCachedPath,
   isImageLoaded,
   markImageLoaded,
   unmarkImageLoaded
-} = require("../../shared/imageCache")
-const { triggerHapticFeedback } = require("../../shared/hapticFeedback")
-const { resolveMarketingBadges } = require("../../shared/vehicleLabels")
+} = require("../../shared/core/imageCache")
+const { triggerHapticFeedback } = require("../../shared/core/hapticFeedback")
+const { resolveMarketingBadges } = require("../../shared/domains/vehicleLabels")
 
 Component({
   properties: {
@@ -32,22 +32,25 @@ Component({
     "car.cover"(cover) {
       this.cancelPendingCoverResolve()
       const currentDisplay = this.data.displayCover
-      const nextDisplay = cover ? getCachedPath(cover) : ""
+      const original = cover ? getCachedPath(cover) : ""
+      const request = original !== cover ? cover : imageVariant(cover, CARD_IMAGE)
+      const nextDisplay = request ? getCachedPath(request) : ""
       const isSameCover = cover && cover === this._lastCover
       const isAlreadyLoaded =
         (isSameCover && Boolean(this._imageLoaded)) ||
-        isImageLoaded(cover) ||
+        isImageLoaded(request) ||
         (nextDisplay && isImageLoaded(nextDisplay))
 
       this._lastCover = cover
+      this._requestedCover = request
       this._imageLoaded = Boolean(isAlreadyLoaded)
       this.setData({
         imageLoading: Boolean(cover) && !isAlreadyLoaded,
         imageFailed: false,
         displayCover: isSameCover && isAlreadyLoaded && currentDisplay ? currentDisplay : nextDisplay
       })
-      if (cover) {
-        this.scheduleCoverResolve(cover)
+      if (request && nextDisplay === request && !isAlreadyLoaded) {
+        this.scheduleCoverResolve(request)
       }
     }
   },
@@ -56,8 +59,7 @@ Component({
     scheduleCoverResolve(cover) {
       const serial = Number(this._coverSerial || 0) + 1
       this._coverSerial = serial
-      const priority = 10
-      resolveImage(cover, { priority, imageTransform: { width: 600, quality: 82, format: "webp" } })
+      resolveImage(cover, { priority: 10 })
         .then((result) => {
           if (this._coverSerial !== serial || !result || !result.localPath) {
             return
@@ -73,12 +75,11 @@ Component({
       this._coverSerial = Number(this._coverSerial || 0) + 1
     },
 
-    handleImageLoad() {
+    handleImageLoad(event) {
+      const src = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.src
+      if (src && src !== this.data.displayCover) return
       this._imageLoaded = true
-      const car = this.data.car || {}
-      if (car.cover) {
-        markImageLoaded(car.cover)
-      }
+      if (this._requestedCover) markImageLoaded(this._requestedCover)
       if (this.data.displayCover) {
         markImageLoaded(this.data.displayCover)
       }
@@ -88,18 +89,20 @@ Component({
       })
     },
 
-    handleImageError() {
+    handleImageError(event) {
+      const src = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.src
+      if (src && src !== this.data.displayCover) return
+      this.cancelPendingCoverResolve()
       this._imageLoaded = false
       const car = this.data.car || {}
       const originalCover = car.cover || ""
-      if (originalCover) {
-        unmarkImageLoaded(originalCover)
-      }
+      if (this._requestedCover) unmarkImageLoaded(this._requestedCover)
       const current = this.data.displayCover
       if (current) {
         unmarkImageLoaded(current)
       }
       if (originalCover && current && current !== originalCover) {
+        this._requestedCover = originalCover
         this.setData({ displayCover: originalCover })
         return
       }

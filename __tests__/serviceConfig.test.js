@@ -1,11 +1,11 @@
 const fs = require("fs")
 const path = require("path")
-const { normalizeServiceConfig, validateServiceConfig, isCustomerServiceUrl, isCustomerServiceCorpId, validateCityOptions } = require("../shared/serviceConfig")
+const { normalizeServiceConfig, validateServiceConfig, isCustomerServiceUrl, isCustomerServiceCorpId, validateCityOptions } = require("../shared/domains/serviceConfig")
 
 const hub = { id: "west_store", city: "杭州", name: "西湖店", address: "真实地址", feeText: "", type: "store", latitude: "", longitude: "" }
 
 test("服务配置部署副本与前台校验使用相同契约", () => {
-  const source = fs.readFileSync(path.join(__dirname, "../shared/serviceConfig.js"), "utf8")
+  const source = fs.readFileSync(path.join(__dirname, "../shared/domains/serviceConfig.js"), "utf8")
   for (const name of ["operationConfigGet", "operationConfigUpdate"]) {
     expect(fs.readFileSync(path.join(__dirname, `../cloudfunctions/${name}/serviceConfig.js`), "utf8")).toBe(source)
   }

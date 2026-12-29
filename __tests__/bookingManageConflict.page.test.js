@@ -7,7 +7,7 @@ function loadPageDefinition() {
   global.Page = jest.fn((input) => {
     definition = input
   })
-  require("../pages/booking-manage-detail/booking-manage-detail")
+  require("../pages-admin/booking-manage-detail/booking-manage-detail")
   return definition
 }
 
@@ -190,7 +190,7 @@ describe("pages/booking-manage-detail conflict handling", () => {
       phoneNumber: "13900000000"
     }))
     expect(global.wx.navigateTo).toHaveBeenCalledWith(expect.objectContaining({
-      url: "/pages/booking-manage-detail/booking-manage-detail?id=booking_overlap",
+      url: "/pages-admin/booking-manage-detail/booking-manage-detail?id=booking_overlap",
       fail: expect.any(Function)
     }))
   })
@@ -391,7 +391,7 @@ describe("pages/booking-manage-detail conflict handling", () => {
   })
 
   test("管理详情使用日期路线、冲突反馈和原生操作图标", () => {
-    const pageDir = path.resolve(__dirname, "../pages/booking-manage-detail")
+    const pageDir = path.resolve(__dirname, "../pages-admin/booking-manage-detail")
     const wxml = fs.readFileSync(path.join(pageDir, "booking-manage-detail.wxml"), "utf8")
     const wxss = fs.readFileSync(path.join(pageDir, "booking-manage-detail.wxss"), "utf8")
 

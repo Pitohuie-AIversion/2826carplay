@@ -5,8 +5,7 @@
   "packOptions": {
     "ignore": [
       { "type": "file", "value": "pages/booking/rental-contract.docx" },
-      { "type": "file", "value": "shared/index.js" },
-      { "type": "file", "value": "shared/pageController.js" },
+      { "type": "folder", "value": "scratch" },
       { "type": "folder", "value": ".agents" },
       { "type": "folder", "value": ".jules" },
       { "type": "folder", "value": ".screenshots" },

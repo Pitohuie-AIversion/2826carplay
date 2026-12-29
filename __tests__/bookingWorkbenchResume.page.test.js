@@ -7,7 +7,7 @@ function loadWorkbench(overrides = {}) {
     showModal: jest.fn(),
     cloud: { callFunction: jest.fn() }
   }
-  require("../pages/booking-workbench/booking-workbench")
+  require("../pages-admin/booking-workbench/booking-workbench")
   const page = { ...definition, data: { ...definition.data, loading: false, pageAuthorized: true, ...overrides } }
   page.setData = jest.fn((patch) => Object.assign(page.data, patch))
   global.getCurrentPages = () => [page]

@@ -135,8 +135,9 @@ describe("cloudfunctions/bookingQuoteRespond integration", () => {
     expect((await mod.main({ bookingId: "booking_1", quoteId: "quote_1", action: "confirm" })).code).toBe("STATUS_NOT_ALLOWED")
   })
 
-  test("用户确认自己的有效报价且重复确认幂等", async () => {
+  test.each(["wechat_share", "moments"])("用户确认自己的有效报价且重复确认幂等，保留 %s 归因", async channel => {
     const mocks = createQuotedState()
+    mocks.bookingState.attribution.channel = channel
     const mod = await loadModule("user_1", mocks.db)
     const first = await mod.main({ bookingId: "booking_1", quoteId: "quote_1", action: "confirm" })
     const second = await mod.main({ bookingId: "booking_1", quoteId: "quote_1", action: "confirm" })
@@ -150,7 +151,7 @@ describe("cloudfunctions/bookingQuoteRespond integration", () => {
       eventType: "content_booking_confirmed",
       contentId: "guide_1",
       vehicleId: "vehicle_1",
-      channel: "wechat_share",
+      channel,
       scene: "weekend_trip"
     })
   })

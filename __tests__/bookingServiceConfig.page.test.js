@@ -7,7 +7,7 @@ function createPage(route) {
   jest.resetModules()
   let definition
   global.Page = (value) => { definition = value }
-  require(`../pages/${route}/${route}`)
+  require(`../${["booking-manage", "booking-manage-detail", "booking-workbench"].includes(route) ? "pages-admin" : "pages"}/${route}/${route}`)
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = jest.fn((patch) => {
     for (const [key, value] of Object.entries(patch)) {
@@ -180,7 +180,7 @@ describe("预约已保存服务配置闭环", () => {
     page.data.serviceHubs = savedHubs
     if (route === "booking") { page.data.form.city = "上海"; page.loadOperationConfig() }
     else { page.applyBooking({ id: "b1", city: "上海", pickupLocation: savedHubs[0].name }); page.loadNotificationConfig() }
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     expect(page.data.operationConfigFailed).toBe(true)
     expect(page.data.serviceHubs).toEqual([])
     if (route === "booking") {
@@ -195,7 +195,7 @@ describe("预约已保存服务配置闭环", () => {
 
   test("断网时首次配置失败，网络恢复会重读服务配置", () => {
     let reconnect
-    jest.doMock("../shared/networkStatus", () => ({ onNetworkReconnect: (callback) => { reconnect = callback; return jest.fn() } }))
+    jest.doMock("../shared/core/networkStatus", () => ({ onNetworkReconnect: (callback) => { reconnect = callback; return jest.fn() } }))
     const requests = []
     global.getApp = () => ({ globalData: {} })
     global.wx = { cloud: { callFunction: jest.fn((request) => requests.push(request)) } }
@@ -209,7 +209,7 @@ describe("预约已保存服务配置闭环", () => {
     configRequests()[1].success({ result: { ok: true, config: { cityOptions: ["上海"], serviceHubs: savedHubs } } })
     expect(page.data.serviceHubs).toHaveLength(2)
     page.onUnload()
-    jest.dontMock("../shared/networkStatus")
+    jest.dontMock("../shared/core/networkStatus")
   })
 
   test.each(["booking", "booking-detail"])("从其他页面返回时%s消费失效后的配置，保留已保存预约文字", (route) => {
@@ -220,7 +220,7 @@ describe("预约已保存服务配置闭环", () => {
     if (route === "booking") { page.data.form.city = "上海"; page.loadOperationConfig() }
     else { page.applyBooking({ id: "b1", city: "上海", pickupLocation: savedHubs[0].name }); page.loadNotificationConfig() }
     request.success({ result: { ok: true, config: { serviceHubs: savedHubs } } })
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     page.onShow()
     request.success({ result: { ok: true, config: { serviceHubs: [] } } })
     expect(page.data.serviceHubs).toEqual([])
@@ -256,7 +256,7 @@ describe("预约已保存服务配置闭环", () => {
     expect(page.data.booking.returnLocation).toBe("异地约定还车地址")
     const fs = require("fs")
     const path = require("path")
-    const admin = fs.readFileSync(path.resolve(__dirname, "../pages/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
+    const admin = fs.readFileSync(path.resolve(__dirname, "../pages-admin/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
     const customer = fs.readFileSync(path.resolve(__dirname, "../pages/booking-detail/booking-detail.wxml"), "utf8")
     expect(admin).toContain("booking.pickupLocation || booking.location")
     expect(admin).toContain("{{booking.returnLocation}}")
@@ -283,7 +283,7 @@ describe("预约已保存服务配置闭环", () => {
     expect(page.data.booking.returnLocation).toBe("异地还车地址")
     expect(page.data.booking.pickupLocation).toBe(city === "杭州" ? "" : savedHubs[0].name)
     expect(page.data.canNavigatePickup).toBe(city !== "杭州")
-    expect(wx.setStorageSync.mock.calls.at(-1)[1].booking.city).toBe(city)
+    expect(require("../shared/services/cloudDataCache").getCached("booking:detail:" + page.data.booking.id).booking.city).toBe(city)
     page.onUnload()
   })
 
@@ -321,7 +321,7 @@ describe("预约已保存服务配置闭环", () => {
     loadConfig()
     request.success({ result: { ok: true, config: { cityOptions: ["上海"], serviceHubs: savedHubs, servicePhone: "400-321-7654", emergencyPhone: "400-123-4567" } } })
     expect(page.data.serviceHubs).toHaveLength(2)
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     loadConfig()
     request.fail({ errMsg: "network failed" })
     expect(page.data.serviceHubs).toEqual([])
@@ -360,7 +360,7 @@ describe("预约已保存服务配置闭环", () => {
     expect(page.data.form.pickupLocation).toBe("")
 
     page.handleCityChange({ detail: { value: 0 } })
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     page.loadOperationConfig()
     respond({ result: { ok: true, config: { cityOptions: ["上海"], serviceHubs: [] } } })
     expect(page.data.pickupHubs).toEqual([])
@@ -381,7 +381,7 @@ describe("预约已保存服务配置闭环", () => {
     page.handleOpenLocation()
     expect(wx.openLocation).toHaveBeenCalledWith(expect.objectContaining({ name: savedHubs[0].name, address: savedHubs[0].address, latitude: 31.21, longitude: 121.41 }))
 
-    require("../shared/operationConfigRequest").clearOperationConfigCache()
+    require("../shared/services/operationConfigRequest").clearOperationConfigCache()
     page.loadNotificationConfig()
     respond({ result: { ok: true, config: { serviceHubs: [], emergencyPhone: "" } } })
     expect(page.data.canNavigatePickup).toBe(false)

@@ -1,10 +1,10 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
-const { isPageCurrent } = require("../../shared/pageNativeAction")
-const { clearOperationConfigCache } = require("../../shared/operationConfigRequest")
-const { normalizeServiceConfig, validateServiceConfig, validateCityOptions, MAX_SERVICE_HUBS, HUB_TYPES } = require("../../shared/serviceConfig")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { isPageCurrent } = require("../../shared/core/pageNativeAction")
+const { clearOperationConfigCache } = require("../../shared/services/operationConfigRequest")
+const { normalizeServiceConfig, validateServiceConfig, validateCityOptions, MAX_SERVICE_HUBS, HUB_TYPES } = require("../../shared/domains/serviceConfig")
 const CONFIG_LOAD_TIMEOUT_MS = 15 * 1000
 const CONFIG_SAVE_TIMEOUT_MS = 20 * 1000
 const DEFAULT_RENTAL_TERMS = {

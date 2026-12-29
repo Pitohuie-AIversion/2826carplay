@@ -1,14 +1,14 @@
-const { themedPage, chooseAppearance } = require("../../shared/appearance")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { requestOperationConfig } = require("../../shared/operationConfigRequest")
+const { themedPage, chooseAppearance } = require("../../shared/core/appearance")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { requestOperationConfig } = require("../../shared/services/operationConfigRequest")
+const { getPageController, disposePageController } = require("../../shared/pageController")
 const {
-  activatePageNativeActions,
   beginPageNativeAction,
-  cancelPageNativeActions,
+  isPageCurrent,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { CURRENT_VERSION, showReleaseNotesModal } = require("../../shared/versionMigration")
-const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = require("../../shared/customerService")
+} = require("../../shared/core/pageNativeAction")
+const { CURRENT_VERSION, showReleaseNotesModal } = require("../../shared/core/versionMigration")
+const { openCustomerService, hasWxKfConfig, cancelCustomerServiceRequest } = require("../../shared/services/customerService")
 
 const MENU_ITEMS = [
   { key: "bookings", title: "我的预约", desc: "查看已提交的预约咨询", section: "会员服务", sectionKicker: "MEMBER", icon: "calendar" },
@@ -63,9 +63,9 @@ const MENU_ROUTE_MAP = Object.freeze({
   analyticsManage: "/pages-admin/analytics-manage/analytics-manage",
   auditLogManage: "/pages-admin/audit-log-manage/audit-log-manage",
   bookingCalendar: "/pages/booking-calendar/booking-calendar",
-  bookingManage: "/pages/booking-manage/booking-manage",
+  bookingManage: "/pages-admin/booking-manage/booking-manage",
   bookings: "/pages/bookings/bookings",
-  bookingWorkbench: "/pages/booking-workbench/booking-workbench",
+  bookingWorkbench: "/pages-admin/booking-workbench/booking-workbench",
   configManage: "/pages-admin/config-manage/config-manage",
   errorLogManage: "/pages-admin/error-log-manage/error-log-manage",
   faq: "/pages/content-page/content-page?type=faq",
@@ -296,7 +296,6 @@ function buildPermissionFailureRole() {
 }
 
 const PERMISSION_LOAD_TIMEOUT_MS = 12 * 1000
-const SUMMARY_LOAD_TIMEOUT_MS = 15 * 1000
 const MINE_TOOL_TIMEOUT_MS = 20 * 1000
 
 Page(themedPage({
@@ -338,7 +337,14 @@ Page(themedPage({
   },
 
   onLoad() {
-    activatePageNativeActions(this)
+    getPageController(this, {
+      autoBindPage: false,
+      onNetworkReconnect() {
+        if (!isPageCurrent(this) || this._mineToolActive || this.data.permissionsLoading) return
+        if (this.data.permissionsError) this.loadMyPermissions()
+        else if (this.data.permissionsReady) this.loadOperationSummary()
+      }
+    })
     let envVersion = "release"
     try {
       const info = wx.getAccountInfoSync ? wx.getAccountInfoSync() : null
@@ -399,6 +405,7 @@ Page(themedPage({
     this.loadOperationConfig()
     if (
       this.data.permissionsReady &&
+      !this.data.permissionsLoading &&
       !this.data.summaryLoading &&
       !this._mineToolActive
     ) {
@@ -425,15 +432,11 @@ Page(themedPage({
 
   onUnload() {
     cancelCustomerServiceRequest(this)
-    cancelPageNativeActions(this)
+    disposePageController(this)
     this.cancelOperationConfigRequest()
-    this._permissionRequestId = Number(this._permissionRequestId || 0) + 1
-    this._summaryRequestId = Number(this._summaryRequestId || 0) + 1
     this._mineToolRequestId = Number(this._mineToolRequestId || 0) + 1
     this._mineToolDeferredFeedback = null
     this.finishPermissionEffects()
-    this.clearPermissionTimer()
-    this.clearSummaryTimer()
     this.finishMineToolEffects()
   },
 
@@ -463,7 +466,6 @@ Page(themedPage({
   },
 
   finishPermissionEffects() {
-    this.clearPermissionTimer()
     if (typeof this._permissionLoadDone === "function") {
       const done = this._permissionLoadDone
       this._permissionLoadDone = null
@@ -474,102 +476,60 @@ Page(themedPage({
   },
 
   loadMyPermissions(options) {
-    const input = options && typeof options === "object" ? options : {}
-    const requestId = Number(this._permissionRequestId || 0) + 1
-    this._permissionRequestId = requestId
+    const controller = getPageController(this, { autoBindPage: false })
+    // A previous role's summary must not arrive after a permission refresh.
+    controller.cancelRead("summary")
     this.finishPermissionEffects()
-    if (!wx.cloud || typeof wx.cloud.callFunction !== "function") {
-      this.setData({
-        permissionsLoading: false,
-        permissionsReady: false,
-        permissionsError: "云能力未初始化，点击重试",
-        ...buildPermissionFailureRole()
-      })
-      if (typeof input.done === "function") {
-        try { input.done() } catch (e) {}
-      }
-      return
-    }
-
-    this._permissionLoadDone = typeof input.done === "function" ? input.done : null
+    this._permissionLoadDone = options && typeof options.done === "function" ? options.done : null
     this.setData({
       permissionsLoading: true,
-      permissionsError: ""
+      permissionsError: "",
+      summaryLoading: false
     })
-
-    let settled = false
-    const isCurrent = () => this._permissionRequestId === requestId
-    const finish = () => {
-      if (settled || !isCurrent()) {
-        return false
+    controller.read("permissions", {
+      name: "getMyPermissions",
+      timeoutMs: PERMISSION_LOAD_TIMEOUT_MS,
+      onFailure: error => {
+        try { if (wx.removeStorageSync) wx.removeStorageSync("mine_permissions_snapshot") } catch (e) {}
+        this.setData({
+          permissionsLoading: false,
+          permissionsReady: false,
+          permissionsError: error && error.code === "CLOUD_UNAVAILABLE"
+            ? "云能力未初始化，点击重试" : "权限同步失败，点击重试",
+          myPermissions: {},
+          menuItems: buildVisibleMenuItems({ envVersion: this.data.envVersion }),
+          operationPulse: buildOperationPulse({}),
+          ...buildPermissionFailureRole()
+        })
+        this.finishPermissionEffects()
+      },
+      onSuccess: result => {
+        const permissions = {
+          isAdmin: result.isAdmin === true,
+          canManageBookings: result.canManageBookings === true,
+          canManageRoles: result.canManageRoles === true,
+          canManageVehicles: result.canManageVehicles === true,
+          canManageConfig: result.canManageConfig === true,
+          canViewAuditLogs: result.canViewAuditLogs === true,
+          canViewErrorLogs: result.canViewErrorLogs === true
+        }
+        try { if (wx.setStorageSync) wx.setStorageSync("mine_permissions_snapshot", permissions) } catch (e) {}
+        this.setData({
+          permissionsLoading: false,
+          permissionsReady: true,
+          permissionsError: "",
+          myPermissions: {
+            canManageBookings: permissions.canManageBookings,
+            canManageRoles: permissions.canManageRoles
+          },
+          ...buildMemberRole(permissions),
+          menuItems: buildVisibleMenuItems({ envVersion: this.data.envVersion, ...permissions }),
+          operationPulse: buildOperationPulse({})
+        })
+        this.loadOperationSummary(permissions)
+        this.finishPermissionEffects()
       }
-      settled = true
-      this.finishPermissionEffects()
-      return true
-    }
-    const handleFailure = () => {
-      if (!finish()) {
-        return
-      }
-      this.setData({
-        permissionsLoading: false,
-        permissionsReady: false,
-        permissionsError: "权限同步失败，点击重试",
-        myPermissions: {},
-        ...buildPermissionFailureRole()
-      })
-    }
-
-    this._permissionRequestTimer = setTimeout(
-      handleFailure,
-      PERMISSION_LOAD_TIMEOUT_MS
-    )
-
-    try {
-      wx.cloud.callFunction({
-        name: "getMyPermissions",
-        success: (res) => {
-          const result = res && res.result ? res.result : null
-          if (!result || !result.ok) {
-            handleFailure()
-            return
-          }
-
-          if (!finish()) {
-            return
-          }
-          if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") {
-            try { wx.setStorageSync("mine_permissions_snapshot", result) } catch (e) {}
-          }
-          this.setData({
-            permissionsLoading: false,
-            permissionsReady: true,
-            permissionsError: "",
-            myPermissions: {
-              canManageBookings: Boolean(result.canManageBookings),
-              canManageRoles: Boolean(result.canManageRoles)
-            },
-            ...buildMemberRole(result),
-            menuItems: buildVisibleMenuItems({
-              envVersion: this.data.envVersion,
-              canManageRoles: Boolean(result.canManageRoles),
-              canManageConfig: Boolean(result.canManageConfig),
-              canViewAuditLogs: Boolean(result.canViewAuditLogs),
-              canViewErrorLogs: Boolean(result.canViewErrorLogs),
-              canManageVehicles: Boolean(result.canManageVehicles),
-              canManageBookings: Boolean(result.canManageBookings)
-            })
-          }, () => {
-            if (isCurrent()) {
-              this.loadOperationSummary(result)
-            }
-          })
-        },
-        fail: handleFailure
-      })
-    } catch (error) {
-      handleFailure()
-    }
+    })
   },
 
   handlePermissionRetry() {
@@ -579,85 +539,22 @@ Page(themedPage({
   },
 
   loadOperationSummary(permissionResult) {
-    const permissions =
-      permissionResult && typeof permissionResult === "object"
-        ? permissionResult
-        : this.data.myPermissions || {}
-    const canLoad = Boolean(permissions.canManageBookings || permissions.canManageRoles)
-    if (
-      !canLoad ||
-      this.data.summaryLoading ||
-      !wx.cloud ||
-      typeof wx.cloud.callFunction !== "function"
-    ) {
-      return
-    }
-
-    const requestId = Number(this._summaryRequestId || 0) + 1
-    this._summaryRequestId = requestId
-    this.clearSummaryTimer()
+    const permissions = permissionResult || this.data.myPermissions || {}
+    if ((!permissions.canManageBookings && !permissions.canManageRoles) || this.data.summaryLoading) return
     this.setData({ summaryLoading: true })
-    let settled = false
-    const finishRequest = () => {
-      if (settled || this._summaryRequestId !== requestId) {
-        return false
-      }
-      settled = true
-      this.clearSummaryTimer()
-      return true
-    }
-    const handleFailure = () => {
-      if (!finishRequest()) {
-        return
-      }
-      this.setData({ summaryLoading: false })
-    }
-
-    this._summaryRequestTimer = setTimeout(
-      handleFailure,
-      SUMMARY_LOAD_TIMEOUT_MS
-    )
-
-    const requestOptions = {
+    const onFailure = () => this.setData({ summaryLoading: false })
+    getPageController(this, { autoBindPage: false }).read("summary", {
       name: "operationSummaryGet",
-      success: (res) => {
-        const result = res && res.result ? res.result : null
-        if (!result || !result.ok || !result.counts) {
-          handleFailure()
-          return
-        }
-        if (!finishRequest()) {
-          return
-        }
+      onSuccess: result => {
+        if (!result.counts) return onFailure()
         this.setData({
           menuItems: applyOperationSummary(this.data.menuItems, result.counts),
           operationPulse: buildOperationPulse(result),
           summaryLoading: false
         })
       },
-      fail: handleFailure,
-      complete: () => {}
-    }
-
-    try {
-      wx.cloud.callFunction(requestOptions)
-    } catch (error) {
-      handleFailure()
-    }
-  },
-
-  clearPermissionTimer() {
-    if (this._permissionRequestTimer) {
-      clearTimeout(this._permissionRequestTimer)
-      this._permissionRequestTimer = null
-    }
-  },
-
-  clearSummaryTimer() {
-    if (this._summaryRequestTimer) {
-      clearTimeout(this._summaryRequestTimer)
-      this._summaryRequestTimer = null
-    }
+      onFailure
+    })
   },
 
   runMineTool(options) {
@@ -673,6 +570,7 @@ Page(themedPage({
       return
     }
 
+    const queryController = input.readOnly ? getPageController(this, { autoBindPage: false }) : null
     const requestId = Number(this._mineToolRequestId || 0) + 1
     const nativeAction = beginPageNativeAction(this, { requireCurrent: true })
     this._mineToolRequestId = requestId
@@ -715,26 +613,31 @@ Page(themedPage({
       })
     }
 
-    this._mineToolTimer = setTimeout(() => {
-      handleFailure(input.timeoutTitle || "操作超时，请重试")
-    }, input.timeoutMs || MINE_TOOL_TIMEOUT_MS)
-
+    const deliver = result => {
+      if (!finishRequest(typeof input.onBackgroundResult === "function"
+        ? () => input.onBackgroundResult(result)
+        : null)) return
+      if (typeof input.onResult === "function") input.onResult(result)
+    }
+    const timeoutMs = input.timeoutMs || MINE_TOOL_TIMEOUT_MS
+    const timeoutTitle = input.timeoutTitle || "操作超时，请重试"
+    if (queryController) {
+      queryController.read("mineTool", {
+        name: input.name, data: input.data, timeoutMs,
+        onSuccess: deliver,
+        onFailure: error => {
+          if (error && error.code === "TIMEOUT") return handleFailure(timeoutTitle)
+          if (error && (error.ok === false || error.code === "INVALID_RESULT")) return deliver(null)
+          handleFailure(error && (error.errMsg || error.message))
+        }
+      })
+      return
+    }
+    this._mineToolTimer = setTimeout(() => handleFailure(timeoutTitle), timeoutMs)
     const requestOptions = {
       name: input.name,
-      success: (res) => {
-        const result = res && res.result ? res.result : null
-        if (!finishRequest(typeof input.onBackgroundResult === "function"
-          ? () => input.onBackgroundResult(result)
-          : null)) {
-          return
-        }
-        if (typeof input.onResult === "function") {
-          input.onResult(result)
-        }
-      },
-      fail: (error) => {
-        handleFailure(error && (error.errMsg || error.message))
-      }
+      success: res => deliver(res && res.result || null),
+      fail: error => handleFailure(error && (error.errMsg || error.message))
     }
     if (Object.prototype.hasOwnProperty.call(input, "data")) {
       requestOptions.data = input.data
@@ -1005,6 +908,7 @@ Page(themedPage({
 
       this.runMineTool({
         name: "getOpenid",
+        readOnly: true,
         loadingTitle: "查询中…",
         timeoutTitle: "查询超时，请重试",
         failureFallback: "查询失败",

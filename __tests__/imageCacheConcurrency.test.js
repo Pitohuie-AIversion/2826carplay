@@ -11,7 +11,7 @@ function setup(initial = {}) {
     downloadFile: jest.fn((options) => downloads.push(options)),
     vibrateShort: jest.fn()
   }
-  return { storage, downloads, saves, cache: require("../shared/imageCache") }
+  return { storage, downloads, saves, cache: require("../shared/core/imageCache") }
 }
 
 async function flush() {
@@ -143,6 +143,69 @@ describe("图片下载与重试并发", () => {
     definition.observers["car.cover"].call(card, "https://example.com/new.jpg")
     expect(card.data.displayCover).toBe("wxfile://new")
     card.cancelPendingCoverResolve()
+  })
+
+  test("缩略图与详情图各自去重，详情读取先复用已下载的卡片图，原图保持独立", async () => {
+    const { cache, downloads, saves } = setup()
+    const src = "https://example.com/car.jpg"
+    const card = cache.preloadImages([src], { imageTransform: cache.CARD_IMAGE })
+    const same = cache.resolveImage(src, { imageTransform: cache.CARD_IMAGE })
+    const detail = cache.resolveImage(src, { imageTransform: cache.DETAIL_IMAGE })
+    expect(downloads).toHaveLength(2)
+    expect(downloads[0].url).toContain("thumbnail/600x")
+    expect(downloads[1].url).toContain("thumbnail/1200x")
+    downloads[0].success({ statusCode: 200, tempFilePath: "wxfile://tmp" })
+    saves[0].success({ savedFilePath: "wxfile://thumb" })
+    await Promise.all([card, same])
+    const { formatCarViewModel } = require("../pages/car-detail/detailView")
+    const vehicle = { id: "sample", cover: src }
+    expect(formatCarViewModel(vehicle).imageItems[0]).toMatchObject({
+      previewSrc: "wxfile://thumb", displaySrc: "", loaded: false
+    })
+    downloads[1].success({ statusCode: 200, tempFilePath: "wxfile://tmp2" })
+    saves[1].success({ savedFilePath: "wxfile://hd" })
+    await detail
+    expect(formatCarViewModel(vehicle).imageItems[0]).toMatchObject({
+      previewSrc: "", displaySrc: "wxfile://hd", loaded: true
+    })
+    expect(cache.getCachedPath(src)).toBe(src)
+    expect(cache.imageVariant("cloud://bucket/car", cache.CARD_IMAGE)).toBe("cloud://bucket/car")
+    const signed = src + "?sign=temporary"
+    expect(cache.imageVariant(signed, cache.CARD_IMAGE)).toBe(signed)
+    expect(cache.imageVariant("wxfile://tmp", cache.DETAIL_IMAGE)).toBe("wxfile://tmp")
+  })
+
+  test("缩略图解码失败只回退原图，迟到的下载和旧图错误不影响当前车辆", async () => {
+    const { downloads, saves } = setup()
+    let definition
+    global.Component = value => { definition = value }
+    require("../components/car-card/car-card")
+    const cover = "https://example.com/car.jpg"
+    const card = { ...definition.methods, data: { car: { cover } }, setData(patch) { Object.assign(this.data, patch) } }
+    definition.observers["car.cover"].call(card, cover)
+    const error = { currentTarget: { dataset: { src: card.data.displayCover } } }
+    card.handleImageError(error)
+    expect(card.data.displayCover).toBe(cover)
+    downloads[0].success({ statusCode: 200, tempFilePath: "wxfile://tmp" })
+    saves[0].success({ savedFilePath: "wxfile://thumb" })
+    await flush()
+    card.handleImageError(error)
+    expect(card.data).toMatchObject({ displayCover: cover, imageFailed: false })
+  })
+
+  test("缓存缩略图失效且高清下载失败时仍尝试原图，不会永久显示空白", async () => {
+    const { downloads } = setup()
+    const gallery = require("../pages/car-detail/gallery")
+    const src = "https://example.com/original.jpg"
+    const item = { src, requestSrc: "https://example.com/hd.jpg", previewSrc: "wxfile://old", displaySrc: "" }
+    const page = { ...gallery, data: { car: { imageItems: [item] } }, setData: jest.fn() }
+    page.scheduleImageResolves([item], 0)
+    item.previewSrc = ""
+    downloads[0].fail(new Error("offline"))
+    await flush()
+    expect(page.setData).toHaveBeenCalledWith({
+      "car.imageItems[0].displaySrc": src, "car.imageItems[0].requestSrc": src
+    })
   })
 
   test.each(["success", "failure", "unload"])("详情重试%s：路径正确，失败可再试，卸载后不写页面", async (outcome) => {

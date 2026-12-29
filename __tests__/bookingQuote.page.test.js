@@ -18,7 +18,7 @@ function createPage(definition, overrides) {
 describe("Phase 12 报价页面闭环", () => {
   test("报价按当前车辆自定义规则推荐，日历门槛一致且无配置不推荐", () => {
     global.wx = {}
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"))
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"))
     page.applyState = (patch) => Object.assign(page.data, patch)
     const booking = { startDate: "2099-08-01", endDate: "2099-08-05", status: "contacted", rentalDiscountTiers: [{ minDays: 5, discountRate: 0.92 }] }
     page.applyBooking(booking)
@@ -40,7 +40,7 @@ describe("Phase 12 报价页面闭环", () => {
       cloud: { callFunction: jest.fn(({ success }) => success({ result: { ok: true } })) },
       showToast: jest.fn()
     }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), {
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), {
       id: "booking_1",
       booking: { status: "contacted" },
       quoteForm: {
@@ -67,7 +67,7 @@ describe("Phase 12 报价页面闭环", () => {
   test("发送弹窗打开后草稿更新时不发送未经核对的新金额", () => {
     let modal
     global.wx = { showModal: jest.fn((options) => { modal = options }), showToast: jest.fn(), cloud: { callFunction: jest.fn() } }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 0 }, quoteDraft: { id: "booking_1__draft", version: 1, revision: 1 } })
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 0 }, quoteDraft: { id: "booking_1__draft", version: 1, revision: 1 } })
     page.handleSendQuote()
     page.data.quoteDraft = { id: "booking_1__draft", version: 1, revision: 2 }
     modal.success({ confirm: true })
@@ -79,7 +79,7 @@ describe("Phase 12 报价页面闭环", () => {
     jest.useFakeTimers()
     const requests = []
     global.wx = { showModal: jest.fn(({ success }) => success({ confirm: true })), showToast: jest.fn(), cloud: { callFunction: jest.fn((options) => requests.push(options)) } }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 2 }, quoteDraft: { id: "booking_1__draft", version: 3, revision: 4 } })
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 2 }, quoteDraft: { id: "booking_1__draft", version: 3, revision: 4 } })
     page.loadDetail = jest.fn()
     page.handleSendQuote()
     jest.advanceTimersByTime(20000)
@@ -96,7 +96,7 @@ describe("Phase 12 报价页面闭环", () => {
 
   test("保存成功先记住新修订，即使后续详情刷新失败也使用最新基线", () => {
     global.wx = { showToast: jest.fn(), cloud: { callFunction: jest.fn(({ success }) => success({ result: { ok: true, quote: { id: "draft", version: 1, revision: 2 } } })) } }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 0 }, quoteDraft: { revision: 1 }, quoteForm: {} })
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), { id: "booking_1", booking: { latestQuoteVersion: 0 }, quoteDraft: { revision: 1 }, quoteForm: {} })
     page.loadDetail = jest.fn()
     page.handleSaveQuoteDraft()
     expect(page.data.quoteDraft.revision).toBe(2)
@@ -132,6 +132,31 @@ describe("Phase 12 报价页面闭环", () => {
     expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(`第 3 版报价合计：￥${expected}。`) }))
   })
 
+  test("有效期按北京时间含当天，跨午夜确认或调整不向云端提交旧报价", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2027-03-01T15:59:59Z"))
+    global.wx = { cloud: { callFunction: jest.fn() }, showModal: jest.fn(), showToast: jest.fn() }
+    const page = createPage(loadPageDefinition("../pages/booking-detail/booking-detail"), { id: "booking_1" })
+    const booking = { id: "booking_1", status: "quoted" }
+    const sent = { id: "quote_1", status: "sent", validUntil: "2027-03-01" }
+    page.applyBooking(booking, sent)
+    expect(page.data.latestQuote.status).toBe("sent")
+    page.handleConfirmQuote()
+    expect(wx.showModal).toHaveBeenCalledTimes(1)
+    jest.setSystemTime(new Date("2027-03-01T16:00:00Z"))
+    wx.showModal.mock.calls[0][0].success({ confirm: true })
+    expect(page.data.latestQuote.status).toBe("expired")
+    expect(page.data.statusGuidance.title).toBe("报价已失效")
+    page.applyBooking(booking, sent)
+    expect(page.data.latestQuote.status).toBe("expired")
+    page.handleConfirmQuote()
+    page.handleRequestQuoteAdjustment()
+    expect(wx.showModal).toHaveBeenCalledTimes(1)
+    expect(wx.cloud.callFunction).not.toHaveBeenCalled()
+    page.applyBooking({ ...booking, status: "confirmed" }, { ...sent, status: "confirmed" })
+    expect(page.data.latestQuote.status).toBe("confirmed")
+    expect(page.data.statusGuidance.desc).toContain("不代表付款或签约")
+  })
+
   test("确认弹窗打开后报价版本变化不能确认未核对的新金额", () => {
     let modal
     global.wx = { showModal: jest.fn((options) => { modal = options }), showToast: jest.fn() }
@@ -157,7 +182,7 @@ describe("Phase 12 报价页面闭环", () => {
 
   test("用户界面说明报价确认保留档期但不代表付款或签约", () => {
     const wxml = fs.readFileSync(path.join(__dirname, "../pages/booking-detail/booking-detail.wxml"), "utf8")
-    expect(wxml).toContain("确认报价（尚未付款）")
+    expect(wxml).toContain("确认报价（不扣款）")
     expect(wxml).toContain("确认有效报价成功后，将为您保留所选档期")
     expect(wxml).toContain("不代表已经付款或签署合同")
     expect(wxml).toContain("申请调整报价")
@@ -167,7 +192,7 @@ describe("Phase 12 报价页面闭环", () => {
     global.wx = {
       showToast: jest.fn()
     }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), {
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), {
       id: "booking_long",
       recommendedDiscount: {
         minDays: 7,
@@ -193,7 +218,7 @@ describe("Phase 12 报价页面闭环", () => {
     global.wx = {
       showToast: jest.fn()
     }
-    const page = createPage(loadPageDefinition("../pages/booking-manage-detail/booking-manage-detail"), {
+    const page = createPage(loadPageDefinition("../pages-admin/booking-manage-detail/booking-manage-detail"), {
       id: "booking_long",
       recommendedDiscount: {
         minDays: 7,
@@ -214,7 +239,7 @@ describe("Phase 12 报价页面闭环", () => {
   })
 
   test("管理端报价界面渲染阶梯立减推荐横幅", () => {
-    const wxml = fs.readFileSync(path.join(__dirname, "../pages/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
+    const wxml = fs.readFileSync(path.join(__dirname, "../pages-admin/booking-manage-detail/booking-manage-detail.wxml"), "utf8")
     expect(wxml).toContain("quote-recommend-banner")
     expect(wxml).toContain("阶梯立减")
     expect(wxml).toContain("handleApplyRecommendedDiscount")

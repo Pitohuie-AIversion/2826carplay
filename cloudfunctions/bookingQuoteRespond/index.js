@@ -58,14 +58,25 @@ function dayDocumentId(vehicleId, date) {
 }
 
 function documentMissing(error) {
+  const code = String(error && (error.code || error.errCode) || "").toUpperCase()
+  if (["DOCUMENT_NOT_FOUND", "DATABASE_DOCUMENT_NOT_EXIST"].includes(code)) return true
+  if (code && code !== "-1") return false
   const message = String(error && (error.errMsg || error.message) || error || "").toLowerCase()
-  return message.includes("not exist") || message.includes("not found") || message.includes("document_not_found") || message.includes("-502005")
+  // A failed collection/resource read cannot establish that an individual day is free.
+  if (/database_collection_not_exist|-502005|\b(?:collection|table|database|environment|resource)\b.*(?:not\s+found|not\s+exist)/.test(message)) return false
+  return /document_not_found|database_document_not_exist|document.*(?:not\s+found|not\s+exist)|文档不存在/.test(message)
 }
 
 async function getDocOrNull(collection, id, fields) {
   try {
     const res = await collection.doc(id).field(fields).get()
-    return res && res.data ? res.data : null
+    // A failed SDK read is not evidence that a day is unoccupied.
+    if (!res || res.ok === false || res.success === false || (res.errCode && res.errCode !== "0") ||
+        (res.code && res.code !== "0") || (res.data !== null && (!res.data || typeof res.data !== "object" ||
+        Array.isArray(res.data) || (res.data._id !== undefined && res.data._id !== id)))) {
+      throw new Error("Invalid document read result")
+    }
+    return res.data
   } catch (error) {
     if (documentMissing(error)) return null
     throw error

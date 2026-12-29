@@ -1,7 +1,7 @@
 ﻿const fs = require("fs")
 const path = require("path")
 
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   clearPagePermissionCache: jest.fn(),
   requirePagePermission: jest.fn()
@@ -203,7 +203,7 @@ describe("pages/role-manage 权限视觉与选择", () => {
     let request
     global.wx = { showLoading: jest.fn(), hideLoading: jest.fn(), showToast: jest.fn(), cloud: { callFunction: jest.fn((options) => { request = options }) } }
     const page = createPage(loadPageDefinition(), { initialLoading: false, formOpenid: "member_1" })
-    const { clearPagePermissionCache } = require("../shared/pageAuth")
+    const { clearPagePermissionCache } = require("../shared/services/pageAuth")
     page.fetchRoleList = jest.fn()
     page.handleSubmit()
     request.success({ result: { ok: true } })
@@ -266,7 +266,7 @@ describe("pages/role-manage 权限视觉与选择", () => {
       cloud: { callFunction: jest.fn((options) => { request = options }) }
     }
     const page = createPage(loadPageDefinition(), { initialLoading: false, formOpenid: "member_1" })
-    const { clearPagePermissionCache } = require("../shared/pageAuth")
+    const { clearPagePermissionCache } = require("../shared/services/pageAuth")
     page.handleSubmit()
     expect(clearPagePermissionCache).toHaveBeenCalledTimes(1)
     if (end === "timeout") {
@@ -293,7 +293,7 @@ describe("pages/role-manage 权限视觉与选择", () => {
       cloud: { callFunction: jest.fn((options) => requests.push(options)) }
     }
     const page = createPage(loadPageDefinition(), { initialLoading: false, formOpenid: "member_1" })
-    const { clearPagePermissionCache } = require("../shared/pageAuth")
+    const { clearPagePermissionCache } = require("../shared/services/pageAuth")
     page.handleSubmit()
     jest.advanceTimersByTime(20000)
     page.handleOpenidInput({ detail: { value: "member_2" } })

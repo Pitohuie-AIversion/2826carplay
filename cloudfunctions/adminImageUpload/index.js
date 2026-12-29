@@ -116,7 +116,14 @@ async function begin(input, openid) {
       assert(previous.fingerprint === fingerprint, "IDEMPOTENCY_CONFLICT", "上传编号已绑定其他图片，请重新选择")
       assert(previous.state !== "aborted" && time(previous.expiresAt) > Date.now(), "UPLOAD_EXPIRED", "上传会话已结束，请重新选择图片")
       assert(await uploadUsable(transaction, previous), "UPLOAD_EXPIRED", "图片已放弃或清理，请重新选择图片")
-      return description(previous)
+      const result = description(previous)
+      // All chunks were committed, but the caller may have lost the final
+      // reply. Complete can safely reclaim an expired verification lease.
+      if (previous.kind === "handover" && previous.state !== "complete" &&
+          previous.received === previous.chunkCount && previous.chunkCount > 0) {
+        result.readyToComplete = true
+      }
+      return result
     }
     const current = await target(transaction, fields)
     const quotaId = ownerId(openid)

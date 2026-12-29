@@ -1,9 +1,9 @@
 function loadModule() {
   jest.resetModules()
-  return require("../shared/csvFile")
+  return require("../shared/core/csvFile")
 }
 
-describe("shared/csvFile", () => {
+describe("shared/core/csvFile", () => {
   afterEach(() => {
     delete global.wx
   })

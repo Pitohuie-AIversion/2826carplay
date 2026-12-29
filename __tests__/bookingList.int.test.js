@@ -97,7 +97,7 @@ describe("cloudfunctions/bookingList integration", () => {
     const previousPage = global.Page
     try {
       global.Page = (value) => { definition = value }
-      jest.isolateModules(() => require("../pages/booking-workbench/booking-workbench"))
+      jest.isolateModules(() => require("../pages-admin/booking-workbench/booking-workbench"))
     } finally {
       if (previousPage === undefined) delete global.Page
       else global.Page = previousPage

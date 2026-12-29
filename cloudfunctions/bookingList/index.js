@@ -371,10 +371,13 @@ async function readBookings(maxRecords) {
 
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
 
   try {
-    const allowed = await hasOpenidCapability(openid, "booking_manage")
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    const allowed = web ? hasCapability(webRole, "booking_manage") : await hasOpenidCapability(openid, "booking_manage")
     if (!allowed) {
       return createError("FORBIDDEN", "权限不足")
     }
@@ -456,6 +459,18 @@ exports.main = async (event) => {
           hasMore: Boolean(offset + filters.pageSize < filteredList.length)
         }
       : {}
+
+    if (web) {
+      return {
+        ok: true,
+        total: filteredList.length,
+        truncated: bookingRecords.truncated,
+        ...pagination,
+        list: list.map(({ id, vehicleName, startDate, endDate, city, status }) => ({
+          id, vehicleName, startDate, endDate, city, status
+        }))
+      }
+    }
 
     return {
       ok: true,

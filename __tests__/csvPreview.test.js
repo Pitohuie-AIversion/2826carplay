@@ -1,4 +1,4 @@
-const { openCsvFile, parseCsvPreview, CSV_PREVIEW_MAX_BYTES } = require("../shared/csvFile")
+const { openCsvFile, parseCsvPreview, CSV_PREVIEW_MAX_BYTES } = require("../shared/core/csvFile")
 
 describe("bounded local CSV preview", () => {
   afterEach(() => { jest.useRealTimers(); delete global.wx })

@@ -45,7 +45,10 @@ function createMockDb(status = "confirmed") {
         if (name === "bookings") expect(fields).toEqual({ openid: true, vehicleId: true, status: true, calendarSyncVersion: true })
         return reference
       }),
-      get: jest.fn(() => perform("get", (docs) => ({ data: docs[name][id] ? { ...docs[name][id] } : null }))),
+      get: jest.fn(() => perform("get", (docs) => {
+        const receipt = { data: docs[name][id] ? { ...docs[name][id] } : null }
+        return transaction && state.readReceipt ? state.readReceipt(name, id, receipt) : receipt
+      })),
       update: jest.fn(({ data }) => perform("update", (docs) => {
         if (!writable) throw new Error("Mutation outside transaction")
         Object.assign(docs[name][id], data)
@@ -67,7 +70,9 @@ function createMockDb(status = "confirmed") {
       if (name === "error_logs") return { add: jest.fn().mockResolvedValue({}) }
       return {
         doc: (id) => doc(name, id, false),
-        where: (filter) => ({ limit: () => ({ get: async () => ({ data: Object.values(state.docs[name]).filter((item) => item.bookingId === filter.bookingId).map((item) => ({ ...item })) }) }) })
+        where: (filter) => ({ limit: () => ({
+          get: state.queryDays || (async () => ({ data: Object.values(state.docs[name]).filter((item) => item.bookingId === filter.bookingId).map((item) => ({ ...item })) }))
+        }) })
       }
     }),
     runTransaction: jest.fn(async (callback) => {
@@ -107,6 +112,80 @@ async function loadModule(db, openid = "user_openid") {
 
 describe("cloudfunctions/bookingCancel atomic cancellation", () => {
   afterEach(() => jest.restoreAllMocks())
+
+  test.each([
+    ["空回执", null], ["缺少数据", {}], ["类型异常", { data: "bad" }], ["失败回执", { ok: false, data: [] }],
+    ["缺少编号", { data: [{ _id: "day_1" }, null] }], ["空白编号", { data: [{ _id: "  " }] }],
+    ["跨路径编号", { data: [{ _id: "../day_1" }] }], ["非文本编号", { data: [{ _id: 123 }] }],
+    ["重复编号", { data: [{ _id: "day_1" }, { _id: "day_1" }] }]
+  ])("候选日%s时拒绝取消且不记成功审计", async (_, receipt) => {
+    const { db, state, auditAdd } = createMockDb()
+    state.queryDays = async () => receipt
+    const before = JSON.parse(JSON.stringify(state.docs))
+    const mod = await loadModule(db)
+    expect(await mod.main({ id: "booking_1" })).toMatchObject({
+      ok: false, code: "OCCUPANCY_REQUIRES_REVIEW", message: expect.stringContaining("核对档期")
+    })
+    expect(db.runTransaction).not.toHaveBeenCalled()
+    expect(state.docs).toEqual(before)
+    expect(auditAdd).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["day_2", undefined], ["day_2", { data: false }], ["day_2", { data: {} }], ["day_2", { data: { bookingId: ["booking_1"] } }],
+    ["day_2", { data: { _id: "day_1", bookingId: "booking_1" } }], [blockId, { data: [] }],
+    [blockId, { data: null, code: "DB_FAIL" }], [blockId, { data: { bookingId: ["booking_1"] } }]
+  ])("事务中读取 %s 得到异常回执 %j 时不释放任何占用", async (target, receipt) => {
+    const { db, state, auditAdd } = createMockDb()
+    state.docs.vehicle_calendar_days.day_2 = { _id: "day_2", bookingId: "booking_1" }
+    state.readReceipt = (name, id, original) => id === target ? receipt : original
+    const before = JSON.parse(JSON.stringify(state.docs))
+    const mod = await loadModule(db)
+    expect(await mod.main({ id: "booking_1" })).toMatchObject({ ok: false, code: "OCCUPANCY_REQUIRES_REVIEW" })
+    expect(state.docs).toEqual(before)
+    expect(auditAdd).not.toHaveBeenCalled()
+  })
+
+  test("候选日为空且历史区间不存在时正常取消", async () => {
+    const { db, state } = createMockDb()
+    state.docs.vehicle_calendar_days = {}
+    delete state.docs.vehicle_availability_blocks[blockId]
+    const mod = await loadModule(db)
+    expect(await mod.main({ id: "booking_1" })).toMatchObject({ ok: true, status: "cancelled" })
+  })
+
+  test.each([
+    ["day_1", { errCode: -502005, errMsg: "database.getDocument:fail collection does not exist" }],
+    [blockId, new Error("database.getDocument:fail collection not found")],
+    [blockId, { message: "database.getDocument:fail -502005" }]
+  ])("集合读取报错 %s %j 不得当作文档不存在", async (target, error) => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    const { db, state, auditAdd } = createMockDb()
+    state.readReceipt = (name, id, original) => {
+      if (id === target) throw error
+      return original
+    }
+    const before = JSON.parse(JSON.stringify(state.docs))
+    const mod = await loadModule(db)
+    expect(await mod.main({ id: "booking_1" })).toMatchObject({ ok: false, code: "INTERNAL_ERROR" })
+    expect(state.docs).toEqual(before)
+    expect(auditAdd).not.toHaveBeenCalled()
+  })
+
+  test("并发释放日记录后兼容明确不存在的回执，保留其他预约的区间", async () => {
+    const { db, state } = createMockDb()
+    state.beforeTransaction = () => {
+      delete state.docs.vehicle_calendar_days.day_1
+      state.docs.vehicle_availability_blocks[blockId].bookingId = "booking_2"
+    }
+    state.readReceipt = (name, id, original) => {
+      if (id === "day_1") throw Object.assign(new Error("已移除"), { code: "DATABASE_DOCUMENT_NOT_EXIST" })
+      return original
+    }
+    const mod = await loadModule(db)
+    expect(await mod.main({ id: "booking_1" })).toMatchObject({ ok: true, status: "cancelled" })
+    expect(state.docs.vehicle_availability_blocks[blockId]).toEqual({ bookingId: "booking_2", status: "active" })
+  })
 
   test.each(["get", "remove"])("日历 %s 中途失败时没有请求越过回滚，且可以完整重试", async (method) => {
     jest.spyOn(console, "error").mockImplementation(() => {})

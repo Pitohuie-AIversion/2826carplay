@@ -3,7 +3,7 @@ const {
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../shared/pageNativeAction")
+} = require("../shared/core/pageNativeAction")
 
 describe("page native action lifecycle", () => {
   afterEach(() => {

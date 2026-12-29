@@ -173,11 +173,14 @@ async function readErrorLogs() {
 
 exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
   const input = normalizeEvent(event)
 
   try {
-    const allowed = await isAdminOpenid(openid)
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
+    const allowed = web ? hasAdminRole(webRole) : await isAdminOpenid(openid)
     if (!allowed) {
       return {
         ok: false,

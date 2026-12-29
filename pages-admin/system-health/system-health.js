@@ -1,5 +1,5 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
 const STATUS_META = {
   pass: { label: "正常", className: "check-pass" },
   warning: { label: "待确认", className: "check-warning" },

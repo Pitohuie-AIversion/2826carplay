@@ -1,0 +1,12 @@
+<view class="photo-grid">
+  <view wx:for="{{tiles}}" wx:key="angle">
+    <button class="photo" data-index="{{index}}" disabled="{{disabled || (!editable && !item.url)}}" bindtap="handleTap"
+      aria-label="{{item.label}}{{editable ? (item.pending || item.uploaded ? '重新拍照' : '拍照') : '预览'}}">
+      <image wx:if="{{item.url && !item.failed}}" class="thumbnail" src="{{item.url}}" mode="aspectFill" lazy-load="{{true}}" fade-in="{{true}}" binderror="handleImageError" data-index="{{index}}" data-url="{{item.url}}" />
+      <text wx:else class="placeholder">{{!editable ? '暂无预览' : (item.uploaded ? '已上传' : (item.pending ? '请重拍' : '＋'))}}</text>
+      <text class="caption">{{item.label}}</text>
+    </button>
+    <button wx:if="{{editable && item.pending && item.url && !item.failed}}" class="retry" data-index="{{index}}" disabled="{{disabled}}" bindtap="handleRetry" aria-label="重试上传{{item.label}}照片">{{disabled ? '待完成' : '重试上传'}}</button>
+    <text wx:elif="{{editable && item.uploaded}}" class="status">已上传</text>
+  </view>
+</view>

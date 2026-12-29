@@ -14,7 +14,7 @@ function loadPageDefinition() {
       init: jest.fn()
     }
   }
-  require("../pages/booking-manage/booking-manage")
+  require("../pages-admin/booking-manage/booking-manage")
   return definition
 }
 

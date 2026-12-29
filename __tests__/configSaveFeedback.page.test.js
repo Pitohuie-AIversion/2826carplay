@@ -1,8 +1,8 @@
-jest.mock("../shared/pageAuth", () => ({
+jest.mock("../shared/services/pageAuth", () => ({
   cancelPagePermissionCheck: jest.fn(),
   requirePagePermission: jest.fn()
 }))
-jest.mock("../shared/operationConfigRequest", () => ({ clearOperationConfigCache: jest.fn() }))
+jest.mock("../shared/services/operationConfigRequest", () => ({ clearOperationConfigCache: jest.fn() }))
 
 describe("config save feedback and native loading recovery", () => {
   let page
@@ -123,7 +123,7 @@ describe("config save feedback and native loading recovery", () => {
   })
 
   test("超时后重试时旧成功只清缓存，不覆盖新草稿或结束新请求", () => {
-    const { clearOperationConfigCache } = require("../shared/operationConfigRequest")
+    const { clearOperationConfigCache } = require("../shared/services/operationConfigRequest")
     page.handleSubmit()
     leave()
     jest.advanceTimersByTime(20000)
@@ -142,7 +142,7 @@ describe("config save feedback and native loading recovery", () => {
   })
 
   test("卸载丢弃待交付结果，迟到成功仍清缓存且不能重新提交", () => {
-    const { clearOperationConfigCache } = require("../shared/operationConfigRequest")
+    const { clearOperationConfigCache } = require("../shared/services/operationConfigRequest")
     page.handleSubmit()
     leave()
     requests[0].fail({ errMsg: "连接中断" })

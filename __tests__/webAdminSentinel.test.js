@@ -1,6 +1,6 @@
 /**
  * @file webAdminSentinel.test.js
- * @description 运营指挥中心与微服务网关监控 (web-admin/index.html) 告警哨兵、跨平台 Webhook、熔断持久化与在线拨测历史自动化测试
+ * @description 运营指挥中心与微服务网关监控 (web-admin/demo.html) 告警哨兵、跨平台 Webhook、熔断持久化与在线拨测历史自动化测试
  */
 
 const fs = require('fs');
@@ -191,7 +191,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(parsed.platform).toBe('feishu');
   });
 
-  test('智能客户画像标签引擎 (deriveBookingIntelligentTags & autoTagBooking) 与 shared/bookingTags.js 一致', () => {
+  test('智能客户画像标签引擎 (deriveBookingIntelligentTags & autoTagBooking) 与 pages-admin/bookingTags.js 一致', () => {
     const tags = vm.runInContext(`
       deriveBookingIntelligentTags({
         rentalDays: 15,
@@ -394,8 +394,8 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(dryDeployRes.mode).toBe('dry-run');
   });
 
-  test('节假日与周末动态定价试算引擎 (calculateDynamicRentalPricing) 与 shared/rentalPricing.js 一致', () => {
-    const sharedPricing = require('../shared/rentalPricing');
+  test('节假日与周末动态定价试算引擎 (calculateDynamicRentalPricing) 与 shared/domains/rentalPricing.js 一致', () => {
+    const sharedPricing = require('../shared/domains/rentalPricing');
     const options = {
       tiers: [
         { minDays: 3, discountRate: 0.95 },
@@ -461,9 +461,9 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(maintDone.summary.urgentCount).toBe(1);
   });
 
-  test('19列防公式注入验车留证单 CSV 生成器与座驾提车整备核对卡与 shared/handoverReport.js & vehicleChecklist.js 一致', () => {
-    const sharedHandover = require('../shared/handoverReport');
-    const sharedChecklist = require('../shared/vehicleChecklist');
+  test('19列防公式注入验车留证单 CSV 生成器与座驾提车整备核对卡与 shared/domains/handoverReport.js & vehicleChecklist.js 一致', () => {
+    const sharedHandover = require('../shared/domains/handoverReport');
+    const sharedChecklist = require('../shared/domains/vehicleChecklist');
 
     const bookingInput = {
       id: 'BK_2026102601',
@@ -515,9 +515,9 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(actualCard).toEqual(expectedCard);
   });
 
-  test('预约协调工作台 8 维评分队列与服务网点/企微 HTTPS 配置校验与 shared/bookingWorkbench.js & serviceConfig.js 一致', () => {
-    const sharedWb = require('../shared/bookingWorkbench');
-    const sharedCfg = require('../shared/serviceConfig');
+  test('预约协调工作台 8 维评分队列与服务网点/企微 HTTPS 配置校验与 pages-admin/bookingWorkbench.js & serviceConfig.js 一致', () => {
+    const sharedWb = require('../pages-admin/bookingWorkbench');
+    const sharedCfg = require('../shared/domains/serviceConfig');
 
     const nowMs = new Date('2026-10-26T12:00:00Z').getTime();
     const sampleBookings = JSON.parse(vm.runInContext('JSON.stringify(WORKBENCH_SAMPLE_BOOKINGS)', sandbox));
@@ -544,12 +544,12 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(httpErr).toEqual({ field: 'wxKfExtInfo', message: '微信客服链接须为 HTTPS 地址' });
   });
 
-  test('新车入库 31 省蓝牌/绿牌正则、5项必填进度、7类营销角标及隐私旅程与 shared/vehicle.js 等一致', () => {
-    const sharedVehicle = require('../shared/vehicle');
+  test('新车入库 31 省蓝牌/绿牌正则、5项必填进度、7类营销角标及隐私旅程与 shared/domains/vehicle.js 等一致', () => {
+    const sharedVehicle = require('../shared/domains/vehicle');
     const sharedProgress = require('../pages-admin/vehicleFormProgress');
-    const sharedLabels = require('../shared/vehicleLabels');
-    const sharedPrivacy = require('../shared/privacy');
-    const sharedAttr = require('../shared/contentAttribution');
+    const sharedLabels = require('../shared/domains/vehicleLabels');
+    const sharedPrivacy = require('../shared/domains/privacy');
+    const sharedAttr = require('../shared/domains/contentAttribution');
 
     const sampleForm = {
       plateNumber: '浙AD88888',
@@ -591,10 +591,10 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
   });
 
   test('月度预约日历冲突矩阵、网点消歧定位、有界CSV解析器与跨时区日期工具与 shared 完全一致', () => {
-    const sharedCal = require('../shared/bookingCalendar');
-    const sharedLoc = require('../shared/locations');
-    const sharedCsv = require('../shared/csvFile');
-    const sharedDate = require('../shared/dateUtils');
+    const sharedCal = require('../pages/booking-calendar/bookingCalendar');
+    const sharedLoc = require('../shared/domains/locations');
+    const sharedCsv = require('../shared/core/csvFile');
+    const sharedDate = require('../shared/core/dateUtils');
 
     const sampleBookings = JSON.parse(vm.runInContext('JSON.stringify(CALENDAR_SAMPLE_BOOKINGS)', sandbox));
     const expectedView = sharedCal.buildMonthView('2026-10', sampleBookings, '2026-10-26');
@@ -628,9 +628,20 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     );
   });
 
+  test.each(['pending', 'contacted', 'quoted', 'adjustment_requested', 'confirmed', 'completed', 'cancelled'])(
+    '桌面演示与小程序使用相同的 %s 预约进度和提示', (status) => {
+      const shared = require('../shared/domains/bookingStatus');
+      const run = (expression) => JSON.parse(vm.runInContext('JSON.stringify(' + expression + ')', sandbox));
+      const key = JSON.stringify(status);
+      expect(run('buildProgressSteps(' + key + ')')).toEqual(shared.buildProgressSteps(status));
+      expect(run('buildStatusGuidance(' + key + ')')).toEqual(shared.buildStatusGuidance(status));
+      expect(run('buildStatusGuidance(' + key + ', "detail")')).toEqual(shared.buildStatusGuidance(status, 'detail'));
+    }
+  );
+
   test('预约 7 态生命周期旅程与 AGENTS.md 架构守卫 (applyState同步内存/防原型污染/pageNativeAction切页保护) 与 shared 完全一致', () => {
-    const sharedStatus = require('../shared/bookingStatus');
-    const sharedPerf = require('../shared/performance');
+    const sharedStatus = require('../shared/domains/bookingStatus');
+    const sharedPerf = require('../shared/core/performance');
 
     const res = JSON.parse(vm.runInContext('JSON.stringify(openArchitectureGuardModal("quoted"))', sandbox));
 
@@ -662,9 +673,9 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
   });
 
   test('数据万象 WebP 动态裁剪、LRU 淘汰算法、品牌文案归一化、云端错误提取与版本迁移日志与 shared 完全一致', () => {
-    const sharedImg = require('../shared/imageCache');
+    const sharedImg = require('../shared/core/imageCache');
     const sharedCloud = require('../pages-admin/cloudClient');
-    const sharedVer = require('../shared/versionMigration');
+    const sharedVer = require('../shared/core/versionMigration');
 
     // 1. formatOptimizedImageUrl parity
     const remoteUrl = 'https://cdn.example.com/vehicle/taycan.jpg';
@@ -713,10 +724,10 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
   });
 
   test('最大余数法分段占比 (Hamilton-Hare)、Toast截断、时间格式化、企微客服配置与分片上传守卫与 shared 完全一致', () => {
-    const sharedUi = require('../shared/uiFeedback');
-    const sharedTime = require('../shared/formatTime');
-    const sharedKf = require('../shared/customerService');
-    const sharedUpload = require('../shared/adminImageUpload');
+    const sharedUi = require('../shared/core/uiFeedback');
+    const sharedTime = require('../shared/core/formatTime');
+    const sharedKf = require('../shared/services/customerService');
+    const sharedUpload = require('../pages-admin/adminImageUpload');
 
     // 1. Hamilton-Hare calculateRatioSegments (1, 1, 1 -> sum of percents strictly 100)
     const segments = [
@@ -799,7 +810,7 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     ).toEqual(secretScan.findContentViolations(placeholderSample, 'cfg.js'));
   });
 
-  test('云函数 Node.js 运行时生命周期守卫、38条推荐索引清单与全栈增量发布参数守卫与 scripts 完全一致', () => {
+  test('云函数 Node.js 运行时生命周期守卫、39条推荐索引清单与全栈增量发布参数守卫与 scripts 完全一致', () => {
     const runtimeCheck = require('../scripts/cloudRuntimeCheck');
     const dbIndexCheck = require('../scripts/checkDatabaseIndexes');
 
@@ -823,10 +834,10 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     expect(webRuntimeRes.exitCode).toBe(1);
     expect(webRuntimeRes.issues.map((i) => i.code)).toEqual(['RUNTIME_EOL', 'RUNTIME_MISSING']);
 
-    // 2. 38 recommended database indexes parity
+    // 2. Recommended database indexes parity
     const webIndexes = JSON.parse(vm.runInContext('JSON.stringify(RECOMMENDED_INDEXES)', sandbox));
     expect(webIndexes).toEqual(dbIndexCheck.RECOMMENDED_INDEXES);
-    expect(webIndexes.length).toBe(38);
+    expect(webIndexes.length).toBe(39);
 
     // 3. Deployment option validation (--apply vs --dry-run, mutually exclusive scopes, unknown cloud function)
     const conflictIssues = JSON.parse(
@@ -862,10 +873,11 @@ describe('Web Admin Gateway Sentinel & Operations Center', () => {
     const onDemandRoutes = appJson.subPackages.filter(pkg => pkg.root !== 'pages-admin')
       .flatMap(pkg => pkg.pages.map(page => `${pkg.root}/${page}`));
     expect(onDemandRoutes.sort()).toEqual([
-      'pages/booking-manage/booking-manage', 'pages/booking/booking',
-      'pages/bookings/bookings', 'pages/car-detail/car-detail'
+      'pages/booking-calendar/booking-calendar', 'pages/booking/booking',
+      'pages/bookings/bookings', 'pages/privacy-request/privacy-request'
     ]);
-    expect(adminPages).toHaveLength(14);
+    expect(mainPages).toHaveLength(6);
+    expect(adminPages).toHaveLength(17);
     expect(preloadRule).toEqual(appJson.preloadRule);
 
     // 2. CoreNav smart navigateBack delta vs navigateTo vs noop

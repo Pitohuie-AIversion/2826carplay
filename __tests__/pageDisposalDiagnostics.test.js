@@ -4,7 +4,7 @@ function loadPage(name) {
   global.Page = (input) => { definition = input }
   global.getApp = () => ({ globalData: {} })
   global.wx = { cloud: { callFunction: jest.fn() } }
-  require(`../pages/${name}/${name}`)
+  require(`../${["booking-manage", "booking-manage-detail", "booking-workbench"].includes(name) ? "pages-admin" : "pages"}/${name}/${name}`)
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = (patch) => Object.assign(page.data, patch)
   global.getCurrentPages = () => [page]

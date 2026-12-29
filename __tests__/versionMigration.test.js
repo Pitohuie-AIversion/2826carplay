@@ -8,9 +8,9 @@ const {
   runVersionMigration,
   setupUpdateManager,
   showReleaseNotesModal
-} = require("../shared/versionMigration")
+} = require("../shared/core/versionMigration")
 
-describe("shared/versionMigration 版本迁移与热更新管理器", () => {
+describe("shared/core/versionMigration 版本迁移与热更新管理器", () => {
   afterEach(() => {
     delete global.wx
     delete global.App

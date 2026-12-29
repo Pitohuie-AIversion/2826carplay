@@ -3,7 +3,7 @@ const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions
-} = require("../shared/pageNativeAction")
+} = require("../shared/core/pageNativeAction")
 
 describe("pages-admin/cloudClient lifecycle", () => {
   let request

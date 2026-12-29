@@ -7,7 +7,7 @@ function loadPageDefinition() {
   global.Page = jest.fn((input) => {
     definition = input
   })
-  require("../pages/booking-manage/booking-manage")
+  require("../pages-admin/booking-manage/booking-manage")
   return definition
 }
 
@@ -459,7 +459,7 @@ describe("pages/booking-manage workflow filters", () => {
   })
 
   test("预约卡片使用结构化资料、原生图标和独立危险操作区", () => {
-    const pageDir = path.resolve(__dirname, "../pages/booking-manage")
+    const pageDir = path.resolve(__dirname, "../pages-admin/booking-manage")
     const wxmlSource = fs.readFileSync(path.join(pageDir, "booking-manage.wxml"), "utf8")
     const wxssSource = fs.readFileSync(path.join(pageDir, "booking-manage.wxss"), "utf8")
 
@@ -556,6 +556,7 @@ describe("pages/booking-manage workflow filters", () => {
   })
 
   test("点击状态或城市筛选标签立即更新并显式携带筛选条件发起查询", () => {
+    jest.useFakeTimers()
     let listCall = null
     global.wx = {
       cloud: {
@@ -583,7 +584,7 @@ describe("pages/booking-manage workflow filters", () => {
     expect(listCall).not.toBeNull()
     expect(listCall.data.city).toBe("上海")
     page.onUnload()
-    expect(page._bookingListRequestTimer).toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
   })
 
   test("catches synchronous exceptions when calling wx.cloud.callFunction", () => {

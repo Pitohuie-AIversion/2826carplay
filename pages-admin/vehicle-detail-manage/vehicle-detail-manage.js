@@ -1,16 +1,17 @@
-const { themedPage } = require("../../shared/appearance")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle, normalizeStringArray } = require("../../shared/uiFeedback")
-const { formatPriceDayText } = require("../../shared/rentalPricing")
+const { invalidateBookingData } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle, normalizeStringArray } = require("../../shared/core/uiFeedback")
+const { formatPriceDayText } = require("../../shared/domains/rentalPricing")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
-const { formatDisplayTime } = require("../../shared/formatTime")
-const { createImageUploadRequestId, uploadAdminImage } = require("../../shared/adminImageUpload")
-const { chooseImageFiles } = require("../../shared/imageSelection")
+} = require("../../shared/core/pageNativeAction")
+const { formatDisplayTime } = require("../../shared/core/formatTime")
+const { createImageUploadRequestId, uploadAdminImage } = require("../adminImageUpload")
+const { chooseImageFiles } = require("../imageSelection")
 const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
 const MAX_IMAGE_COUNT = 9
 const ALLOWED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp"])
@@ -26,7 +27,7 @@ const {
   VEHICLE_TYPE_LABEL_MAP,
   TRANSMISSION_LABEL_MAP,
   FUEL_TYPE_LABEL_MAP
-} = require("../../shared/vehicleLabels")
+} = require("../../shared/domains/vehicleLabels")
 
 function buildImageItems(detail) {
   const imageList = Array.isArray(detail.imageList) ? detail.imageList : []
@@ -213,7 +214,7 @@ function requestUploadedFileCleanup(vehicleId, fileList) {
     })
   } catch (error) {}
 }
-const { reportDiagnostic } = require("../../shared/diagnostics")
+const { reportDiagnostic } = require("../../shared/core/diagnostics")
 
 Page(themedPage({
   data: {
@@ -645,6 +646,7 @@ Page(themedPage({
       name: input.name,
       data: { ...(input.data || {}) },
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         finishRequest(() => {
           const result = res && res.result ? res.result : null
           if (!result || !result.ok) {
@@ -1200,6 +1202,7 @@ Page(themedPage({
         ...actionPayload
       },
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         const result = res && res.result ? res.result : null
         if (!result || !result.ok) {
           finish(() => {

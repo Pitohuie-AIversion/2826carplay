@@ -1,22 +1,23 @@
-const { themedPage } = require("../../shared/appearance")
-const vehicleUtils = require("../../shared/vehicle")
+const { invalidateBookingData } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const vehicleUtils = require("../../shared/domains/vehicle")
 const { toDiscountRows, toDiscountTiers, discountFormMethods } = require("../rentalDiscountForm")
 const {
   buildVehicleFormProgress,
   cleanVehicleTextInput,
   cleanPerformanceValue,
   getClearOptionalFieldPatch
-} = require("../vehicleFormProgress")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
+} = require("../index")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
 const {
   activatePageNativeActions,
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageCurrent,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
+} = require("../../shared/core/pageNativeAction")
 const VEHICLE_EDIT_LOAD_TIMEOUT_MS = 15 * 1000
 const VEHICLE_EDIT_SUBMIT_TIMEOUT_MS = 20 * 1000
 const {
@@ -27,10 +28,10 @@ const {
   ARCHIVE_REVIEW_LABEL_MAP,
   FIELD_LABEL_MAP,
   buildLabels
-} = require("../../shared/vehicleLabels")
-const { formatDate } = require("../../shared/dateUtils")
+} = require("../../shared/domains/vehicleLabels")
+const { formatDate } = require("../../shared/core/dateUtils")
 const DRIVETRAIN_OPTIONS = vehicleUtils.DRIVETRAIN_OPTIONS
-const { reportDiagnostic } = require("../../shared/diagnostics")
+const { reportDiagnostic } = require("../../shared/core/diagnostics")
 
 Page(themedPage({
   ...discountFormMethods,
@@ -757,6 +758,7 @@ Page(themedPage({
       name: "vehicleUpdate",
       data: submitData,
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }

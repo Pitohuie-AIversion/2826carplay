@@ -3,9 +3,9 @@ const {
   shiftMonth,
   formatMonthTitle,
   buildMonthView
-} = require("../shared/bookingCalendar")
+} = require("../pages/booking-calendar/bookingCalendar")
 
-describe("shared/bookingCalendar", () => {
+describe("pages/booking-calendar/bookingCalendar", () => {
   test("跨年切换月份并格式化标题", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01")
     expect(shiftMonth("2026-01", -1)).toBe("2025-12")

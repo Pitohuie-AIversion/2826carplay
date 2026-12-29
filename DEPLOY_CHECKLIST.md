@@ -290,7 +290,7 @@ Phase 16 需要新增部署 `contentGuideList`、`contentGuideDetail`、`content
 
 ## 4. 建议索引
 
-建议在云数据库控制台补以下索引：
+本地检查覆盖 39 项，`security-rules/database-indexes.json` 为 7 个集合显式声明了 14 条索引。部署前逐项在云数据库控制台核对创建和构建状态。
 
 - `analytics_events.createdAt`
 - `audit_logs.createdAt`
@@ -305,7 +305,7 @@ Phase 16 需要新增部署 `contentGuideList`、`contentGuideDetail`、`content
 - `bookings.status + createdAt`
 - `bookings.status + coordinationStatus`
 - `bookings.startDate + endDate`
-- `booking_quotes.bookingId + version`
+- `booking_quotes.bookingId + version`（非唯一复合索引 `idx_bookingId_version`，依次为 `bookingId asc`、`version asc`。先确认索引可用，再部署 `bookingDetail`。用多版本预约核对最新草稿和最近 20 版正式报价。）
 - `booking_quotes.bookingId + status`
 - `booking_quotes.sentAt`
 - `booking_handovers.bookingId + stage + version`
@@ -324,6 +324,7 @@ Phase 16 需要新增部署 `contentGuideList`、`contentGuideDetail`、`content
 - `privacy_requests.type + createdAt`（管理列表排除内部提交守卫后按时间读取）
 - `privacy_requests.createdAt`
 - `roles.openid`（建议唯一索引，防止并发分配权限时产生重复角色记录）
+- `roles.webUid`（普通升序索引，未开通桌面的角色不设此字段。只有唯一匹配的非匿名 UID 可以按该角色操作，配置和撤销见 [桌面运营端](web-admin/README.md)）
 - `vehicles.plateNumber`（必须为唯一索引；创建前先清理历史重复车牌和缺失车牌的记录）
 - `vehicles.updatedAt`
 - `app_configs.key`（必须为唯一索引；防止并发更新配置时产生重复键）

@@ -1,0 +1,9 @@
+.photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12rpx; margin-top: 20rpx; }
+.photo, .retry { display: block; width: 100%; margin: 0; padding: 0; border: 1rpx solid var(--border,rgba(255,255,255,.16)); border-radius: 14rpx; color: var(--text-primary,#eef2f8); background: var(--surface-card,#151a22); }
+.photo { position: relative; height: 140rpx; overflow: hidden; }
+.thumbnail { display: block; width: 100%; height: 100%; }
+.caption { position: absolute; bottom: 6rpx; right: 6rpx; padding: 4rpx 10rpx; border-radius: 8rpx; font-size: 20rpx; line-height: 1.2; background: var(--surface-card,#151a22); }
+.placeholder { display: block; font-size: 22rpx; line-height: 108rpx; }
+.retry, .status { display: block; margin-top: 8rpx; font-size: 21rpx; line-height: 64rpx; text-align: center; }
+.retry { color: var(--status-warning,#f3cf96); }
+.status { color: var(--status-success,#84d3ae); }

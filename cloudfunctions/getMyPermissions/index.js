@@ -69,11 +69,14 @@ function extractCapabilities(record) {
   return capabilities
 }
 
-exports.main = async () => {
+exports.main = async (event) => {
   const wxContext = cloud.getWXContext()
-  const openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
+  let openid = wxContext && wxContext.OPENID ? wxContext.OPENID : ""
 
   try {
+    const web = event?.webAdmin === true
+    const webRole = web ? await require("./webIdentity")(db, AUTH_ROLE_FIELDS) : null
+    if (web) openid = webRole?.openid || ""
     if (!openid) {
       return {
         ok: false,
@@ -82,7 +85,7 @@ exports.main = async () => {
       }
     }
 
-    const res = await db
+    const res = web ? { data: [webRole] } : await db
       .collection("roles")
       .where({ openid })
       .field(AUTH_ROLE_FIELDS)
@@ -97,6 +100,15 @@ exports.main = async () => {
         }
       })
     })
+
+    if (web) {
+      return {
+        ok: true,
+        canManageBookings: permissions.includes("admin") || permissions.includes("booking_manage"),
+        canViewAuditLogs: permissions.includes("admin"),
+        canViewErrorLogs: permissions.includes("admin")
+      }
+    }
 
     return {
       ok: true,

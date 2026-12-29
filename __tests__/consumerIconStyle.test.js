@@ -36,6 +36,15 @@ function collectAllPageRoutes() {
   )
 }
 
+// Keep the original page checks when handlers move into sibling modules.
+function readPageScript(route, visited = new Set()) {
+  if (visited.has(route)) return ""
+  visited.add(route)
+  const source = read(route + ".js")
+  const siblings = Array.from(source.matchAll(/require\(["']\.\/([\w-]+)["']\)/g), ([, name]) =>
+    readPageScript(path.posix.join(path.posix.dirname(route), name), visited))
+  return [source, ...siblings].join("\n")
+}
 
 function extractCallHeaders(source, marker) {
   const headers = []
@@ -160,7 +169,12 @@ describe("用户主流程原生图标", () => {
         })
     })
 
-    expect(loadingSkeletonCount).toBe(24)
+    const variants = read("components/loading-skeleton/loading-skeleton.wxml").match(/^<view\b[^>]+>/gm) || []
+    expect(variants).toHaveLength(2)
+    variants.forEach(markup => expect(markup).toContain('aria-hidden="true"'))
+    expect(read("pages/garage/garage.wxml")).toMatch(/<loading-skeleton\b[^>]*variant="garage"/)
+    expect(read("pages/car-detail/car-detail.wxml")).toMatch(/<loading-skeleton\b[^>]*wx:if="{{loading}}"/)
+    expect(loadingSkeletonCount + variants.length).toBe(24)
   })
 
   test("全站输入控件均提供字段说明与输入边界", () => {
@@ -171,9 +185,9 @@ describe("用户主流程原生图标", () => {
       "pages/booking/booking.wxml": ["form.note.length"],
       "pages/booking-calendar/booking-calendar.wxml": ["blockForm.reason.length", "priceForm.reason.length"],
       "pages/booking-detail/booking-detail.wxml": ["editForm.note.length", "adjustmentNote.length", "satisfactionNote.length"],
-      "pages/booking-manage/booking-manage.wxml": ["item.adminRemarkDraft.length"],
-      "pages/booking-manage-detail/booking-manage-detail.wxml": ["booking.adminRemarkDraft.length", "quoteForm.depositText.length", "quoteForm.customerNote.length", "handoverForm.damageNote.length", "handoverForm.additionalNote.length"],
-      "pages/booking-workbench/booking-workbench.wxml": ["remarkDraft.length"],
+      "pages-admin/booking-manage/booking-manage.wxml": ["item.adminRemarkDraft.length"],
+      "pages-admin/booking-manage-detail/booking-manage-detail.wxml": ["booking.adminRemarkDraft.length", "quoteForm.depositText.length", "quoteForm.customerNote.length", "handoverForm.damageNote.length", "handoverForm.additionalNote.length"],
+      "pages-admin/booking-workbench/booking-workbench.wxml": ["remarkDraft.length"],
       "pages-admin/config-manage/config-manage.wxml": [
         "form.mineUserDesc.length",
         "form.garagePageSubtitle.length",
@@ -294,7 +308,7 @@ describe("用户主流程原生图标", () => {
     const privacyCheckbox = bookingMarkup.match(/<checkbox\b[^>]*\/>/)[0]
     const bookingStyle = read("pages/booking/booking.wxss")
 
-    expect(pickerCount).toBe(36)
+    expect(pickerCount).toBe(41)
     expect(privacyGroup).toContain("privacy-agreement-complete")
     expect(privacyGroup).toContain('aria-required="{{true}}"')
     expect(privacyCheckbox).toContain('aria-label="同意隐私政策"')
@@ -361,7 +375,11 @@ describe("用户主流程原生图标", () => {
       }
     })
 
-    expect(styleFiles).toHaveLength(34)
+    expect(styleFiles).toHaveLength(39)
+    for (const name of ["date-calendar", "handover-photo-grid", "loading-skeleton", "quote-breakdown"]) {
+      expect(styleFiles).toContain(path.join("components", name, name + ".wxss"))
+    }
+    expect(styleFiles).toContain(path.join("pages", "car-detail", "trust-profile", "trust-profile.wxss"))
     expect(styleFiles).toContain(path.join("components", "csv-preview", "csv-preview.wxss"))
     expect(fontSizeDeclarationCount).toBeGreaterThanOrEqual(700)
     expect(undersizedDeclarations).toEqual([])
@@ -388,16 +406,19 @@ describe("用户主流程原生图标", () => {
       })
     })
 
-    expect(dynamicImageCount).toBe(10)
+    // The three editable / read-only handover layouts share a single image template.
+    expect(read("pages-admin/booking-manage-detail/booking-manage-detail.wxml").match(/<handover-photo-grid\b/g)).toHaveLength(2)
+    expect(read("pages/booking-detail/booking-detail.wxml").match(/<handover-photo-grid\b/g)).toHaveLength(1)
+    expect(dynamicImageCount).toBe(9)
   })
 
   test("高频文字链接与图标操作保留最小点击热区", () => {
     const touchTargetRules = [
       ["pages/booking/booking.wxss", /\.privacy-policy-link\s*\{/, 1],
       ["pages/booking/booking.wxss", /\.availability-retry\s*\{/, 1],
-      ["pages/booking-workbench/booking-workbench.wxss", /\.refresh-control\s*\{/, 1],
-      ["pages/booking-workbench/booking-workbench.wxss", /\.search-clear\s*\{/, 1],
-      ["pages/booking-workbench/booking-workbench.wxss", /\.reset-view\s*\{/, 1],
+      ["pages-admin/booking-workbench/booking-workbench.wxss", /\.refresh-control\s*\{/, 1],
+      ["pages-admin/booking-workbench/booking-workbench.wxss", /\.search-clear\s*\{/, 1],
+      ["pages-admin/booking-workbench/booking-workbench.wxss", /\.reset-view\s*\{/, 1],
       ["pages/garage/garage.wxss", /\.search-clear\s*\{/, 1],
       ["shared/management-shell.wxss", /\.management-page\s+\.management-search-clear\s*\{/, 1],
       ["pages-admin/operations-overview/operations-overview.wxss", /\.refresh-link,\s*\.section-link\s*\{/, 2],
@@ -424,9 +445,9 @@ describe("用户主流程原生图标", () => {
 
   test("关键微文案在深色卡片上保持清晰对比度", () => {
     const microcopyRules = [
-      ["pages/booking-calendar/booking-calendar.wxss", /\.date-count\s*\{/],
-      ["pages/booking-manage/booking-manage.wxss", /\.booking-journey-kicker\s*\{/],
-      ["pages/booking-workbench/booking-workbench.wxss", /\.phone-copy-label\s*\{/],
+      ["components/date-calendar/date-calendar.wxss", /\.date-count\s*\{/],
+      ["pages-admin/booking-manage/booking-manage.wxss", /\.booking-journey-kicker\s*\{/],
+      ["pages-admin/booking-workbench/booking-workbench.wxss", /\.phone-copy-label\s*\{/],
       ["pages/bookings/bookings.wxss", /\.booking-progress-kicker\s*\{/],
       ["pages/content-page/content-page.wxss", /\.content-tab-kicker\s*\{/],
       ["pages/mine/mine.wxss", /\.member-shortcut-kicker\s*\{/],
@@ -456,7 +477,7 @@ describe("用户主流程原生图标", () => {
       expect(selectorMatch).not.toBeNull()
       const blockEnd = source.indexOf("}", selectorMatch.index)
       const ruleBlock = source.slice(selectorMatch.index, blockEnd + 1)
-      const colorMatch = /(?:^|\s)color:\s*(?:var\(--day-[\w-]+,\s*)?(#[0-9a-f]{6})/i.exec(ruleBlock)
+      const colorMatch = /(?:^|\s)color:\s*(?:var\(--[\w-]+,\s*)?(#[0-9a-f]{6})/i.exec(ruleBlock)
 
       expect(colorMatch).not.toBeNull()
       expect(contrastRatio(colorMatch[1], "#151a22")).toBeGreaterThanOrEqual(4.5)
@@ -552,7 +573,7 @@ describe("用户主流程原生图标", () => {
     let confirmationCount = 0
 
     allPageRoutes.forEach((route) => {
-      const source = read(`${route}.js`)
+      const source = readPageScript(route)
       extractModalHeaders(source).forEach(({ header, hasCallback }) => {
         if (/showCancel:\s*false/.test(header)) {
           return
@@ -579,7 +600,7 @@ describe("用户主流程原生图标", () => {
 
   test("原生操作菜单统一使用品牌色与顶部说明", () => {
     const actionSheetSources = [
-      read("pages/booking-workbench/booking-workbench.js"),
+      read("pages-admin/booking-workbench/booking-workbench.js"),
       read("pages-admin/privacy-request-manage/privacy-request-manage.js")
     ]
     let actionSheetCount = 0
@@ -600,8 +621,8 @@ describe("用户主流程原生图标", () => {
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
     const toastSources = [
-      ...allPageRoutes.map((route) => read(`${route}.js`)),
-      read("shared/pageAuth.js")
+      ...allPageRoutes.map((route) => readPageScript(route)),
+      read("shared/services/pageAuth.js")
     ]
     let toastCount = 0
 
@@ -619,9 +640,9 @@ describe("用户主流程原生图标", () => {
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
     const toastSources = [
-      ...allPageRoutes.map((route) => read(`${route}.js`)),
+      ...allPageRoutes.map((route) => readPageScript(route)),
       read("components/core-nav/core-nav.js"),
-      read("shared/pageAuth.js")
+      read("shared/services/pageAuth.js")
     ]
     let toastCount = 0
     let literalTitleCount = 0
@@ -645,7 +666,7 @@ describe("用户主流程原生图标", () => {
   test("全站纯信息弹窗统一使用知道了与品牌蓝按钮", () => {
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
-    const allSources = allPageRoutes.map((route) => read(`${route}.js`)).concat([read("shared/bookingStatus.js")])
+    const allSources = allPageRoutes.map((route) => readPageScript(route)).concat([read("shared/domains/bookingStatus.js")])
     let infoModalCount = 0
 
     allSources.forEach((source) => {
@@ -682,10 +703,10 @@ describe("用户主流程原生图标", () => {
   })
 
   test("动态轻提示保留短消息并为长消息使用业务回退", () => {
-    const { formatToastTitle } = require("../shared/uiFeedback")
+    const { formatToastTitle } = require("../shared/core/uiFeedback")
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
-    const toastSources = allPageRoutes.map((route) => read(`${route}.js`))
+    const toastSources = allPageRoutes.map((route) => readPageScript(route))
 
     expect(formatToastTitle("档期已更新", "更新失败")).toBe("档期已更新")
     expect(formatToastTitle("云函数返回了一段过长的内部错误说明", "更新失败")).toBe("更新失败")
@@ -714,7 +735,7 @@ describe("用户主流程原生图标", () => {
     let clipboardCount = 0
 
     allPageRoutes.forEach((route) => {
-      const source = read(`${route}.js`)
+      const source = readPageScript(route)
       extractBalancedCallBodies(source, "wx.setClipboardData({").forEach((body) => {
         clipboardCount += 1
         expect(body).toMatch(/success:/)
@@ -731,25 +752,28 @@ describe("用户主流程原生图标", () => {
   test("轻量系统反馈只在操作来源仍是当前页面时展示", () => {
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
-    const pageSources = allPageRoutes.map((route) => read(`${route}.js`))
+    const pageSources = allPageRoutes.map((route) => readPageScript(route))
     const currentOnlyActionCount = pageSources.reduce(
       (count, source) =>
         count +
-        (source.match(/beginPageNativeAction\(this, \{ requireCurrent: true \}\)/g) || [])
-          .length,
+        (source.match(/beginPageNativeAction\((?:this|page),\s*\{[^}]*\brequireCurrent:\s*true\b[^}]*\}\)/g) || []).length +
+        (source.match(/\.beginAction\(\)/g) || []).length,
       0
     )
     const bookingDetailSource = read("pages/booking-detail/booking-detail.js")
 
-    // 六个 CSV 入口迁入共享守卫；收藏撤销计时也必须核对当前页面。
-    expect(currentOnlyActionCount).toBe(111)
-    const csvActions = read("shared/pageCsvFileActions.js")
+    // Include exclusive actions and the controller's default guard.
+    expect(currentOnlyActionCount).toBe(143)
+    const controller = read("shared/pageController.js")
+    expect(controller).toContain("beginPageNativeAction(pageInstance, { requireCurrent: true, ...options })")
+    expect(controller).toContain("isPageNativeActionActive(pageInstance, action)")
+    const csvActions = read("shared/core/pageCsvFileActions.js")
     expect(csvActions).toContain("beginPageNativeAction(page, { requireCurrent: true })")
     expect(csvActions).toContain("isPageNativeActionActive(page, nativeAction)")
     ;[
       "pages/booking-detail/booking-detail.js",
-      "pages/booking-manage-detail/booking-manage-detail.js",
-      "pages/booking-manage/booking-manage.js",
+      "pages-admin/booking-manage-detail/booking-manage-detail.js",
+      "pages-admin/booking-manage/booking-manage.js",
       "pages-admin/audit-log-manage/audit-log-manage.js",
       "pages-admin/error-log-manage/error-log-manage.js",
       "pages-admin/privacy-data-inventory/privacy-data-inventory.js"
@@ -771,12 +795,12 @@ describe("用户主流程原生图标", () => {
     let phoneCallCount = 0
 
     allPageRoutes.forEach((route) => {
-      const source = read(`${route}.js`)
+      const source = readPageScript(route)
       extractBalancedCallBodies(source, "wx.makePhoneCall({").forEach((body) => {
         phoneCallCount += 1
         expect(body).toMatch(/fail:/)
         expect(body).toContain("cancel")
-        expect(body).toContain("isPageNativeActionActive(this, action)")
+        expect(body).toMatch(/isPageNativeActionActive\(this, action\)|this\.controller\.isActionActive\(action\)/)
         expect(body).not.toMatch(/\bsuccess\s*:/)
       })
     })
@@ -796,7 +820,7 @@ describe("用户主流程原生图标", () => {
     const appConfig = JSON.parse(read("app.json"))
     const allPageRoutes = collectAllPageRoutes()
     const componentScripts = ["components/core-nav/core-nav.js"]
-    const scripts = allPageRoutes.map((route) => `${route}.js`).concat(componentScripts)
+    const scripts = allPageRoutes.map(route => readPageScript(route)).concat(componentScripts.map(read))
     const expectedCounts = {
       navigateTo: 30,
       redirectTo: 19,
@@ -807,16 +831,15 @@ describe("用户主流程原生图标", () => {
     }
     const actualCounts = {}
 
-    scripts.forEach((relativePath) => {
-      const source = read(relativePath)
-      const usesNativeLifecycle = source.includes("activatePageNativeActions(this)")
+    scripts.forEach((source) => {
+      const usesNativeLifecycle = /(?:activatePageNativeActions|createPageController|getPageController)\(this\b/.test(source)
       Object.keys(expectedCounts).forEach((method) => {
         extractBalancedCallBodies(source, `wx.${method}({`).forEach((body) => {
           actualCounts[method] = (actualCounts[method] || 0) + 1
           expect(body).toMatch(/fail:/)
           if (usesNativeLifecycle) {
             expect(body).toMatch(
-              /isPageNativeActionActive\(this, action\)|isPageCurrent\(this\)|isCurrent\(\)|isVehicleEditActive\(\)|fail:\s*fallback/
+              /isPageNativeActionActive\(this, action\)|this\.controller\.isActionActive\(action\)|isPageCurrent\(this\)|isCurrent\(\)|isVehicleEditActive\(\)|fail:\s*fallback/
             )
           }
           if (method === "previewImage") {
@@ -835,8 +858,8 @@ describe("用户主流程原生图标", () => {
     let guardedCallbackCount = 0
 
     allPageRoutes.forEach((route) => {
-      const source = read(`${route}.js`)
-      if (!source.includes("activatePageNativeActions(this)")) {
+      const source = readPageScript(route)
+      if (!/(?:activatePageNativeActions|createPageController|getPageController)\(this\b/.test(source)) {
         return
       }
       extractBalancedCallBodies(source, "wx.showModal({").forEach((body) => {
@@ -857,7 +880,7 @@ describe("用户主流程原生图标", () => {
     const vehicleSource = read("pages-admin/vehicle-detail-manage/vehicle-detail-manage.js")
     const chooseImageCalls = extractBalancedCallBodies(vehicleSource, "chooseImageFiles({")
     const csvSharePages = [
-      "pages/booking-manage/booking-manage.js",
+      "pages-admin/booking-manage/booking-manage.js",
       "pages-admin/audit-log-manage/audit-log-manage.js",
       "pages-admin/error-log-manage/error-log-manage.js",
       "pages-admin/privacy-data-inventory/privacy-data-inventory.js"
@@ -868,7 +891,7 @@ describe("用户主流程原生图标", () => {
     expect(chooseImageCalls[0]).toContain("isPageNativeActionActive(this, action)")
     expect(chooseImageCalls[0]).toContain("isUserCancelError(error)")
     expect(chooseImageCalls[0]).toContain("选择图片失败，请重试")
-    const imageSelection = read("shared/imageSelection.js")
+    const imageSelection = read("pages-admin/imageSelection.js")
     const mediaCalls = extractBalancedCallBodies(imageSelection, "wx.chooseMedia({")
     const fallbackCalls = extractBalancedCallBodies(imageSelection, "wx.chooseImage({")
     expect(mediaCalls).toHaveLength(1)
@@ -888,7 +911,7 @@ describe("用户主流程原生图标", () => {
     let loadingCount = 0
 
     allPageRoutes.forEach((route) => {
-      const source = read(`${route}.js`)
+      const source = readPageScript(route)
       const matches = source.match(/wx\.showLoading\(\{[\s\S]*?\}\)/g) || []
       matches.forEach((markup) => {
         loadingCount += 1
@@ -999,7 +1022,7 @@ describe("用户主流程原生图标", () => {
   })
 
   test("待协调工作台的可操作状态使用原生箭头", () => {
-    const wxml = read("pages/booking-workbench/booking-workbench.wxml")
+    const wxml = read("pages-admin/booking-workbench/booking-workbench.wxml")
 
     expect(wxml).toContain("status-action-chevron")
     expect(wxml).toContain("将预约标记为已联系")
@@ -1047,8 +1070,8 @@ describe("用户主流程原生图标", () => {
 
   test("管理端冲突与空状态使用对应原生图标", () => {
     const calendar = read("pages/booking-calendar/booking-calendar.wxml")
-    const detail = read("pages/booking-manage-detail/booking-manage-detail.wxml")
-    const workbench = read("pages/booking-workbench/booking-workbench.wxml")
+    const detail = read("pages-admin/booking-manage-detail/booking-manage-detail.wxml")
+    const workbench = read("pages-admin/booking-workbench/booking-workbench.wxml")
 
     expect(calendar).toContain("conflict-alert-icon")
     expect(detail).toContain("conflict-check-icon")
@@ -1061,7 +1084,7 @@ describe("用户主流程原生图标", () => {
 
   test("车库和工作台搜索框使用图形清除按钮", () => {
     const garage = read("pages/garage/garage.wxml")
-    const workbench = read("pages/booking-workbench/booking-workbench.wxml")
+    const workbench = read("pages-admin/booking-workbench/booking-workbench.wxml")
 
     expect(garage).toContain("search-clear-icon")
     expect(garage).toContain('aria-label="清空车辆搜索关键词"')

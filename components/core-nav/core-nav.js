@@ -9,7 +9,7 @@ const {
   beginPageNativeAction,
   cancelPageNativeActions,
   isPageNativeActionActive
-} = require("../../shared/pageNativeAction")
+} = require("../../shared/core/pageNativeAction")
 
 function getRoutePath(page) {
   return String((page && (page.route || page.__route__)) || "").replace(/^\//, "")

@@ -1,7 +1,7 @@
 const fs = require("fs")
 const path = require("path")
-const { getRentalDiscountTier, calculateRentalDiscount, validateRentalDiscountTiers } = require("../shared/rentalPricing")
-const { validateVehicle } = require("../shared/vehicle")
+const { getRentalDiscountTier, calculateRentalDiscount, validateRentalDiscountTiers } = require("../shared/domains/rentalPricing")
+const { validateVehicle } = require("../shared/domains/vehicle")
 const tiers = [{ minDays: 5, discountRate: 0.92 }, { minDays: 12, discountRate: 0.8 }]
 
 describe("管理员定义连租折扣", () => {
@@ -56,11 +56,11 @@ describe("管理员定义连租折扣", () => {
   test("独立云函数的计价及模型副本与共享代码完全一致", () => {
     for (const name of ["vehicleCreate", "vehicleUpdate", "vehicleList", "vehicleAvailabilityCheck", "vehiclePublicDetail", "bookingDetail"]) {
       expect(fs.readFileSync(path.join(__dirname, "../cloudfunctions", name, "rentalPricing.js"), "utf8"))
-        .toBe(fs.readFileSync(path.join(__dirname, "../shared/rentalPricing.js"), "utf8"))
+        .toBe(fs.readFileSync(path.join(__dirname, "../shared/domains/rentalPricing.js"), "utf8"))
     }
     for (const name of ["vehicleCreate", "vehicleUpdate", "vehicleList"]) {
       expect(fs.readFileSync(path.join(__dirname, "../cloudfunctions", name, "vehicle.js"), "utf8"))
-        .toBe(fs.readFileSync(path.join(__dirname, "../shared/vehicle.js"), "utf8"))
+        .toBe(fs.readFileSync(path.join(__dirname, "../shared/domains/vehicle.js"), "utf8"))
     }
   })
 })

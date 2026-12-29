@@ -5,9 +5,8 @@
   <view class="page-glow"></view>
   <view class="page-header">
     <view>
-      <view class="page-kicker">MY JOURNEYS</view>
       <view class="page-title">我的预约</view>
-      <view class="page-desc">查看顾问联系进度与车辆出行日期</view>
+      <view class="page-desc">取车和还车当天都计入租期</view>
     </view>
     <image class="header-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
   </view>
@@ -56,40 +55,7 @@
     </button>
   </view>
   <view wx:elif="{{list.length}}" class="booking-list">
-    <view class="list-heading">
-      <view>
-        <view class="list-kicker">RESERVATIONS</view>
-        <view class="list-title">预约记录</view>
-      </view>
-      <view class="list-count">{{currentFilterLabel}} · {{visibleList.length}} 条</view>
-    </view>
-    <view class="journey-summary journey-summary-with-filter ui-card">
-      <view class="journey-summary-caption">{{hasMore ? '当前已加载记录' : '全部预约状态'}}</view>
-      <view class="journey-summary-grid">
-        <view class="journey-summary-item">
-          <view class="summary-native-icon summary-native-icon-ongoing" aria-hidden="true">
-            <view class="summary-clock-hand"></view>
-          </view>
-          <view class="journey-summary-value journey-summary-value-primary">{{listSummary.ongoing}}</view>
-          <view class="journey-summary-label">进行中</view>
-        </view>
-        <view class="journey-summary-divider"></view>
-        <view class="journey-summary-item">
-          <view class="summary-native-icon summary-native-icon-completed" aria-hidden="true">
-            <view class="summary-check"></view>
-          </view>
-          <view class="journey-summary-value">{{listSummary.completed}}</view>
-          <view class="journey-summary-label">已完成</view>
-        </view>
-        <view class="journey-summary-divider"></view>
-        <view class="journey-summary-item">
-          <view class="summary-native-icon summary-native-icon-cancelled" aria-hidden="true">
-            <view class="summary-cancel-line"></view>
-          </view>
-          <view class="journey-summary-value journey-summary-value-muted">{{listSummary.cancelled}}</view>
-          <view class="journey-summary-label">已取消</view>
-        </view>
-      </view>
+    <view class="journey-summary-with-filter ui-card">
       <view class="booking-filters" aria-role="group" aria-label="预约状态筛选">
         <button
           class="booking-filter {{currentFilter === 'all' ? 'booking-filter-active' : ''}}"
@@ -98,7 +64,7 @@
           hover-class="booking-filter-pressed"
           aria-pressed="{{currentFilter === 'all'}}"
           aria-label="查看当前已加载的 {{list.length}} 条预约"
-        >全部</button>
+        ><text class="filter-label">全部</text><text class="filter-count">{{list.length}}</text></button>
         <button
           class="booking-filter {{currentFilter === 'ongoing' ? 'booking-filter-active' : ''}}"
           data-filter="ongoing"
@@ -106,7 +72,7 @@
           hover-class="booking-filter-pressed"
           aria-pressed="{{currentFilter === 'ongoing'}}"
           aria-label="查看进行中的 {{listSummary.ongoing}} 条预约"
-        >进行中</button>
+        ><text class="filter-label">进行中</text><text class="filter-count">{{listSummary.ongoing}}</text></button>
         <button
           class="booking-filter {{currentFilter === 'completed' ? 'booking-filter-active' : ''}}"
           data-filter="completed"
@@ -114,7 +80,7 @@
           hover-class="booking-filter-pressed"
           aria-pressed="{{currentFilter === 'completed'}}"
           aria-label="查看已完成的 {{listSummary.completed}} 条预约"
-        >已完成</button>
+        ><text class="filter-label">已完成</text><text class="filter-count">{{listSummary.completed}}</text></button>
         <button
           class="booking-filter {{currentFilter === 'cancelled' ? 'booking-filter-active' : ''}}"
           data-filter="cancelled"
@@ -122,77 +88,62 @@
           hover-class="booking-filter-pressed"
           aria-pressed="{{currentFilter === 'cancelled'}}"
           aria-label="查看已取消的 {{listSummary.cancelled}} 条预约"
-        >已取消</button>
+        ><text class="filter-label">已取消</text><text class="filter-count">{{listSummary.cancelled}}</text></button>
       </view>
     </view>
-    <view wx:if="{{visibleList.length}}">
+    <view wx:if="{{hasMore}}" class="list-caption">已加载 {{list.length}} 条，筛选仅统计已加载的预约</view>
+    <view wx:if="{{loadFailed}}" class="list-retry ui-card" aria-live="polite">
+      <text>未能更新预约，以下为上次加载的记录。</text>
+      <button class="ui-btn ui-btn-ghost" disabled="{{loading}}" bindtap="handleRetryLoad">重新加载</button>
+    </view>
+    <block wx:if="{{visibleList.length}}">
     <view class="booking-item ui-card" wx:for="{{visibleList}}" wx:key="id">
       <view class="booking-accent booking-accent-{{item.journeyProgress.tone}}"></view>
       <view class="booking-top">
-        <view class="booking-index">BOOKING · {{index + 1 < 10 ? '0' : ''}}{{index + 1}}</view>
+        <view class="booking-vehicle-copy">
+          <view class="booking-name">{{item.vehicleName}}</view>
+          <view class="booking-city">
+            <view class="city-pin" aria-hidden="true"></view>
+            <text>{{item.city || '取车城市待确认'}}</text>
+            <text wx:if="{{item.vehicleReference}}" class="booking-vehicle-reference"> · {{item.vehicleReference}}</text>
+          </view>
+        </view>
         <view class="booking-status ui-status ui-status-lg {{item.statusClass}}">
           <view class="booking-status-dot"></view>
           <text>{{item.statusText}}</text>
         </view>
       </view>
-      <view class="booking-name-row">
-        <view class="vehicle-native-icon" aria-hidden="true">
-          <view class="vehicle-native-window"></view>
-          <view class="vehicle-native-wheel vehicle-native-wheel-left"></view>
-          <view class="vehicle-native-wheel vehicle-native-wheel-right"></view>
-        </view>
-        <view class="booking-vehicle-copy">
-          <view class="booking-name">{{item.vehicleName}}</view>
-          <view wx:if="{{item.vehicleReference}}" class="booking-vehicle-reference">{{item.vehicleReference}}</view>
-        </view>
-      </view>
       <view class="journey-panel">
         <view class="journey-date">
           <view class="journey-label">取车</view>
-          <view class="journey-value">{{item.startDate}}</view>
+          <view class="journey-value">{{item.startDate || '待确认'}}</view>
         </view>
         <view class="journey-route">
-          <view class="route-dot"></view>
-          <view class="route-line"></view>
-          <view class="route-arrow" aria-hidden="true">
-            <view class="route-chevron"></view>
-          </view>
+          <view class="journey-days">{{item.journeySpanText}}</view>
+          <view class="route-line" aria-hidden="true"><view class="route-chevron"></view></view>
         </view>
         <view class="journey-date journey-date-end">
           <view class="journey-label">还车</view>
-          <view class="journey-value">{{item.endDate}}</view>
+          <view class="journey-value">{{item.endDate || '待确认'}}</view>
         </view>
       </view>
-      <view class="booking-city">
-        <view class="city-pin"></view>
-        <text>{{item.city || '待确认城市'}}</text>
-      </view>
-      <view class="booking-progress booking-progress-{{item.journeyProgress.tone}}" aria-role="group" aria-label="预约进度，{{item.journeyProgress.stageText}}">
+      <view class="booking-progress booking-progress-{{item.journeyProgress.tone}}" aria-role="group" aria-label="预约进度，{{item.statusText}}">
         <view class="booking-progress-heading">
-          <view class="booking-progress-kicker">BOOKING PROGRESS</view>
-          <view class="booking-progress-stage">{{item.journeyProgress.stageText}}</view>
+          <text class="booking-progress-kicker">预约进度</text>
+          <text class="booking-progress-stage">{{item.statusGuidance.title}}</text>
         </view>
         <view class="booking-progress-track" aria-hidden="true">
-          <view class="booking-progress-fill" style="width: {{item.journeyProgress.width}};"></view>
-          <view class="booking-progress-node booking-progress-node-one {{item.journeyProgress.stepOneClass}}"><view class="progress-node-mark"></view></view>
-          <view class="booking-progress-node booking-progress-node-two {{item.journeyProgress.stepTwoClass}}"><view class="progress-node-mark"></view></view>
-          <view class="booking-progress-node booking-progress-node-three {{item.journeyProgress.stepThreeClass}}"><view class="progress-node-mark"></view></view>
-        </view>
-        <view class="booking-progress-labels">
-          <text>已提交</text>
-          <text>已联系</text>
-          <text>已结束</text>
-        </view>
-      </view>
-      <view class="booking-guidance booking-guidance-{{item.statusGuidance.tone}}">
-        <view class="booking-guidance-native-icon" aria-hidden="true">
-          <view class="booking-guidance-icon-mark"></view>
-        </view>
-        <view>
-          <view class="booking-guidance-title">{{item.statusGuidance.title}}</view>
-          <view class="booking-guidance-desc">{{item.statusGuidance.desc}}</view>
+          <view wx:for="{{item.progressSteps}}" wx:for-item="step" wx:key="key" class="progress-point {{step.stateClass}}">
+            <view wx:if="{{!step.isLast}}" class="progress-rail"><view class="booking-progress-fill"></view></view>
+            <view class="booking-progress-node">
+              <view wx:if="{{step.showCheck}}" class="progress-check"></view>
+              <view wx:elif="{{step.showCancelledMark}}" class="progress-minus"></view>
+            </view>
+            <text>{{step.shortLabel}}</text>
+          </view>
         </view>
       </view>
+      <view class="booking-guidance-desc">{{item.statusGuidance.desc}}</view>
       <view wx:if="{{item.note}}" class="booking-note-box">
         <view class="booking-note-heading">
           <view class="note-native-icon" aria-hidden="true">
@@ -206,11 +157,12 @@
       <view class="booking-actions">
         <button class="booking-btn ui-btn ui-btn-primary {{item.canCancel ? '' : 'booking-btn-last'}}" data-id="{{item.id}}" bindtap="handleViewDetail">
           <view class="native-action-icon native-action-icon-document" aria-hidden="true"><view class="document-line"></view></view>
-          <text>查看预约单</text>
+          <text>{{item.detailAction}}</text>
         </button>
         <button
           wx:if="{{item.canCancel}}"
-          class="booking-btn ui-btn ui-btn-danger-ghost booking-btn-last"
+          class="booking-btn ui-btn ui-btn-ghost booking-btn-last"
+          disabled="{{loading}}"
           data-id="{{item.id}}"
           bindtap="handleCancel"
         >
@@ -219,7 +171,7 @@
         </button>
       </view>
     </view>
-    </view>
+    </block>
     <view wx:else class="filter-empty ui-card">
       <view class="filter-empty-icon" aria-hidden="true">
         <view class="filter-empty-line filter-empty-line-top"></view>
@@ -240,9 +192,8 @@
   </view>
   <view wx:else class="empty ui-card">
     <image class="empty-emblem" src="/assets/icons/jijing-garage-emblem.png" mode="aspectFill" aria-hidden="true" />
-    <view class="empty-kicker">NO RESERVATIONS</view>
     <view class="empty-title">暂无预约</view>
-    <view class="empty-desc">去车库挑一辆喜欢的车，开启下一段旅程</view>
+    <view class="empty-desc">在车库选好车型和日期，提交后可在这里查看进度。</view>
     <button class="empty-action ui-btn ui-btn-primary action-with-icon" bindtap="handleBackGarage">
       <view class="native-action-icon native-action-icon-garage" aria-hidden="true"><view class="garage-door"></view></view>
       <text>浏览车库</text>

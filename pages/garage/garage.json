@@ -1,1 +1,12 @@
-{"navigationBarTitleText":"爱迦租车","enablePullDownRefresh":true,"onReachBottomDistance":200,"backgroundColor":"@canvas","backgroundTextStyle":"@refresh","usingComponents":{"car-card":"/components/car-card/car-card","core-nav":"/components/core-nav/core-nav"}}
+{
+  "navigationBarTitleText": "爱迦租车",
+  "enablePullDownRefresh": true,
+  "onReachBottomDistance": 200,
+  "backgroundColor": "@canvas",
+  "backgroundTextStyle": "@refresh",
+  "usingComponents": {
+    "car-card": "/components/car-card/car-card",
+    "core-nav": "/components/core-nav/core-nav",
+    "loading-skeleton": "/components/loading-skeleton/loading-skeleton"
+  }
+}

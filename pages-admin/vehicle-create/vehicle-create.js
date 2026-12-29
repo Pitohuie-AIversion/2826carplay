@@ -1,16 +1,17 @@
-const { themedPage } = require("../../shared/appearance")
-const vehicleUtils = require("../../shared/vehicle")
+const { invalidateBookingData } = require("../../shared/services/cloudDataCache")
+const { themedPage } = require("../../shared/core/appearance")
+const vehicleUtils = require("../../shared/domains/vehicle")
 const { toDiscountTiers, discountFormMethods } = require("../rentalDiscountForm")
 const {
   buildVehicleFormProgress,
   cleanVehicleTextInput,
   cleanPerformanceValue,
   getClearOptionalFieldPatch
-} = require("../vehicleFormProgress")
-const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/pageAuth")
-const { formatToastTitle } = require("../../shared/uiFeedback")
-const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/unsavedChanges")
-const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive, isPageCurrent } = require("../../shared/pageNativeAction")
+} = require("../index")
+const { cancelPagePermissionCheck, requirePagePermission } = require("../../shared/services/pageAuth")
+const { formatToastTitle } = require("../../shared/core/uiFeedback")
+const { clearUnsaved, disposeUnsavedChanges, markUnsaved, syncUnsavedChanges } = require("../../shared/core/unsavedChanges")
+const { activatePageNativeActions, beginPageNativeAction, cancelPageNativeActions, isPageNativeActionActive, isPageCurrent } = require("../../shared/core/pageNativeAction")
 const VEHICLE_CREATE_TIMEOUT_MS = 20 * 1000
 const {
   VEHICLE_TYPE_LABEL_MAP,
@@ -19,10 +20,10 @@ const {
   FUEL_TYPE_LABEL_MAP,
   FIELD_LABEL_MAP,
   buildLabels
-} = require("../../shared/vehicleLabels")
-const { formatDate } = require("../../shared/dateUtils")
+} = require("../../shared/domains/vehicleLabels")
+const { formatDate } = require("../../shared/core/dateUtils")
 const DRIVETRAIN_OPTIONS = vehicleUtils.DRIVETRAIN_OPTIONS
-const { reportDiagnostic } = require("../../shared/diagnostics")
+const { reportDiagnostic } = require("../../shared/core/diagnostics")
 
 Page(themedPage({
   ...discountFormMethods,
@@ -526,6 +527,7 @@ Page(themedPage({
       name: "vehicleCreate",
       data: check.value,
       success: (res) => {
+        if (res && res.result && res.result.ok) invalidateBookingData()
         if (!finishRequest()) {
           return
         }

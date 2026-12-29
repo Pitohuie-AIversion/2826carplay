@@ -135,7 +135,7 @@ describe("cloudfunctions/bookingDetail integration", () => {
     const result = await mod.main({ id: "booking_1" })
     expect(result.ok).toBe(true)
     expect(result.handoverHistory).toHaveLength(2)
-    const { buildHandoverReport } = require("../shared/handoverReport")
+    const { buildHandoverReport } = require("../shared/domains/handoverReport")
     for (const record of result.handoverHistory) {
       expect(record).toMatchObject({ mileageKm: expectedMileage, energyLevelPercent: expectedEnergy, damageNote: "" })
       expect(buildHandoverReport(result.detail, record)).toMatchObject({
@@ -162,7 +162,7 @@ describe("cloudfunctions/bookingDetail integration", () => {
     const returned = result.handoverHistory.find((record) => record.stage === "return")
     expect(pickup).toMatchObject({ mileageKm: null, energyLevelPercent: null })
     expect(returned).toMatchObject({ mileageKm: 0, energyLevelPercent: 0 })
-    const { formatHandoverCsvContent } = require("../shared/handoverReport")
+    const { formatHandoverCsvContent } = require("../shared/domains/handoverReport")
     expect(formatHandoverCsvContent(result.detail, pickup)).toContain("未记录,未记录,未记录,车况未记录")
     expect(formatHandoverCsvContent(result.detail, returned)).toContain("0,燃油,0%,车况未记录")
   })

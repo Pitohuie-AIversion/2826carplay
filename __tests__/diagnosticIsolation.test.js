@@ -23,7 +23,7 @@ describe("diagnostics preserve exception isolation", () => {
   })
 
   test("a failed listener and logger cannot prevent later network listeners", () => {
-    const network = require("../shared/networkStatus")
+    const network = require("../shared/core/networkStatus")
     const nextListener = jest.fn()
     network.onNetworkStatusChange(() => { throw new Error("listener failed") })
     network.onNetworkStatusChange(nextListener)
